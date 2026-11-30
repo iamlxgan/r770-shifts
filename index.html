@@ -56,8 +56,8 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
   -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
   padding:calc(10px + env(safe-area-inset-top)) 0 10px;border-bottom:1px solid var(--line2)}
 .bar{display:flex;align-items:center;gap:12px;max-width:720px;margin:0 auto;padding:0 16px 12px}
-.blogo{width:32px;height:32px;border-radius:9px;background:#1D1D1F;color:#fff;display:flex;align-items:center;
-  justify-content:center;font-size:10px;font-weight:700;letter-spacing:.2px;flex:none}
+.blogo{width:34px;height:34px;border-radius:9px;background:#1D1D1F;color:#fff;display:flex;align-items:center;
+  justify-content:center;font-size:9px;font-weight:700;letter-spacing:0;flex:none}
 .bname{font-size:17px;font-weight:700;letter-spacing:-.4px}
 .bspacer{flex:1}
 .iconbtn{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;
@@ -112,6 +112,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .dh.sat .dw,.dh.sat .dn{color:#7FA6F0}
 .dh.today .dn{color:var(--blue)}
 .dh.hl-off{background:rgba(52,199,89,.09);border-radius:8px}
+.dh.coco{background:rgba(52,199,89,.075);border-radius:9px}
 .dh.hl-ov{background:rgba(10,132,255,.09);border-radius:8px}
 .mname{display:flex;flex-direction:column;justify-content:center;gap:3px;padding-left:2px;min-width:0}
 .av{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;
@@ -521,6 +522,7 @@ function renderWeek(){
   days.forEach(function(d,i){
     var k = ymd(d);
     var cls = "dh" + (i===0?" sun":"") + (i===6?" sat":"") + (sameDay(d,today)?" today":"")
+      + (coc[k] ? " coco":"")
       + (cmp && cmp.off[k] ? " hl-off" : (cmp && cmp.ov[k] ? " hl-ov" : ""));
     html += '<div class="'+cls+'"><div class="dw">'+WD[d.getDay()]+'</div><div class="dn num">'+d.getDate()+'</div></div>';
   });
@@ -838,8 +840,14 @@ function fillSub(){
   var mid = $("#icsMember").value;
   var url = (S.subs && S.subs[mid]) || "";
   $("#subUrl").value = url;
-  $("#subMsg").className = "msg";
-  $("#subMsg").textContent = url ? "저장된 구독 링크" : "";
+  var el = $("#subMsg");
+  if(url){ el.className = "msg"; el.innerHTML = '저장된 링크 <button class="lnk" data-act="subclear" style="margin-left:6px">지우기</button>'; }
+  else { el.className = "msg"; el.textContent = ""; }
+}
+function clearSub(){
+  var mid = $("#icsMember").value;
+  if(S.subs) delete S.subs[mid];
+  touch(); $("#subUrl").value = ""; subMsg("지웠습니다");
 }
 function subMsg(text, kind){ var el=$("#subMsg"); if(!el) return; el.className = "msg " + (kind||""); el.innerHTML = text; }
 function saveSub(){
@@ -1017,6 +1025,7 @@ document.addEventListener("click", function(e){
   }
   if(act==="pickfile"){ var fi=$("#icsFile"); if(fi) fi.click(); return; }
   if(act==="subsave"){ saveSub(); return; }
+  if(act==="subclear"){ clearSub(); return; }
   if(act==="subload"){ loadSub(); return; }
   if(act==="icsapply"){ applyIcs(); return; }
 });
