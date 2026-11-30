@@ -532,6 +532,7 @@ function renderWeek(){
       cmp = {a:A, b:B, off:{}, ov:{}, same:{}};
       days.forEach(function(d){
         var k = ymd(d), ra = rec(A.id,k), rb = rec(B.id,k);
+        if(!knownOn(A.id,k) || !knownOn(B.id,k)) return;
         var wa = !!(ra && ra.type==="work"), wb = !!(rb && rb.type==="work");
         if(!wa && !wb){ cmp.off[k] = true; return; }
         if(wa && wb){
