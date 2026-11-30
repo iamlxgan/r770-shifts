@@ -71,7 +71,8 @@ header.top{position:sticky;top:0;z-index:30;background:rgba(242,242,247,.86);
   justify-content:center;flex:none;color:var(--ink);transition:.15s}
 .iconbtn:active{transform:scale(.94);background:rgba(120,120,128,.2)}
 .iconbtn svg{width:18px;height:18px}
-.seg{display:flex;gap:2px;margin:0 14px;padding:2px;background:rgba(120,120,128,.13);border-radius:11px;max-width:300px}
+.seg{display:flex;gap:2px;margin:0;padding:2px;background:rgba(120,120,128,.13);border-radius:11px;width:100%;max-width:360px}
+.segbar{max-width:760px;margin:0 auto;padding:0 14px}
 .seg button{flex:1;height:32px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--ink);letter-spacing:-.2px;transition:.18s}
 .seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
 .seg.sm{margin:10px 0 0;max-width:none}
@@ -159,7 +160,7 @@ header.top{position:sticky;top:0;z-index:30;background:rgba(242,242,247,.86);
 .mdow span{text-align:center;font-size:10.5px;font-weight:600;color:var(--sub2)}
 .mdow span.sun{color:#FF6B6B}.mdow span.sat{color:#5B8DEF}
 .mweeks{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
-.mcell2{position:relative;aspect-ratio:1/1.06;border-radius:10px;padding:4px 3px 3px;display:flex;flex-direction:column;
+.mcell2{position:relative;aspect-ratio:1/1;max-height:82px;min-height:46px;border-radius:10px;padding:4px 3px 3px;display:flex;flex-direction:column;
   align-items:center;gap:3px;background:transparent;border:1px solid transparent;transition:.14s}
 .mcell2.out{opacity:.3}
 .mcell2.today .dnum{background:var(--blue);color:#fff}
@@ -324,10 +325,10 @@ header.top{position:sticky;top:0;z-index:30;background:rgba(242,242,247,.86);
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3 2.9-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M16.5 9.5v5M14 12h5"/></svg>
       </button>
     </div>
-    <div class="seg" id="groupSeg">
+    <div class="segbar"><div class="seg" id="groupSeg">
       <button data-group="family" class="on">가족</button>
       <button data-group="ops">Ops</button>
-    </div>
+    </div></div>
   </header>
 
   <div class="wrap">
@@ -426,19 +427,20 @@ function member(id){ return S.members.filter(function(m){ return m.id===id; })[0
 function rec(mid, date){ var b=S.shifts[mid]; return b ? b[date] : null; }
 function statusOf(mid, date){ var r=rec(mid,date); if(!r) return "off"; return r.type==="work" ? "work" : "off"; }
 function hasData(mid){ var b=S.shifts[mid]; return !!(b && Object.keys(b).length); }
+/* the stretch of days a member's schedule actually covers */
+function dataRange(mid){ var b=S.shifts[mid]; if(!b) return null; var ks=Object.keys(b); if(!ks.length) return null; ks.sort(); return [ks[0], ks[ks.length-1]]; }
+function knownOn(mid,k){ var r=dataRange(mid); return !!r && k>=r[0] && k<=r[1]; }
 function activeMembers(group){
   var all = members(group).filter(function(m){ return hasData(m.id); });
   return all.length >= 2 ? all : members(group);
 }
 function isCommonOff(date, group){
-  var ms = activeMembers(group);
+  var ms = activeMembers(group).filter(function(m){ return knownOn(m.id, date); });
   if(ms.length < 2) return false;
-  var any = false;
   for(var i=0;i<ms.length;i++){
-    if(hasData(ms[i].id)) any = true;
     if(statusOf(ms[i].id,date)==="work") return false;
   }
-  return any;
+  return true;
 }
 function setRec(mid, date, val){
   if(!S.shifts[mid]) S.shifts[mid] = {};
@@ -583,7 +585,7 @@ function renderWeek(){
       }
       var attr = ' data-act="edit" data-mid="'+m.id+'" data-date="'+k+'"';
       if(!r){
-        if(hasData(m.id)) html += '<button class="cell off'+isCoc+past+hl+'"'+attr+'><span class="lbl">휴무</span></button>';
+        if(knownOn(m.id,k)) html += '<button class="cell off'+isCoc+past+hl+'"'+attr+'><span class="lbl">휴무</span></button>';
         else html += '<button class="cell empty'+isCoc+past+hl+'"'+attr+'><span class="lbl">–</span></button>';
       } else if(r.type==="work"){
         var t = tierOf(r.start), c = m.color;
@@ -592,9 +594,11 @@ function renderWeek(){
           + (r.note ? '<span class="cn">'+esc(r.note)+'</span>' : '')
           + '<span class="ct">'+esc(r.start)+'</span>'
           + '<span class="ce">~'+esc(r.end||"")+'</span></button>';
-      } else {
+      } else if(r.type==="away"){
         html += '<button class="cell away'+isCoc+past+hl+'"'+attr+'><span class="lbl">'+esc(r.label||"연차")+'</span>'
           + (r.note ? '<span class="cn">'+esc(r.note)+'</span>' : '') + '</button>';
+      } else {
+        html += '<button class="cell off'+isCoc+past+hl+'"'+attr+'><span class="lbl">휴무</span></button>';
       }
     });
     html += '</div>';
@@ -622,13 +626,14 @@ function todayBar(){
   ms.forEach(function(m){
     var r = rec(m.id,k);
     if(r && r.type==="work") work.push({m:m, r:r});
-    else if(hasData(m.id)) rest.push({m:m, r:r});
+    else if(knownOn(m.id,k)) rest.push({m:m, r:r});
   });
   if(!work.length && !rest.length) return "";
   work.sort(function(a,b){ return mins(a.r.start) - mins(b.r.start); });
   var bits = [];
   work.forEach(function(w){ bits.push('<span class="ti"><i style="--c:'+w.m.color+'"></i>'+esc(w.m.name)+' '+esc(w.r.start)+'</span>'); });
   rest.forEach(function(x){
+    if(!knownOn(x.m.id,k)) return;
     bits.push('<span class="ti" style="opacity:.6"><i style="--c:'+x.m.color+'"></i>'+esc(x.m.name)+' '+(x.r && x.r.type==="away" ? "연차" : "휴무")+'</span>');
   });
   return '<div class="todaybar"><span class="tl">오늘 '+(d.getMonth()+1)+'/'+d.getDate()+'</span>'
@@ -684,7 +689,9 @@ function renderMonth(){
   ["월","화","수","목","금","토","일"].forEach(function(w,i){ html += '<span class="'+(i===5?"sat":i===6?"sun":"")+'">'+w+'</span>'; });
   html += '</div><div class="mweeks">';
 
+  var lastDay = new Date(cur.getFullYear(), cur.getMonth()+1, 0);
   for(var w=0; w<6; w++){
+    if(w>0 && addDays(gridStart, w*7) > lastDay) break;
     for(var i=0;i<7;i++){
       var d = addDays(gridStart, w*7+i);
       var k = ymd(d);
@@ -703,11 +710,6 @@ function renderMonth(){
         + '<div class="dots">'+dots+'</div>'
         + (isCommonOff(k, ui.group) ? '<span class="cobar"></span>' : '')
         + '</button>';
-    }
-    if(w===5){
-      var last = addDays(gridStart, 41);
-      var nextFirst = new Date(cur.getFullYear(), cur.getMonth()+1, 1);
-      if(last < nextFirst) break;
     }
   }
   html += '</div></div>';
@@ -730,7 +732,7 @@ function dayPanel(k){
   var work = [], away = [], off = [], none = [];
   ms.forEach(function(m){
     var r = rec(m.id,k);
-    if(!r){ (hasData(m.id)?off:none).push(m); return; }
+    if(!r){ (knownOn(m.id,k)?off:none).push(m); return; }
     if(r.type==="work") work.push({m:m, r:r});
     else (r.type==="away"?away:off).push(m);
   });
@@ -814,6 +816,7 @@ function renderSwap(){
   var hits = ms.filter(function(m){
     if(m.id===ui.swapMe) return false;
     if(ui.held===ui.want) return false;
+    if(!knownOn(m.id,ui.held) || !knownOn(m.id,ui.want)) return false;
     var hOk = statusOf(m.id, ui.held) !== ui.heldState;
     var wOk = statusOf(m.id, ui.want) !== ui.wantState;
     return hOk && wOk;
