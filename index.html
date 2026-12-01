@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#F5F5F7">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -18,7 +18,7 @@
   --blue:#0A84FF;--green:#34C759;--red:#FF3B30;
   --r:16px;
 }
-html,body{margin:0;padding:0}
+html,body{margin:0;padding:0;overflow-x:hidden;touch-action:manipulation}
 body{
   background:var(--bg);color:var(--ink);font-size:15px;line-height:1.4;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo","Pretendard",system-ui,"Segoe UI",sans-serif;
@@ -150,9 +150,9 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .mdow{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:2px}
 .mdow span{text-align:center;font-size:10.5px;font-weight:600;color:var(--sub2)}
 .mdow span.sun{color:#FF8A8A}.mdow span.sat{color:#7FA6F0}
-.mweeks{display:grid;grid-template-columns:repeat(7,1fr);gap:1px}
-.mcell{position:relative;aspect-ratio:1;max-height:76px;min-height:46px;border-radius:10px;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;transition:background .15s}
+.mweeks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px}
+.mcell{position:relative;width:100%;min-width:0;aspect-ratio:1;max-height:76px;min-height:46px;border-radius:10px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;transition:background .15s;overflow:hidden}
 .mcell.out{opacity:.28}
 .mcell.coco{background:rgba(52,199,89,.1)}
 .mcell.sel{box-shadow:inset 0 0 0 1.5px var(--blue);background:rgba(10,132,255,.04)}
