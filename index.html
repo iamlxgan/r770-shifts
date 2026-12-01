@@ -156,7 +156,8 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .mcell{position:relative;width:100%;min-width:0;aspect-ratio:1;max-height:76px;min-height:46px;border-radius:10px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;transition:background .15s;overflow:hidden}
 .mcell.out{opacity:.28}
-.mcell.coco{background:rgba(52,199,89,.1)}
+.mcell.coco .dnum{position:relative}
+.mcell.coco .dnum::after{content:"";position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);width:14px;height:2.5px;border-radius:2px;background:#34C759}
 .mcell.sel{box-shadow:inset 0 0 0 1.5px var(--blue);background:rgba(10,132,255,.04)}
 .mcell.today .dnum{color:var(--blue)}
 .mcell.rec{box-shadow:inset 0 0 0 1.5px #34C759;background:rgba(52,199,89,.07)}
