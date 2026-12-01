@@ -95,6 +95,8 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .cmp-btn{margin-left:auto;flex:none;height:26px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:600;
   color:var(--sub);background:rgba(120,120,128,.08)}
 .cmp-btn.on{color:var(--blue);background:rgba(10,132,255,.1)}
+.cmp-btn.rec.on{color:#248A3D;background:rgba(52,199,89,.12)}
+.cmp-btn.meet.on{color:#5E5CE6;background:rgba(94,92,230,.12)}
 
 .cmp{background:#fff;border-radius:14px;padding:12px 14px 4px;margin-bottom:12px}
 .cmp-top{display:flex;align-items:baseline;gap:7px;font-size:11.5px;color:var(--sub2);font-weight:600;letter-spacing:.2px}
@@ -626,8 +628,8 @@ function renderMonth(){
     + '<button class="navbtn" data-act="mo" data-n="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
     + '<button class="navbtn" data-act="mo" data-n="1" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>'
     + '<div style="display:flex;gap:6px;margin:-4px 2px 10px">'
-    + '<button class="cmp-btn'+(ui.recOpen?" on":"")+'" data-act="recopen" style="margin-left:0">모임 일정 추천</button>'
-    + '<button class="cmp-btn'+(ui.meetOpen?" on":"")+'" data-act="meetopen" style="margin-left:0">팀 미팅 추천</button>'
+    + '<button class="cmp-btn rec'+(ui.recOpen?" on":"")+'" data-act="recopen" style="margin-left:0">모임 일정 추천</button>'
+    + '<button class="cmp-btn meet'+(ui.meetOpen?" on":"")+'" data-act="meetopen" style="margin-left:0">팀 미팅 추천</button>'
     + '</div>';
 
   var recList = ui.recOpen ? getMonthRecs(cur, ms) : [];
@@ -704,7 +706,7 @@ function getMonthRecs(cur, ms){
 }
 function renderMonthRecs(top){
   if(!top.length) return '<div class="mrec"><span class="tl">모임 일정 추천</span><span style="font-size:12px;color:var(--sub2)">조건에 맞는 날이 없습니다</span></div>';
-  return '<div class="mrec"><span class="tl">모임 일정 추천</span>'
+  return '<div class="mrec"><span class="tl" style="color:#248A3D">모임 일정 추천</span>'
     + top.map(function(c){
         return '<button class="mrec-chip" data-act="pickday" data-date="'+c.k+'">'+dlabel(c.d)+'('+WD[c.d.getDay()]+')<b>'+c.tag+'</b></button>';
       }).join("")
@@ -763,10 +765,8 @@ function dayPanel(k){
   });
 
   if(away.length || off.length){
-    html += '<div class="sect">휴무</div><div class="plainline">';
-    if(away.length) html += '<s>연차</s>' + away.map(function(m){ return esc(m.name); }).join(" · ");
-    if(away.length && off.length) html += '<br>';
-    if(off.length){ html += (away.length ? '' : '<s>휴무</s>') + off.map(function(m){ return esc(m.name); }).join(" · "); }
+    html += '<div class="sect">Off</div><div class="plainline">';
+    html += away.concat(off).map(function(m){ return esc(m.name); }).join(" · ");
     html += '</div>';
   }
   html += '</div>';
@@ -836,7 +836,7 @@ function pick(id, label, date, state){
   return '<div class="pick"><div class="pl">'+label+'</div>'
     + '<input type="date" id="d-'+id+'" value="'+date+'" data-act="swapdate">'
     + '<div class="seg sm" data-seg="'+id+'"><button data-st="work" class="'+(state==="work"?"on":"")+'">근무</button>'
-    + '<button data-st="off" class="'+(state==="off"?"on":"")+'">휴무</button></div>'
+    + '<button data-st="off" class="'+(state==="off"?"on":"")+'">Off</button></div>'
     + '<div class="myline">내 근무 <b>'+mine+'</b></div></div>';
 }
 
