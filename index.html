@@ -85,7 +85,9 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .navbtn{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--sub)}
 .navbtn:active{background:rgba(120,120,128,.12)}
 .navbtn svg{width:16px;height:16px}
-.todaybtn{height:28px;padding:0 10px;border-radius:8px;background:rgba(10,132,255,.1);font-size:12px;font-weight:600;color:var(--blue);line-height:1}
+.todaybtn{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--blue)}
+.todaybtn svg{width:15px;height:15px}
+.todaybtn:active{background:rgba(10,132,255,.1)}
 
 .todaybar{display:flex;align-items:center;gap:14px;background:#fff;border-radius:14px;padding:11px 12px 11px 14px;
   margin-bottom:10px;overflow-x:auto;white-space:nowrap}
@@ -526,7 +528,7 @@ function renderWeek(){
   var html = '<div class="wknav"><div class="wkrange num">'+esc(range)+'</div>'
     + '<div style="flex:1"></div>'
     + '<button class="navbtn" data-act="wk" data-n="-1" aria-label="이전 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
-    + (thisWeek ? '' : '<button class="todaybtn" data-act="thisweek">오늘</button>')
+    + (thisWeek ? '' : '<button class="todaybtn" data-act="thisweek" aria-label="오늘로 돌아가기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>')
     + '<button class="navbtn" data-act="wk" data-n="1" aria-label="다음 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
 
   if(!ms.length){
@@ -816,7 +818,7 @@ function renderSwap(){
   var html = '<div class="mnav"><div class="mtitle" style="font-size:17px">'+title+'</div>'
     + '<div style="flex:1"></div>'
     + '<button class="navbtn" data-act="swapwk" data-n="-7" aria-label="이전 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
-    + (isCurWk ? '' : '<button class="todaybtn" data-act="swaptoday">오늘</button>')
+    + (isCurWk ? '' : '<button class="todaybtn" data-act="swaptoday" aria-label="오늘로 돌아가기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>')
     + '<button class="navbtn" data-act="swapwk" data-n="7" aria-label="다음 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
 
   html += '<div class="mgrid"><div class="mdow">';
