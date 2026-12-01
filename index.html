@@ -808,18 +808,18 @@ function renderSwap(){
   if(!ui.swapWeekStart) ui.swapWeekStart = mondayOf(new Date());
   var today = new Date();
 
-  var wEnd = addDays(ui.swapWeekStart, 13);
+  var wEnd = addDays(ui.swapWeekStart, 20);
   var title = (ui.swapWeekStart.getMonth()+1)+'/'+ui.swapWeekStart.getDate()+' – '+(wEnd.getMonth()+1)+'/'+wEnd.getDate();
 
   var html = '<div class="mnav"><div class="mtitle" style="font-size:17px">'+title+'</div>'
     + '<div style="flex:1"></div>'
-    + '<button class="navbtn" data-act="swapwk" data-n="-7" aria-label="이전 2주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
-    + '<button class="navbtn" data-act="swapwk" data-n="7" aria-label="다음 2주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
+    + '<button class="navbtn" data-act="swapwk" data-n="-7" aria-label="이전 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
+    + '<button class="navbtn" data-act="swapwk" data-n="7" aria-label="다음 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
 
   html += '<div class="mgrid"><div class="mdow">';
   ["월","화","수","목","금","토","일"].forEach(function(w,i){ html += '<span class="'+(i===6?"sun":i===5?"sat":"")+'">'+w+'</span>'; });
   html += '</div><div class="mweeks">';
-  for(var i=0;i<14;i++){
+  for(var i=0;i<21;i++){
     var d = addDays(ui.swapWeekStart, i), k = ymd(d), dow = d.getDay();
     var cls = "mcell" + (sameDay(d,today)?" today":"") + (k===ui.swapDate?" sel":"")
       + (dow===0?" sun":dow===6?" sat":"") + (isCommonOff(k, ui.group)?" coco":"");
