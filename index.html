@@ -799,59 +799,67 @@ function renderSwap(){
   var ms = members(ui.group);
   if(!ms.length){
     $("#view-swap").innerHTML = '<div class="sec">스왑</div><div class="empty" style="padding:32px 20px">'
-      + '<div style="font-weight:600;color:var(--ink);margin-bottom:14px">Ops 팀원이 없습니다</div>'
+      + '<div style="font-weight:600;color:var(--ink);margin-bottom:14px">팀원이 없습니다</div>'
       + '<button class="btn blue" data-act="addmember" style="max-width:180px;margin:0 auto">팀원 추가</button></div>';
     return;
   }
   if(!ui.swapDate) ui.swapDate = ymd(new Date());
-  if(ui.swapMode!=="shift" && ui.swapMode!=="dayoff") ui.swapMode = "shift";
+  if(!ui.swapWeekStart) ui.swapWeekStart = mondayOf(new Date());
+  var today = new Date();
 
-  var html = '<div class="seg sm" data-seg="swapmode" style="width:240px;margin:0 auto 10px">'
-    + '<button data-st="shift" class="'+(ui.swapMode==="shift"?"on":"")+'">Shift Swap</button>'
-    + '<button data-st="dayoff" class="'+(ui.swapMode==="dayoff"?"on":"")+'">Day Off Swap</button>'
-    + '</div>'
-    + '<div class="swapcard" style="display:flex;align-items:center;gap:8px;padding:10px 12px">'
-    + '<button class="navbtn" data-act="swapday" data-n="-1" aria-label="이전 날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
-    + '<input type="date" id="swapDate" value="'+ui.swapDate+'" style="flex:1;border:0;background:transparent;font-size:15px;font-weight:600;color:var(--ink);font-family:inherit;outline:none;text-align:center">'
-    + '<button class="navbtn" data-act="swapday" data-n="1" aria-label="다음 날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>'
-    + '</div>';
+  var wEnd = addDays(ui.swapWeekStart, 13);
+  var title = (ui.swapWeekStart.getMonth()+1)+'/'+ui.swapWeekStart.getDate()+' – '+(wEnd.getMonth()+1)+'/'+wEnd.getDate();
 
-  var startD = parseYmd(ui.swapDate);
-  var cards = [];
+  var html = '<div class="mnav"><div class="mtitle" style="font-size:17px">'+title+'</div>'
+    + '<div style="flex:1"></div>'
+    + '<button class="navbtn" data-act="swapwk" data-n="-7" aria-label="이전 2주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
+    + '<button class="navbtn" data-act="swapwk" data-n="7" aria-label="다음 2주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
+
+  html += '<div class="mgrid"><div class="mdow">';
+  ["월","화","수","목","금","토","일"].forEach(function(w,i){ html += '<span class="'+(i===6?"sun":i===5?"sat":"")+'">'+w+'</span>'; });
+  html += '</div><div class="mweeks">';
   for(var i=0;i<14;i++){
-    var d = addDays(startD, i), dk = ymd(d);
-    var list = [];
-    ms.forEach(function(m){
-      var r = rec(m.id, dk);
-      if(!r) return;
-      if(ui.swapMode==="shift" && r.type==="work") list.push({m:m, r:r});
-      else if(ui.swapMode==="dayoff" && r.type!=="work") list.push({m:m, r:r});
-    });
-    if(ui.swapMode==="shift") list.sort(function(a,b){ return (a.r.start||"").localeCompare(b.r.start||""); });
-    if(list.length) cards.push({d:d, dk:dk, list:list});
+    var d = addDays(ui.swapWeekStart, i), k = ymd(d), dow = d.getDay();
+    var cls = "mcell" + (sameDay(d,today)?" today":"") + (k===ui.swapDate?" sel":"")
+      + (dow===0?" sun":dow===6?" sat":"") + (isCommonOff(k, ui.group)?" coco":"");
+    var wc = 0;
+    ms.forEach(function(m){ var r=rec(m.id,k); if(r&&r.type==="work") wc++; });
+    html += '<button class="'+cls+'" data-act="swappick" data-date="'+k+'"><span class="dnum num">'+d.getDate()+'</span>'
+      + '<span style="font-size:10px;color:var(--sub);font-weight:600">'+(wc?wc+'명':'')+'</span></button>';
   }
+  html += '</div></div>';
 
-  html += '<div class="sec">'+(ui.swapMode==="shift" ? "2주 근무 시간순" : "2주 휴무 인원")+'</div>';
-  if(!cards.length){
-    html += '<div class="empty">향후 2주간 해당 기록이 없습니다</div>';
-  } else {
-    html += '<div class="rlist">';
-    cards.forEach(function(c){
-      html += '<div class="rcard" style="padding:12px 14px">'
-        + '<div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:8px">'
-        + (c.d.getMonth()+1)+'/'+c.d.getDate()+' ('+WD[c.d.getDay()]+')</div>';
-      c.list.forEach(function(item){
-        var tm = ui.swapMode==="shift" ? hm(item.r.start) : "Off";
-        html += '<div class="prow" style="padding:5px 0">'
-          + '<span class="sw" style="width:7px;height:7px;border-radius:50%;background:'+item.m.color+';flex-shrink:0"></span>'
-          + '<span class="nm" style="font-size:13.5px">'+esc(item.m.name)+'</span>'
-          + '<span class="tm'+(ui.swapMode==="dayoff"?" off":"")+'" style="font-size:13px">'+tm+'</span>'
-          + '</div>';
-      });
-      html += '</div>';
-    });
-    html += '</div>';
-  }
+  var workList = [], offList = [];
+  ms.forEach(function(m){
+    var r = rec(m.id, ui.swapDate);
+    if(!r) return;
+    if(r.type==="work") workList.push({m:m, r:r});
+    else offList.push({m:m, r:r});
+  });
+  workList.sort(function(a,b){ return (a.r.start||"").localeCompare(b.r.start||""); });
+
+  var sd = parseYmd(ui.swapDate);
+  html += '<div class="sec" style="margin-top:14px">'+(sd.getMonth()+1)+'월 '+sd.getDate()+'일 ('+WD[sd.getDay()]+')</div>';
+  html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start">';
+
+  html += '<div class="panel" style="padding:12px 14px"><div class="sect">근무 '+workList.length+'명</div>';
+  if(!workList.length) html += '<div class="plainline" style="font-size:12.5px">없음</div>';
+  else workList.forEach(function(it){
+    html += '<div class="prow" style="padding:6px 0"><span class="sw" style="width:7px;height:7px;border-radius:50%;background:'+it.m.color+';flex-shrink:0"></span>'
+      + '<span class="nm" style="font-size:13.5px">'+esc(it.m.name)+'</span>'
+      + '<span class="tm" style="font-size:12.5px">'+hm(it.r.start)+'</span></div>';
+  });
+  html += '</div>';
+
+  html += '<div class="panel" style="padding:12px 14px"><div class="sect">Off '+offList.length+'명</div>';
+  if(!offList.length) html += '<div class="plainline" style="font-size:12.5px">없음</div>';
+  else offList.forEach(function(it){
+    html += '<div class="prow" style="padding:6px 0"><span class="sw" style="width:7px;height:7px;border-radius:50%;background:'+it.m.color+';flex-shrink:0"></span>'
+      + '<span class="nm" style="font-size:13.5px">'+esc(it.m.name)+'</span>'
+      + '<span class="tm off" style="font-size:12.5px">Off</span></div>';
+  });
+  html += '</div></div>';
+
   $("#view-swap").innerHTML = html;
 }
 function row(label, date, r){
@@ -1208,7 +1216,8 @@ document.addEventListener("click", function(e){
   if(act==="clearcell"){ setRec(editSheet._mid, editSheet._date, null); closeSheet(); renderAll(); toast("초기화됨"); return; }
   if(act==="addmember"){ addMemberSheet(); return; }
   if(act==="ics"){ icsSheet(); return; }
-  if(act==="swapday"){ ui.swapDate = ymd(addDays(parseYmd(ui.swapDate), +t.dataset.n)); renderSwap(); return; }
+  if(act==="swappick"){ ui.swapDate = t.dataset.date; renderSwap(); return; }
+  if(act==="swapwk"){ ui.swapWeekStart = addDays(ui.swapWeekStart, +t.dataset.n); renderSwap(); return; }
   if(act==="addgroup"){ addGroupSheet(); return; }
   if(act==="savenewgrp"){ saveNewGroup(); return; }
   if(act==="renamegroup"){ renameGroupSheet(); return; }
