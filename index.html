@@ -421,9 +421,11 @@ function activeMembers(g){
   return all.length >= 2 ? all : members(g);
 }
 function isCommonOff(date, g){
-  var ms = activeMembers(g).filter(function(m){ return knownOn(m.id, date); });
-  if(ms.length < 2) return false;
-  for(var i=0;i<ms.length;i++){ if(statusOf(ms[i].id,date)==="work") return false; }
+  var am = activeMembers(g);
+  if(am.length < 2) return false;
+  for(var i=0;i<am.length;i++){
+    if(!knownOn(am[i].id, date) || statusOf(am[i].id, date)==="work") return false;
+  }
   return true;
 }
 function setRec(mid, date, val){
@@ -477,7 +479,7 @@ function pull(){
 /* ================= shell ================= */
 function renderAll(){
   if(!(S.groups||[]).some(function(g){ return g.id===ui.group; })) ui.group = S.groups[0].id;
-  $("#bname").textContent = groupName(ui.group);
+  $("#bname").textContent = "My Shift";
   var segHtml = (S.groups||[]).map(function(g){
     return '<button data-group="'+g.id+'" class="'+(g.id===ui.group?"on":"")+'">'+esc(g.name)+'</button>';
   }).join("");
@@ -594,7 +596,7 @@ function todayBar(){
   work.sort(function(a,b){ return mins(a.r.start)-mins(b.r.start); });
   var bits = [];
   work.forEach(function(w){ bits.push('<span class="ti"><span class="tn">'+esc(w.m.name)+'</span><span class="tv num">'+esc(hm(w.r.start))+'</span></span>'); });
-  if(!bits.length) bits.push('<span class="ti dim">출근 없음</span>');
+  if(!bits.length) bits.push('<span class="ti dim">모두 Off</span>');
   return '<div class="todaybar"><span class="tl">오늘</span>'+bits.join("")+cmpBtn+'</div>';
 }
 
@@ -679,7 +681,7 @@ function renderMonth(){
     html += '<span class="lg"><span class="sw" style="background:'+m.color+'"></span>'+esc(m.name)+'</span>';
   });
   html += '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
-    + '<span class="lg"><span style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759"></span>All Off</span>'
+    + '<span class="lg"><span style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759;margin-right:5px"></span>All Off</span>'
     + '</div>';
 
   if(ui.recOpen) html += renderMonthRecs(recList);
@@ -777,7 +779,7 @@ function dayPanel(k){
   });
 
   if(away.length || off.length){
-    html += '<div class="sect">Off</div><div class="plainline">';
+    html += '<div class="sect" style="margin-top:12px">Off</div><div class="plainline">';
     html += away.concat(off).map(function(m){ return esc(m.name); }).join(" · ");
     html += '</div>';
   }
@@ -809,8 +811,10 @@ function renderSwap(){
 
   var wEnd = addDays(ui.swapWeekStart, 27);
   var title = (ui.swapWeekStart.getMonth()+1)+'/'+ui.swapWeekStart.getDate()+' – '+(wEnd.getMonth()+1)+'/'+wEnd.getDate();
+  var isCurWk = sameDay(ui.swapWeekStart, mondayOf(today));
 
   var html = '<div class="mnav"><div class="mtitle" style="font-size:17px">'+title+'</div>'
+    + (isCurWk ? '' : '<button class="todaybtn" data-act="swaptoday">오늘</button>')
     + '<div style="flex:1"></div>'
     + '<button class="navbtn" data-act="swapwk" data-n="-7" aria-label="이전 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
     + '<button class="navbtn" data-act="swapwk" data-n="7" aria-label="다음 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
@@ -822,15 +826,14 @@ function renderSwap(){
     var d = addDays(ui.swapWeekStart, i), k = ymd(d), dow = d.getDay();
     var cls = "mcell" + (sameDay(d,today)?" today":"") + (k===ui.swapDate?" sel":"")
       + (dow===0?" sun":dow===6?" sat":"") + (isCommonOff(k, ui.group)?" coco":"");
-    html += '<button class="'+cls+'" data-act="swappick" data-date="'+k+'"><span class="dnum num">'+d.getDate()+'</span></button>';
+    html += '<button class="'+cls+'" style="aspect-ratio:1;max-height:54px;margin:0 auto;max-width:54px" data-act="swappick" data-date="'+k+'"><span class="dnum num">'+d.getDate()+'</span></button>';
   }
   html += '</div></div>';
 
   var workList = [], offList = [];
   ms.forEach(function(m){
     var r = rec(m.id, ui.swapDate);
-    if(!r) return;
-    if(r.type==="work") workList.push({m:m, r:r});
+    if(r && r.type==="work") workList.push({m:m, r:r});
     else offList.push({m:m, r:r});
   });
   workList.sort(function(a,b){ return (a.r.start||"").localeCompare(b.r.start||""); });
@@ -852,8 +855,7 @@ function renderSwap(){
   if(!offList.length) html += '<div class="plainline" style="font-size:12.5px">없음</div>';
   else offList.forEach(function(it){
     html += '<div class="prow" style="padding:6px 0"><span class="sw" style="width:7px;height:7px;border-radius:50%;background:'+it.m.color+';flex-shrink:0"></span>'
-      + '<span class="nm" style="font-size:13.5px">'+esc(it.m.name)+'</span>'
-      + '<span class="tm off" style="font-size:12.5px">Off</span></div>';
+      + '<span class="nm" style="font-size:13.5px">'+esc(it.m.name)+'</span></div>';
   });
   html += '</div></div>';
 
@@ -1215,6 +1217,7 @@ document.addEventListener("click", function(e){
   if(act==="ics"){ icsSheet(); return; }
   if(act==="swappick"){ ui.swapDate = t.dataset.date; renderSwap(); return; }
   if(act==="swapwk"){ ui.swapWeekStart = addDays(ui.swapWeekStart, +t.dataset.n); renderSwap(); return; }
+  if(act==="swaptoday"){ ui.swapWeekStart = mondayOf(new Date()); ui.swapDate = ymd(new Date()); renderSwap(); return; }
   if(act==="addgroup"){ addGroupSheet(); return; }
   if(act==="savenewgrp"){ saveNewGroup(); return; }
   if(act==="renamegroup"){ renameGroupSheet(); return; }
