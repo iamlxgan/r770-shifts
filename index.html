@@ -547,7 +547,7 @@ function renderWeek(){
       var past = k < ymd(today) ? " past" : "";
       var attr = ' data-act="edit" data-mid="'+m.id+'" data-date="'+k+'"';
       if(r && r.type==="work"){
-        html += '<button class="cell work'+coc2+past+'" style="--bgc:'+rgba(m.color,TA[tierOf(r.start)])+'"'+attr
+        html += '<button class="cell work'+coc2+past+'" style="--bgc:'+rgba("#0A84FF",TA[tierOf(r.start)])+'"'+attr
           + ' title="'+esc(hm(r.start)+"–"+hm(r.end))+'"><span class="v">'+esc(hm(r.start))+'</span></button>';
       } else if(r && r.type==="away"){
         html += '<button class="cell away'+past+'"'+attr+'><span>Off</span></button>';
@@ -562,9 +562,9 @@ function renderWeek(){
   html += '</div>';
 
   html += '<div class="legend">'
-    + '<span class="lg"><span class="sw" style="background:'+rgba("#5E5CE6",TA.open)+'"></span>오픈</span>'
-    + '<span class="lg"><span class="sw" style="background:'+rgba("#5E5CE6",TA.mid)+'"></span>미들</span>'
-    + '<span class="lg"><span class="sw" style="background:'+rgba("#5E5CE6",TA.close)+'"></span>마감</span>'
+    + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.open)+'"></span>오픈</span>'
+    + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.mid)+'"></span>미들</span>'
+    + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.close)+'"></span>마감</span>'
     + '<span class="lg"><span class="coc"></span>공동 휴무</span>'
     + '</div>'
     + (ui.group==="ops" ? '<button class="ops-add" data-act="addmember">+ 팀원 추가</button>' : '');
