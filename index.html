@@ -648,8 +648,7 @@ function renderMonth(){
       ms.forEach(function(m){
         var r = rec(m.id,k);
         if(!r) return;
-        if(r.type==="work") dots += '<span class="dot" style="--dc:'+rgba(m.color,TA[tierOf(r.start)])+'"></span>';
-        else if(r.type==="away") dots += '<span class="dot hollow"></span>';
+        if(r.type==="work") dots += '<span class="dot" style="--dc:'+m.color+'"></span>';
         else dots += '<span class="dot" style="--dc:rgba(120,120,128,.22)"></span>';
       });
       html += '<button class="'+cls+'" data-act="pickday" data-date="'+k+'"><span class="dnum num">'+d.getDate()+'</span>'
@@ -658,11 +657,11 @@ function renderMonth(){
   }
   html += '</div></div>';
 
-  html += '<div class="legend">'
-    + '<span class="lg"><span class="sw" style="background:'+rgba("#5E5CE6",TA.open)+'"></span>오픈</span>'
-    + '<span class="lg"><span class="sw" style="background:'+rgba("#5E5CE6",TA.mid)+'"></span>미들</span>'
-    + '<span class="lg"><span class="sw" style="background:'+rgba("#5E5CE6",TA.close)+'"></span>마감</span>'
-    + '<span class="lg"><span class="sw" style="border:1.2px solid rgba(120,120,128,.5);width:9px;height:9px;border-radius:50%"></span>연차</span>'
+  html += '<div class="legend">';
+  ms.forEach(function(m){
+    html += '<span class="lg"><span class="sw" style="background:'+m.color+'"></span>'+esc(m.name)+'</span>';
+  });
+  html += '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
     + '</div>';
 
   if(ui.recOpen) html += renderMonthRecs(recList);
