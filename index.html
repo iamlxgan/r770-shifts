@@ -159,6 +159,8 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .mcell.today{box-shadow:inset 0 0 0 1.5px var(--blue)}
 .mcell.today .dnum{color:var(--blue)}
 .mcell.rec{box-shadow:inset 0 0 0 1.5px #34C759;background:rgba(52,199,89,.07)}
+.mcell.meet{box-shadow:inset 0 0 0 1.5px #5E5CE6;background:rgba(94,92,230,.07)}
+.mrec-chip.meet{background:rgba(94,92,230,.09)}
 .mrec{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#fff;border-radius:14px;padding:10px 14px;margin-top:10px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
 .mrec .tl{font-size:11.5px;font-weight:700;color:var(--blue);margin-right:2px}
 .mrec-chip{font-size:12px;font-weight:600;color:var(--ink);background:rgba(10,132,255,.08);padding:4px 9px;border-radius:8px;letter-spacing:-.2px}
@@ -383,7 +385,7 @@ var S = null;
 var ui = { group:"family", tab:"week", weekStart:mondayOf(new Date()),
   month:new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   selDay:ymd(new Date()), swapMe:localStorage.getItem("r770_swap_me")||null, held:null, want:null, heldState:null, wantState:null,
-  heldFrom:null, wantFrom:null, cmp:[], cmpOpen:false, recOpen:false };
+  heldFrom:null, wantFrom:null, cmp:[], cmpOpen:false, recOpen:false, meetOpen:false };
 
 function blank(){ return {version:1, updatedAt:0, members:[], shifts:{}, subs:{}}; }
 function normalize(st){
@@ -620,14 +622,19 @@ function renderMonth(){
   var today = new Date(), ms = members(ui.group);
 
   var html = '<div class="mnav"><div class="mtitle">'+(cur.getMonth()+1)+'월<small>'+cur.getFullYear()+'</small></div>'
-    + '<button class="cmp-btn'+(ui.recOpen?" on":"")+'" data-act="recopen" style="margin-left:8px">모임 일정 추천</button>'
     + '<div style="flex:1"></div>'
     + '<button class="navbtn" data-act="mo" data-n="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
-    + '<button class="navbtn" data-act="mo" data-n="1" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
+    + '<button class="navbtn" data-act="mo" data-n="1" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>'
+    + '<div style="display:flex;gap:6px;margin:-4px 2px 10px">'
+    + '<button class="cmp-btn'+(ui.recOpen?" on":"")+'" data-act="recopen" style="margin-left:0">모임 일정 추천</button>'
+    + '<button class="cmp-btn'+(ui.meetOpen?" on":"")+'" data-act="meetopen" style="margin-left:0">팀 미팅 추천</button>'
+    + '</div>';
 
   var recList = ui.recOpen ? getMonthRecs(cur, ms) : [];
-  var recMap = {};
+  var meetList = ui.meetOpen ? getMeetRecs(cur, ms) : [];
+  var recMap = {}, meetMap = {};
   recList.forEach(function(c){ recMap[c.k] = true; });
+  meetList.forEach(function(c){ meetMap[c.k] = true; });
 
   html += '<div class="mgrid"><div class="mdow">';
   ["월","화","수","목","금","토","일"].forEach(function(w,i){ html += '<span class="'+(i===6?"sun":i===5?"sat":"")+'">'+w+'</span>'; });
@@ -639,7 +646,7 @@ function renderMonth(){
       var d = addDays(gridStart, w*7+i), k = ymd(d);
       var out = d.getMonth()!==cur.getMonth();
       var cls = "mcell" + (out?" out":"") + (sameDay(d,today)?" today":"") + (k===ui.selDay?" sel":"")
-        + (i===6?" sun":i===5?" sat":"") + (isCommonOff(k, ui.group)?" coco":"") + (recMap[k]?" rec":"");
+        + (i===6?" sun":i===5?" sat":"") + (isCommonOff(k, ui.group)?" coco":"") + (recMap[k]?" rec":"") + (meetMap[k]?" meet":"");
       var dots = "";
       ms.forEach(function(m){
         var r = rec(m.id,k);
@@ -662,6 +669,7 @@ function renderMonth(){
     + '</div>';
 
   if(ui.recOpen) html += renderMonthRecs(recList);
+  if(ui.meetOpen) html += renderMeetRecs(meetList);
   html += dayPanel(ui.selDay);
   $("#view-month").innerHTML = html;
 }
@@ -699,6 +707,32 @@ function renderMonthRecs(top){
   return '<div class="mrec"><span class="tl">모임 일정 추천</span>'
     + top.map(function(c){
         return '<button class="mrec-chip" data-act="pickday" data-date="'+c.k+'">'+dlabel(c.d)+'('+WD[c.d.getDay()]+')<b>'+c.tag+'</b></button>';
+      }).join("")
+    + '</div>';
+}
+function getMeetRecs(cur, ms){
+  var active = ms.filter(function(m){ return S.shifts[m.id] && Object.keys(S.shifts[m.id]).length > 0; });
+  if(!active.length) return [];
+  var y = cur.getFullYear(), mo = cur.getMonth(), todayK = ymd(new Date());
+  var daysInMonth = new Date(y, mo+1, 0).getDate(), cand = [];
+  for(var day=1; day<=daysInMonth; day++){
+    var d = new Date(y, mo, day), k = ymd(d);
+    if(k < todayK) continue;
+    var cnt = 0;
+    active.forEach(function(m){
+      var r = rec(m.id, k);
+      if(r && r.type==="work") cnt++;
+    });
+    if(cnt > 0) cand.push({k:k, d:d, cnt:cnt});
+  }
+  cand.sort(function(a,b){ return b.cnt-a.cnt || (a.k<b.k?-1:1); });
+  return cand.slice(0,3);
+}
+function renderMeetRecs(top){
+  if(!top.length) return '<div class="mrec"><span class="tl" style="color:#5E5CE6">팀 미팅 추천</span><span style="font-size:12px;color:var(--sub2)">출근 기록이 없습니다</span></div>';
+  return '<div class="mrec"><span class="tl" style="color:#5E5CE6">팀 미팅 추천</span>'
+    + top.map(function(c){
+        return '<button class="mrec-chip meet" data-act="pickday" data-date="'+c.k+'">'+dlabel(c.d)+'('+WD[c.d.getDay()]+')<b>'+c.cnt+'명 출근</b></button>';
       }).join("")
     + '</div>';
 }
@@ -1076,7 +1110,8 @@ document.addEventListener("click", function(e){
     touch(); closeSheet(); renderAll(); toast("삭제됨"); return;
   }
   if(act==="cmpopen"){ ui.cmpOpen = !ui.cmpOpen; if(!ui.cmpOpen) ui.cmp = []; renderWeek(); return; }
-  if(act==="recopen"){ ui.recOpen = !ui.recOpen; renderMonth(); return; }
+  if(act==="recopen"){ ui.recOpen = !ui.recOpen; if(ui.recOpen) ui.meetOpen = false; renderMonth(); return; }
+  if(act==="meetopen"){ ui.meetOpen = !ui.meetOpen; if(ui.meetOpen) ui.recOpen = false; renderMonth(); return; }
   if(act==="pickfile"){ var fi=$("#icsFile"); if(fi) fi.click(); return; }
   if(act==="subsave"){ saveSub(); return; }
   if(act==="subclear"){ clearSub(); return; }
