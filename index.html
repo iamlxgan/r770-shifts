@@ -797,44 +797,27 @@ function renderSwap(){
     + '<input type="date" id="swapDate" value="'+ui.swapDate+'" style="border:0;background:transparent;font-size:15px;font-weight:600;color:var(--ink);font-family:inherit;outline:none;text-align:right">'
     + '</div>';
 
-  var workList = [];
+  var list = [];
   ms.forEach(function(m){
     var r = rec(m.id, ui.swapDate);
-    if(r && r.type==="work") workList.push({m:m, r:r});
+    if(!r) return;
+    if(ui.swapMode==="shift" && r.type==="work") list.push({m:m, r:r});
+    else if(ui.swapMode==="dayoff" && r.type!=="work") list.push({m:m, r:r});
   });
-  workList.sort(function(a,b){ return (a.r.start||"").localeCompare(b.r.start||""); });
+  if(ui.swapMode==="shift") list.sort(function(a,b){ return (a.r.start||"").localeCompare(b.r.start||""); });
 
-  var d = parseYmd(ui.swapDate);
-  var mon = mondayOf(d);
-
-  html += '<div class="sec">'+(ui.swapMode==="shift" ? "근무 시간순 " : "근무자 · 해당 주간 Off ")+workList.length+'명</div>';
-  if(!workList.length){
-    html += '<div class="empty">해당 일자에 근무 인원이 없습니다</div>';
+  html += '<div class="sec">'+(ui.swapMode==="shift" ? "근무 시간순 " : "휴무 인원 ")+list.length+'명</div>';
+  if(!list.length){
+    html += '<div class="empty">해당 일자에 '+(ui.swapMode==="shift"?"근무":"휴무")+' 인원이 없습니다</div>';
   } else {
     html += '<div class="panel" style="padding:8px 16px">';
-    workList.forEach(function(item){
-      var tm = hm(item.r.start);
-      if(ui.swapMode==="shift"){
-        html += '<div class="prow" style="padding:10px 0">'
-          + '<span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+item.m.color+';flex-shrink:0"></span>'
-          + '<span class="nm">'+esc(item.m.name)+'</span>'
-          + '<span class="tm">'+tm+'</span>'
-          + '</div>';
-      } else {
-        var offs = [];
-        for(var i=0;i<7;i++){
-          var wd = addDays(mon, i), wk = ymd(wd);
-          var wr = rec(item.m.id, wk);
-          if(wr && wr.type!=="work") offs.push(WD[wd.getDay()]+'('+wd.getDate()+')');
-        }
-        var offText = offs.length ? offs.join(" · ") : "주간 Off 없음";
-        html += '<div class="prow" style="padding:10px 0;gap:8px">'
-          + '<span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+item.m.color+';flex-shrink:0"></span>'
-          + '<span class="nm" style="min-width:54px">'+esc(item.m.name)+'</span>'
-          + '<span class="tm" style="margin-left:0;color:var(--blue);min-width:42px">'+tm+'</span>'
-          + '<span style="margin-left:auto;font-size:12px;color:var(--sub);text-align:right">'+offText+'</span>'
-          + '</div>';
-      }
+    list.forEach(function(item){
+      var tm = ui.swapMode==="shift" ? hm(item.r.start) : "Off";
+      html += '<div class="prow" style="padding:10px 0">'
+        + '<span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+item.m.color+';flex-shrink:0"></span>'
+        + '<span class="nm">'+esc(item.m.name)+'</span>'
+        + '<span class="tm'+(ui.swapMode==="dayoff"?" off":"")+'">'+tm+'</span>'
+        + '</div>';
     });
     html += '</div>';
   }
