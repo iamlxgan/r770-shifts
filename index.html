@@ -1040,15 +1040,28 @@ function applyIcs(){
 function memberSheet(){
   var ms = members(ui.group);
   var html = '<div class="shhead"><h3>멤버</h3><span class="dt">'+(ui.group==="family"?"Fam":"Ops")+'</span><button class="x" data-act="close">✕</button></div>';
-  ms.forEach(function(m){
+  ms.forEach(function(m, idx){
     html += '<div class="mrow"><span class="av" style="background:'+m.color+'">'+esc(initial(m.name))+'</span>'
       + '<span class="nm">'+esc(m.name)+'</span><div class="acts">'
+      + (idx>0 ? '<button class="mbtn" data-act="movemember" data-mid="'+m.id+'" data-dir="-1">↑</button>' : '')
+      + (idx<ms.length-1 ? '<button class="mbtn" data-act="movemember" data-mid="'+m.id+'" data-dir="1">↓</button>' : '')
       + '<button class="mbtn" data-act="rename" data-mid="'+m.id+'">이름</button>'
       + (ui.group==="ops" ? '<button class="mbtn danger" data-act="delmember" data-mid="'+m.id+'">삭제</button>' : '')
       + '</div></div>';
   });
   if(ui.group==="ops") html += '<div class="actions"><button class="btn blue" data-act="addmember">팀원 추가</button></div>';
   openSheet(html);
+}
+function moveMember(mid, dir){
+  var ms = members(ui.group);
+  var i = -1;
+  for(var k=0;k<ms.length;k++) if(ms[k].id===mid){ i=k; break; }
+  var j = i + dir;
+  if(i<0 || j<0 || j>=ms.length) return;
+  var aIdx = S.members.indexOf(ms[i]), bIdx = S.members.indexOf(ms[j]);
+  if(aIdx<0 || bIdx<0) return;
+  var tmp = S.members[aIdx]; S.members[aIdx] = S.members[bIdx]; S.members[bIdx] = tmp;
+  touch(); memberSheet(); renderAll();
 }
 function addMemberSheet(){
   openSheet('<div class="shhead"><h3>팀원 추가</h3><button class="x" data-act="close">✕</button></div>'
@@ -1101,6 +1114,7 @@ document.addEventListener("click", function(e){
   if(act==="savecell"){ saveCell(); return; }
   if(act==="clearcell"){ setRec(editSheet._mid, editSheet._date, null); closeSheet(); renderAll(); toast("초기화됨"); return; }
   if(act==="addmember"){ if(ui.group!=="ops"){ ui.group="ops"; renderAll(); } addMemberSheet(); return; }
+  if(act==="movemember"){ moveMember(t.dataset.mid, +t.dataset.dir); return; }
   if(act==="savenew"){ saveNewMember(); return; }
   if(act==="rename"){ renameMember(t.dataset.mid); return; }
   if(act==="saverename"){ saveRename(t.dataset.mid); return; }
