@@ -545,7 +545,7 @@ function renderWeek(){
   if(hasToday){
     todayColHtml = '<div style="position:absolute;top:8px;bottom:8px;left:10px;right:10px;display:grid;grid-template-columns:46px repeat(7,minmax(0,1fr));gap:4px;pointer-events:none;z-index:0"><div></div>';
     days.forEach(function(d){
-      todayColHtml += sameDay(d,today) ? '<div style="background:rgba(10,132,255,.065);border-radius:10px"></div>' : '<div></div>';
+      todayColHtml += sameDay(d,today) ? '<div style="box-shadow:0 0 0 1.5px rgba(10,132,255,.38);border-radius:10px"></div>' : '<div></div>';
     });
     todayColHtml += '</div>';
   }
