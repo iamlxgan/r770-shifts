@@ -578,8 +578,8 @@ function todayBar(){
   if(!work.length && !rest.length) return cmpBtn ? '<div class="todaybar"><span class="tl">오늘</span><span class="ti dim">미입력</span>'+cmpBtn+'</div>' : "";
   work.sort(function(a,b){ return mins(a.r.start)-mins(b.r.start); });
   var bits = [];
-  work.forEach(function(w){ bits.push('<span class="ti"><i style="--c:'+w.m.color+'"></i>'+esc(w.m.name)+' <span class="num">'+esc(hm(w.r.start))+'</span></span>'); });
-  rest.forEach(function(x){ bits.push('<span class="ti dim"><i style="--c:'+x.m.color+';opacity:.45"></i>'+esc(x.m.name)+' Off</span>'); });
+  work.forEach(function(w){ bits.push('<span class="ti">'+esc(w.m.name)+' <span class="num">'+esc(hm(w.r.start))+'</span></span>'); });
+  if(!bits.length) bits.push('<span class="ti dim">출근 없음</span>');
   return '<div class="todaybar"><span class="tl">오늘</span>'+bits.join("")+cmpBtn+'</div>';
 }
 
