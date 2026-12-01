@@ -85,12 +85,15 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .navbtn svg{width:16px;height:16px}
 .todaybtn{height:28px;padding:0 10px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--blue)}
 
-.todaybar{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:12px 14px;
+.todaybar{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:10px 12px 10px 14px;
   margin-bottom:10px;overflow-x:auto;white-space:nowrap}
 .todaybar .tl{font-size:11.5px;font-weight:700;color:var(--sub2);letter-spacing:.3px;flex:none}
 .todaybar .ti{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;letter-spacing:-.2px}
 .todaybar .ti i{width:6px;height:6px;border-radius:50%;background:var(--c);flex:none}
 .todaybar .ti.dim{color:var(--sub);font-weight:500}
+.cmp-btn{margin-left:auto;flex:none;height:26px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:600;
+  color:var(--sub);background:rgba(120,120,128,.08)}
+.cmp-btn.on{color:var(--blue);background:rgba(10,132,255,.1)}
 
 .cmp{background:#fff;border-radius:14px;padding:12px 14px 4px;margin-bottom:12px}
 .cmp-top{display:flex;align-items:baseline;gap:7px;font-size:11.5px;color:var(--sub2);font-weight:600;letter-spacing:.2px}
@@ -118,7 +121,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .mname{display:flex;align-items:center;gap:5px;padding-left:2px;min-width:0}
 .av{width:6px;height:6px;border-radius:50%;flex:none;font-size:0;color:transparent;overflow:hidden}
 .mn{font-size:11.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px}
-.cell{height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+.cell{position:relative;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;
   font-size:12px;font-weight:600;letter-spacing:.1px;transition:transform .12s}
 .cell:active{transform:scale(.95)}
 .cell .v{font-variant-numeric:tabular-nums}
@@ -126,9 +129,9 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .cell.away{background:rgba(120,120,128,.09);color:var(--sub);font-size:11.5px;font-weight:600}
 .cell.off{color:#919196;font-size:11.5px;font-weight:500}
 .cell.none{color:#D2D2D7;font-size:12px;font-weight:500}
-.cell.coco{background:rgba(52,199,89,.1)}
-.cell.coco.work{background:var(--bgc)}
+.cell.coco::after{content:"";position:absolute;top:4px;right:4px;width:5px;height:5px;border-radius:50%;background:rgba(52,199,89,.75)}
 .cell.past .v,.cell.past.off,.cell.past.away{opacity:.65}
+.ops-add{width:100%;margin-top:12px;height:42px;border-radius:12px;background:#fff;color:var(--blue);font-size:13.5px;font-weight:600}
 .legend{display:flex;align-items:center;gap:14px;margin:12px 4px 0;font-size:11px;color:var(--sub2)}
 .legend .sw{width:11px;height:11px;border-radius:3.5px;display:inline-block;margin-right:5px;vertical-align:-1.5px}
 .legend .lg{display:inline-flex;align-items:center}
@@ -372,8 +375,8 @@ function toast(msg){ var t=$("#toast"); t.textContent=msg; t.classList.add("on")
 var S = null;
 var ui = { group:"family", tab:"week", weekStart:mondayOf(new Date()),
   month:new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-  selDay:ymd(new Date()), swapMe:null, held:null, want:null, heldState:null, wantState:null,
-  heldFrom:null, wantFrom:null, cmp:[] };
+  selDay:ymd(new Date()), swapMe:localStorage.getItem("r770_swap_me")||null, held:null, want:null, heldState:null, wantState:null,
+  heldFrom:null, wantFrom:null, cmp:[], cmpOpen:false };
 
 function blank(){ return {version:1, updatedAt:0, members:[], shifts:{}, subs:{}}; }
 function normalize(st){
@@ -516,7 +519,7 @@ function renderWeek(){
   }
 
   html += todayBar();
-  html += cmpCard(cmp);
+  if(ui.cmpOpen || ui.cmp.length) html += cmpCard(cmp);
 
   html += '<div class="tbl"><div class="trow head"><div></div>';
   days.forEach(function(d){
@@ -557,8 +560,8 @@ function renderWeek(){
     + '<span class="lg"><span class="sw" style="background:'+rgba("#5E5CE6",TA.mid)+'"></span>미들</span>'
     + '<span class="lg"><span class="sw" style="background:'+rgba("#5E5CE6",TA.close)+'"></span>마감</span>'
     + '<span class="lg"><span class="coc"></span>공동 휴무</span>'
-    + (ui.group==="ops" ? '<span style="flex:1"></span><button class="lnk" data-act="addmember">팀원 추가</button>' : '')
-    + '</div>';
+    + '</div>'
+    + (ui.group==="ops" ? '<button class="ops-add" data-act="addmember">+ 팀원 추가</button>' : '');
 
   $("#view-week").innerHTML = html;
 }
@@ -571,12 +574,13 @@ function todayBar(){
     if(r && r.type==="work") work.push({m:m,r:r});
     else if(knownOn(m.id,k)) rest.push({m:m,r:r});
   });
-  if(!work.length && !rest.length) return "";
+  var cmpBtn = ms.length >= 2 ? '<button class="cmp-btn'+((ui.cmpOpen||ui.cmp.length)?" on":"")+'" data-act="cmpopen">비교</button>' : '';
+  if(!work.length && !rest.length) return cmpBtn ? '<div class="todaybar"><span class="tl">오늘</span><span class="ti dim">미입력</span>'+cmpBtn+'</div>' : "";
   work.sort(function(a,b){ return mins(a.r.start)-mins(b.r.start); });
   var bits = [];
   work.forEach(function(w){ bits.push('<span class="ti"><i style="--c:'+w.m.color+'"></i>'+esc(w.m.name)+' <span class="num">'+esc(hm(w.r.start))+'</span></span>'); });
   rest.forEach(function(x){ bits.push('<span class="ti dim"><i style="--c:'+x.m.color+';opacity:.45"></i>'+esc(x.m.name)+' '+(x.r && x.r.type==="away" ? "연차" : "휴무")+'</span>'); });
-  return '<div class="todaybar"><span class="tl">오늘</span>'+bits.join("")+'</div>';
+  return '<div class="todaybar"><span class="tl">오늘</span>'+bits.join("")+cmpBtn+'</div>';
 }
 
 function cmpCard(cmp){
@@ -875,8 +879,7 @@ function loadSub(){
       subMsg("불러왔습니다 · " + (icsSheet._items||[]).length + "개 일정","ok");
     })
     .catch(function(){
-      subMsg("브라우저 보안(CORS)으로 링크를 직접 읽지 못했습니다. 링크는 저장해 두었습니다 — "
-        + '<a class="lnk" href="'+esc(target)+'" target="_blank" rel="noopener">링크 열기</a>로 .ics 파일을 내려받아 업로드하거나, 내용을 붙여넣어 주세요.', "warn");
+      subMsg('직접 읽기 차단됨 · <a class="lnk" href="'+esc(target)+'" target="_blank" rel="noopener">링크 열기</a>로 받아 업로드해 주세요', "warn");
     });
 }
 function icsUnfold(txt){
@@ -1023,6 +1026,7 @@ document.addEventListener("click", function(e){
     delete S.shifts[mid]; if(S.subs) delete S.subs[mid];
     touch(); closeSheet(); renderAll(); toast("삭제됨"); return;
   }
+  if(act==="cmpopen"){ ui.cmpOpen = !ui.cmpOpen; if(!ui.cmpOpen) ui.cmp = []; renderWeek(); return; }
   if(act==="pickfile"){ var fi=$("#icsFile"); if(fi) fi.click(); return; }
   if(act==="subsave"){ saveSub(); return; }
   if(act==="subclear"){ clearSub(); return; }
@@ -1032,7 +1036,7 @@ document.addEventListener("click", function(e){
 
 document.addEventListener("change", function(e){
   var el = e.target;
-  if(el.id==="swapMe"){ ui.swapMe = el.value; ui.heldState=null; ui.wantState=null; renderSwap(); return; }
+  if(el.id==="swapMe"){ ui.swapMe = el.value; localStorage.setItem("r770_swap_me", ui.swapMe); ui.heldState=null; ui.wantState=null; renderSwap(); return; }
   if(el.id==="d-held"){ ui.held = el.value; ui.heldState=null; renderSwap(); return; }
   if(el.id==="d-want"){ ui.want = el.value; ui.wantState=null; renderSwap(); return; }
   if(el.id==="icsMember"){ fillSub(); return; }
