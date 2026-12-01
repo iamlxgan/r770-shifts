@@ -785,38 +785,87 @@ function renderSwap(){
       + '<button class="btn blue" data-act="addmember" style="max-width:180px;margin:0 auto">팀원 추가</button></div>';
     return;
   }
+  if(!ui.swapView) ui.swapView = "match";
   if(!ui.swapDate) ui.swapDate = ymd(new Date());
   if(!ui.swapMode) ui.swapMode = "work";
+  if(!ui.mDateA) ui.mDateA = ymd(new Date());
+  if(!ui.mDateB) ui.mDateB = ymd(addDays(new Date(), 1));
+  if(!ui.mCondA) ui.mCondA = "work";
+  if(!ui.mCondB) ui.mCondB = "off";
 
-  var html = '<div class="swapcard" style="display:flex;align-items:center;gap:10px;padding:12px 14px">'
-    + '<input type="date" id="swapDate" value="'+ui.swapDate+'" style="flex:1;border:0;background:transparent;font-size:15px;font-weight:600;color:var(--ink);font-family:inherit;outline:none">'
-    + '<div class="seg sm" data-seg="swapmode" style="width:130px;flex-shrink:0">'
-    + '<button data-st="work" class="'+(ui.swapMode==="work"?"on":"")+'">근무</button>'
-    + '<button data-st="off" class="'+(ui.swapMode==="off"?"on":"")+'">휴무</button>'
-    + '</div></div>';
+  var html = '<div class="seg sm" data-seg="swapview" style="width:180px;margin:0 auto 12px">'
+    + '<button data-st="match" class="'+(ui.swapView==="match"?"on":"")+'">맞교환</button>'
+    + '<button data-st="day" class="'+(ui.swapView==="day"?"on":"")+'">1일 보기</button>'
+    + '</div>';
 
-  var workList = [], offList = [];
-  ms.forEach(function(m){
-    var r = rec(m.id, ui.swapDate);
-    if(!r) return;
-    if(r.type==="work") workList.push({m:m, r:r});
-    else offList.push({m:m, r:r});
+  if(ui.swapView==="day"){
+    html += '<div class="swapcard" style="display:flex;align-items:center;gap:10px;padding:12px 14px">'
+      + '<input type="date" id="swapDate" value="'+ui.swapDate+'" style="flex:1;border:0;background:transparent;font-size:15px;font-weight:600;color:var(--ink);font-family:inherit;outline:none">'
+      + '<div class="seg sm" data-seg="swapmode" style="width:130px;flex-shrink:0">'
+      + '<button data-st="work" class="'+(ui.swapMode==="work"?"on":"")+'">근무</button>'
+      + '<button data-st="off" class="'+(ui.swapMode==="off"?"on":"")+'">휴무</button>'
+      + '</div></div>';
+
+    var workList = [], offList = [];
+    ms.forEach(function(m){
+      var r = rec(m.id, ui.swapDate);
+      if(!r) return;
+      if(r.type==="work") workList.push({m:m, r:r});
+      else offList.push({m:m, r:r});
+    });
+    workList.sort(function(a,b){ return (a.r.start||"").localeCompare(b.r.start||""); });
+
+    var list = ui.swapMode==="work" ? workList : offList;
+    var label = ui.swapMode==="work" ? "근무" : "휴무";
+    html += '<div class="sec">'+label+' '+list.length+'명</div>';
+    if(!list.length){
+      html += '<div class="empty">해당 일자에 '+label+' 인원이 없습니다</div>';
+    } else {
+      html += '<div class="panel" style="padding:8px 16px">';
+      list.forEach(function(item){
+        var tm = ui.swapMode==="work" ? hm(item.r.start) : "Off";
+        html += '<div class="prow" style="padding:10px 0">'
+          + '<span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+item.m.color+';flex-shrink:0"></span>'
+          + '<span class="nm">'+esc(item.m.name)+'</span>'
+          + '<span class="tm'+(ui.swapMode==="off"?" off":"")+'">'+tm+'</span>'
+          + '</div>';
+      });
+      html += '</div>';
+    }
+    $("#view-swap").innerHTML = html;
+    return;
+  }
+
+  html += '<div class="sgrid">'
+    + '<div class="pick"><div class="pl">조건 1</div>'
+    + '<input type="date" id="mDateA" value="'+ui.mDateA+'">'
+    + '<div class="seg sm" data-seg="mcondA"><button data-st="work" class="'+(ui.mCondA==="work"?"on":"")+'">근무</button>'
+    + '<button data-st="off" class="'+(ui.mCondA==="off"?"on":"")+'">휴무</button></div></div>'
+    + '<div class="pick"><div class="pl">조건 2</div>'
+    + '<input type="date" id="mDateB" value="'+ui.mDateB+'">'
+    + '<div class="seg sm" data-seg="mcondB"><button data-st="work" class="'+(ui.mCondB==="work"?"on":"")+'">근무</button>'
+    + '<button data-st="off" class="'+(ui.mCondB==="off"?"on":"")+'">휴무</button></div></div>'
+    + '</div>';
+
+  var hits = ms.filter(function(m){
+    var rA = rec(m.id, ui.mDateA), rB = rec(m.id, ui.mDateB);
+    if(!rA || !rB) return false;
+    var okA = ui.mCondA==="work" ? rA.type==="work" : rA.type!=="work";
+    var okB = ui.mCondB==="work" ? rB.type==="work" : rB.type!=="work";
+    return okA && okB;
   });
-  workList.sort(function(a,b){ return (a.r.start||"").localeCompare(b.r.start||""); });
 
-  var list = ui.swapMode==="work" ? workList : offList;
-  var label = ui.swapMode==="work" ? "근무" : "휴무";
-  html += '<div class="sec">'+label+' '+list.length+'명</div>';
-  if(!list.length){
-    html += '<div class="empty">해당 일자에 '+label+' 인원이 없습니다</div>';
+  html += '<div class="sec">가능한 상대 '+hits.length+'명</div>';
+  if(!hits.length){
+    html += '<div class="empty">조건이 맞는 멤버가 없습니다</div>';
   } else {
-    html += '<div class="panel" style="padding:8px 16px">';
-    list.forEach(function(item){
-      var tm = ui.swapMode==="work" ? hm(item.r.start) : "Off";
-      html += '<div class="prow" style="padding:10px 0">'
-        + '<span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+item.m.color+';flex-shrink:0"></span>'
-        + '<span class="nm">'+esc(item.m.name)+'</span>'
-        + '<span class="tm'+(ui.swapMode==="off"?" off":"")+'">'+tm+'</span>'
+    html += '<div class="rlist">';
+    hits.forEach(function(m){
+      html += '<div class="rcard"><div class="rname" style="display:flex;align-items:center;gap:8px">'
+        + '<span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+m.color+'"></span>'
+        + esc(m.name)+'</div>'
+        + row("조건 1", ui.mDateA, rec(m.id, ui.mDateA))
+        + row("조건 2", ui.mDateB, rec(m.id, ui.mDateB))
         + '</div>';
     });
     html += '</div>';
@@ -1122,6 +1171,8 @@ document.addEventListener("click", function(e){
 document.addEventListener("change", function(e){
   var el = e.target;
   if(el.id==="swapDate"){ ui.swapDate = el.value; renderSwap(); return; }
+  if(el.id==="mDateA"){ ui.mDateA = el.value; renderSwap(); return; }
+  if(el.id==="mDateB"){ ui.mDateB = el.value; renderSwap(); return; }
   if(el.id==="icsMember"){ fillSub(); return; }
 });
 
@@ -1132,7 +1183,10 @@ document.addEventListener("click", function(e){
   var st = b.dataset.st, name = seg.dataset.seg;
   Array.prototype.forEach.call(seg.querySelectorAll("button"), function(x){ x.classList.toggle("on", x===b); });
   if(name==="type"){ setType(st); return; }
+  if(name==="swapview"){ ui.swapView = st; renderSwap(); return; }
   if(name==="swapmode"){ ui.swapMode = st; renderSwap(); return; }
+  if(name==="mcondA"){ ui.mCondA = st; renderSwap(); return; }
+  if(name==="mcondB"){ ui.mCondB = st; renderSwap(); return; }
 });
 
 document.addEventListener("click", function(e){
