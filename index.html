@@ -661,7 +661,8 @@ function renderMonth(){
         if(r.type==="work") wDots.push('<span class="dot" style="--dc:'+m.color+'"></span>');
         else oDots.push('<span class="dot" style="--dc:rgba(120,120,128,.22)"></span>');
       });
-      var allDots = wDots.concat(wDots.length < 4 ? oDots : []);
+      var allOff = isCommonOff(k, ui.group);
+      var allDots = allOff ? [] : wDots.concat(wDots.length < 4 ? oDots : []);
       var dots = "";
       if(allDots.length <= 4){
         dots = allDots.join("");
