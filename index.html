@@ -112,8 +112,8 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .cmpres{font-size:12px;color:var(--sub);line-height:1.7;padding-bottom:10px}
 .cmpres b{color:var(--ink);font-weight:600;margin-right:5px}
 
-.tbl{background:#fff;border-radius:16px;padding:10px 10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
-.trow{display:grid;grid-template-columns:46px repeat(7,minmax(0,1fr));gap:4px;margin-bottom:4px}
+.tbl{position:relative;background:#fff;border-radius:16px;padding:10px 10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.trow{position:relative;z-index:1;display:grid;grid-template-columns:46px repeat(7,minmax(0,1fr));gap:4px;margin-bottom:4px}
 .trow:last-child{margin-bottom:0}
 .trow.head{margin-bottom:5px}
 .dh{text-align:center}
@@ -128,8 +128,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .mname{display:flex;align-items:center;padding-left:2px;min-width:0}
 .av{display:none}
 .mn{font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px}
-.cell.todaycol{box-shadow:inset 0 0 0 1.2px rgba(10,132,255,.28)}
-.dh.today{background:rgba(10,132,255,.06);border-radius:8px}
+.dh.today{border-radius:8px}
 .cell{position:relative;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;
   font-size:12px;font-weight:600;letter-spacing:.1px;transition:transform .12s}
 .cell:active{transform:scale(.95)}
@@ -541,7 +540,16 @@ function renderWeek(){
   html += todayBar();
   if(ui.cmpOpen || ui.cmp.length) html += cmpCard(cmp);
 
-  html += '<div class="tbl"><div class="trow head"><div></div>';
+  var todayColHtml = "";
+  var hasToday = days.some(function(d){ return sameDay(d,today); });
+  if(hasToday){
+    todayColHtml = '<div style="position:absolute;top:8px;bottom:8px;left:10px;right:10px;display:grid;grid-template-columns:46px repeat(7,minmax(0,1fr));gap:4px;pointer-events:none;z-index:0"><div></div>';
+    days.forEach(function(d){
+      todayColHtml += sameDay(d,today) ? '<div style="background:rgba(10,132,255,.065);border-radius:10px"></div>' : '<div></div>';
+    });
+    todayColHtml += '</div>';
+  }
+  html += '<div class="tbl">'+todayColHtml+'<div class="trow head"><div></div>';
   days.forEach(function(d){
     var k = ymd(d);
     var dow = d.getDay();
@@ -558,7 +566,7 @@ function renderWeek(){
     days.forEach(function(d){
       var k = ymd(d), r = rec(m.id,k);
       var past = k < ymd(today) ? " past" : "";
-      var td = sameDay(d,today) ? " todaycol" : "";
+      var td = "";
       var attr = ' data-act="edit" data-mid="'+m.id+'" data-date="'+k+'"';
       if(r && r.type==="work"){
         html += '<button class="cell work'+past+td+'" style="--bgc:'+rgba("#0A84FF",TA[tierOf(r.start)])+'"'+attr
