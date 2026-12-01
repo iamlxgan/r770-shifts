@@ -544,9 +544,9 @@ function renderWeek(){
         html += '<button class="cell work'+coc2+past+'" style="--bgc:'+rgba(m.color,TA[tierOf(r.start)])+'"'+attr
           + ' title="'+esc(hm(r.start)+"–"+hm(r.end))+'"><span class="v">'+esc(hm(r.start))+'</span></button>';
       } else if(r && r.type==="away"){
-        html += '<button class="cell away'+past+'"'+attr+'><span>연차</span></button>';
+        html += '<button class="cell away'+past+'"'+attr+'><span>Off</span></button>';
       } else if(knownOn(m.id,k)){
-        html += '<button class="cell off'+coc2+past+'"'+attr+'><span>휴무</span></button>';
+        html += '<button class="cell off'+coc2+past+'"'+attr+'><span>Off</span></button>';
       } else {
         html += '<button class="cell none'+past+'"'+attr+'><span>–</span></button>';
       }
@@ -579,7 +579,7 @@ function todayBar(){
   work.sort(function(a,b){ return mins(a.r.start)-mins(b.r.start); });
   var bits = [];
   work.forEach(function(w){ bits.push('<span class="ti"><i style="--c:'+w.m.color+'"></i>'+esc(w.m.name)+' <span class="num">'+esc(hm(w.r.start))+'</span></span>'); });
-  rest.forEach(function(x){ bits.push('<span class="ti dim"><i style="--c:'+x.m.color+';opacity:.45"></i>'+esc(x.m.name)+' '+(x.r && x.r.type==="away" ? "연차" : "휴무")+'</span>'); });
+  rest.forEach(function(x){ bits.push('<span class="ti dim"><i style="--c:'+x.m.color+';opacity:.45"></i>'+esc(x.m.name)+' Off</span>'); });
   return '<div class="todaybar"><span class="tl">오늘</span>'+bits.join("")+cmpBtn+'</div>';
 }
 
@@ -742,14 +742,13 @@ function renderSwap(){
 function row(label, date, r){
   var d = parseYmd(date), v, off = false;
   if(r && r.type==="work") v = hm(r.start);
-  else if(r && r.type==="away"){ v = "연차"; off = true; }
-  else { v = "휴무"; off = true; }
+  else { v = "Off"; off = true; }
   return '<div class="rrow"><span class="rl">'+label+'</span><span class="rd num">'+dlabel(d)+' '+WD[d.getDay()]+'</span>'
     + '<span class="rv'+(off?" off":"")+'">'+v+'</span></div>';
 }
 function pick(id, label, date, state){
   var r = rec(ui.swapMe, date);
-  var mine = r && r.type==="work" ? hm(r.start) : (r && r.type==="away" ? "연차" : "휴무");
+  var mine = r && r.type==="work" ? hm(r.start) : "Off";
   return '<div class="pick"><div class="pl">'+label+'</div>'
     + '<input type="date" id="d-'+id+'" value="'+date+'" data-act="swapdate">'
     + '<div class="seg sm" data-seg="'+id+'"><button data-st="work" class="'+(state==="work"?"on":"")+'">근무</button>'
