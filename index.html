@@ -654,13 +654,20 @@ function renderMonth(){
       var out = d.getMonth()!==cur.getMonth();
       var cls = "mcell" + (out?" out":"") + (sameDay(d,today)?" today":"") + (k===ui.selDay?" sel":"")
         + (i===6?" sun":i===5?" sat":"") + (isCommonOff(k, ui.group)?" coco":"") + (recMap[k]?" rec":"") + (meetMap[k]?" meet":"");
-      var dots = "";
+      var wDots = [], oDots = [];
       ms.forEach(function(m){
         var r = rec(m.id,k);
         if(!r) return;
-        if(r.type==="work") dots += '<span class="dot" style="--dc:'+m.color+'"></span>';
-        else dots += '<span class="dot" style="--dc:rgba(120,120,128,.22)"></span>';
+        if(r.type==="work") wDots.push('<span class="dot" style="--dc:'+m.color+'"></span>');
+        else oDots.push('<span class="dot" style="--dc:rgba(120,120,128,.22)"></span>');
       });
+      var allDots = wDots.concat(wDots.length < 4 ? oDots : []);
+      var dots = "";
+      if(allDots.length <= 4){
+        dots = allDots.join("");
+      } else {
+        dots = allDots.slice(0,3).join("") + '<span style="font-size:8.5px;font-weight:700;color:var(--sub);line-height:7px">+'+(allDots.length-3)+'</span>';
+      }
       html += '<button class="'+cls+'" data-act="pickday" data-date="'+k+'"><span class="dnum num">'+d.getDate()+'</span>'
         + '<div class="dots">'+dots+'</div></button>';
     }
@@ -672,6 +679,7 @@ function renderMonth(){
     html += '<span class="lg"><span class="sw" style="background:'+m.color+'"></span>'+esc(m.name)+'</span>';
   });
   html += '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
+    + '<span class="lg"><span style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759"></span>공동 휴무</span>'
     + '</div>';
 
   if(ui.recOpen) html += renderMonthRecs(recList);
