@@ -816,27 +816,39 @@ function renderSwap(){
     + '<button class="navbtn" data-act="swapday" data-n="1" aria-label="다음 날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>'
     + '</div>';
 
-  var list = [];
-  ms.forEach(function(m){
-    var r = rec(m.id, ui.swapDate);
-    if(!r) return;
-    if(ui.swapMode==="shift" && r.type==="work") list.push({m:m, r:r});
-    else if(ui.swapMode==="dayoff" && r.type!=="work") list.push({m:m, r:r});
-  });
-  if(ui.swapMode==="shift") list.sort(function(a,b){ return (a.r.start||"").localeCompare(b.r.start||""); });
+  var startD = parseYmd(ui.swapDate);
+  var cards = [];
+  for(var i=0;i<14;i++){
+    var d = addDays(startD, i), dk = ymd(d);
+    var list = [];
+    ms.forEach(function(m){
+      var r = rec(m.id, dk);
+      if(!r) return;
+      if(ui.swapMode==="shift" && r.type==="work") list.push({m:m, r:r});
+      else if(ui.swapMode==="dayoff" && r.type!=="work") list.push({m:m, r:r});
+    });
+    if(ui.swapMode==="shift") list.sort(function(a,b){ return (a.r.start||"").localeCompare(b.r.start||""); });
+    if(list.length) cards.push({d:d, dk:dk, list:list});
+  }
 
-  html += '<div class="sec">'+(ui.swapMode==="shift" ? "근무 시간순 " : "휴무 인원 ")+list.length+'명</div>';
-  if(!list.length){
-    html += '<div class="empty">해당 일자에 '+(ui.swapMode==="shift"?"근무":"휴무")+' 인원이 없습니다</div>';
+  html += '<div class="sec">'+(ui.swapMode==="shift" ? "2주 근무 시간순" : "2주 휴무 인원")+'</div>';
+  if(!cards.length){
+    html += '<div class="empty">향후 2주간 해당 기록이 없습니다</div>';
   } else {
-    html += '<div class="panel" style="padding:8px 16px">';
-    list.forEach(function(item){
-      var tm = ui.swapMode==="shift" ? hm(item.r.start) : "Off";
-      html += '<div class="prow" style="padding:10px 0">'
-        + '<span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+item.m.color+';flex-shrink:0"></span>'
-        + '<span class="nm">'+esc(item.m.name)+'</span>'
-        + '<span class="tm'+(ui.swapMode==="dayoff"?" off":"")+'">'+tm+'</span>'
-        + '</div>';
+    html += '<div class="rlist">';
+    cards.forEach(function(c){
+      html += '<div class="rcard" style="padding:12px 14px">'
+        + '<div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:8px">'
+        + (c.d.getMonth()+1)+'/'+c.d.getDate()+' ('+WD[c.d.getDay()]+')</div>';
+      c.list.forEach(function(item){
+        var tm = ui.swapMode==="shift" ? hm(item.r.start) : "Off";
+        html += '<div class="prow" style="padding:5px 0">'
+          + '<span class="sw" style="width:7px;height:7px;border-radius:50%;background:'+item.m.color+';flex-shrink:0"></span>'
+          + '<span class="nm" style="font-size:13.5px">'+esc(item.m.name)+'</span>'
+          + '<span class="tm'+(ui.swapMode==="dayoff"?" off":"")+'" style="font-size:13px">'+tm+'</span>'
+          + '</div>';
+      });
+      html += '</div>';
     });
     html += '</div>';
   }
