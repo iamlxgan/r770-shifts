@@ -619,7 +619,7 @@ function renderMonth(){
   var today = new Date(), ms = members(ui.group);
 
   var html = '<div class="mnav"><div class="mtitle">'+(cur.getMonth()+1)+'월<small>'+cur.getFullYear()+'</small></div>'
-    + '<button class="cmp-btn'+(ui.recOpen?" on":"")+'" data-act="recopen" style="margin-left:8px">추천</button>'
+    + '<button class="cmp-btn'+(ui.recOpen?" on":"")+'" data-act="recopen" style="margin-left:8px">모임 일정 추천</button>'
     + '<div style="flex:1"></div>'
     + '<button class="navbtn" data-act="mo" data-n="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
     + '<button class="navbtn" data-act="mo" data-n="1" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
@@ -689,7 +689,7 @@ function monthRecs(cur, ms){
   if(!cand.length) return "";
   cand.sort(function(a,b){ return a.score-b.score || (a.k<b.k?-1:1); });
   var top = cand.slice(0,3);
-  return '<div class="mrec"><span class="tl">추천</span>'
+  return '<div class="mrec"><span class="tl">모임 일정 추천</span>'
     + top.map(function(c){
         return '<button class="mrec-chip" data-act="pickday" data-date="'+c.k+'">'+dlabel(c.d)+'('+WD[c.d.getDay()]+')<b>'+c.tag+'</b></button>';
       }).join("")
