@@ -390,6 +390,7 @@ function blank(){ return {version:1, updatedAt:0, members:[], shifts:{}, subs:{}
 function normalize(st){
   var s = st && typeof st==="object" ? st : blank();
   s.version = s.version||1;
+  s.groups = Array.isArray(s.groups) && s.groups.length ? s.groups : [{id:"family",name:"Fam"},{id:"ops",name:"Ops"}];
   s.members = Array.isArray(s.members) ? s.members : [];
   s.shifts = s.shifts && typeof s.shifts==="object" ? s.shifts : {};
   s.subs = s.subs && typeof s.subs==="object" ? s.subs : {};
@@ -397,6 +398,7 @@ function normalize(st){
   s.members.forEach(function(m,i){
     if(!m.id) m.id = "m"+(i+1);
     if(!m.group) m.group = "family";
+    if(!Array.isArray(m.groups) || !m.groups.length) m.groups = [m.group];
     if(!m.color) m.color = PALETTE[i % PALETTE.length];
   });
   s.members.forEach(function(m){ if(!s.shifts[m.id]) s.shifts[m.id] = {}; });
@@ -405,7 +407,9 @@ function normalize(st){
 function saveLocal(){ try{ localStorage.setItem(LS_STATE, JSON.stringify(S)); }catch(e){} }
 function loadLocal(){ try{ var raw=localStorage.getItem(LS_STATE); return raw ? normalize(JSON.parse(raw)) : null; }catch(e){ return null; } }
 
-function members(g){ return S.members.filter(function(m){ return m.group===g; }); }
+function inGroup(m, g){ return (m.groups && m.groups.indexOf(g)>=0) || m.group===g; }
+function groupName(g){ var f=(S.groups||[]).filter(function(x){ return x.id===g; })[0]; return f ? f.name : (g==="family"?"Fam":"Ops"); }
+function members(g){ return S.members.filter(function(m){ return inGroup(m, g); }); }
 function member(id){ return S.members.filter(function(m){ return m.id===id; })[0] || null; }
 function rec(mid, date){ var b=S.shifts[mid]; return b ? b[date] : null; }
 function statusOf(mid, date){ var r=rec(mid,date); return (r && r.type==="work") ? "work" : "off"; }
@@ -472,8 +476,12 @@ function pull(){
 
 /* ================= shell ================= */
 function renderAll(){
-  $("#bname").textContent = ui.group==="family" ? "Fam" : "Ops";
-  $$("#groupSeg button").forEach(function(b){ b.classList.toggle("on", b.dataset.group===ui.group); });
+  if(!(S.groups||[]).some(function(g){ return g.id===ui.group; })) ui.group = S.groups[0].id;
+  $("#bname").textContent = groupName(ui.group);
+  var segHtml = (S.groups||[]).map(function(g){
+    return '<button data-group="'+g.id+'" class="'+(g.id===ui.group?"on":"")+'">'+esc(g.name)+'</button>';
+  }).join("") + '<button data-act="addgroup" style="flex:0 0 36px;color:var(--blue);font-weight:700">+</button>';
+  $("#groupSeg").innerHTML = segHtml;
   $$(".tab").forEach(function(b){ b.classList.toggle("on", b.dataset.tab===ui.tab); });
   $("#view-week").style.display = ui.tab==="week" ? "" : "none";
   $("#view-month").style.display = ui.tab==="month" ? "" : "none";
@@ -497,7 +505,7 @@ function renderWeek(){
   var cmp = null;
   if(ui.cmp.length===2){
     var A = member(ui.cmp[0]), B = member(ui.cmp[1]);
-    if(A && B && A.group===ui.group && B.group===ui.group){
+    if(A && B && inGroup(A,ui.group) && inGroup(B,ui.group)){
       cmp = {a:A, b:B, off:{}, ov:{}};
       days.forEach(function(d){
         var k = ymd(d);
@@ -569,7 +577,7 @@ function renderWeek(){
     + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.close)+'"></span>마감</span>'
     + '<span class="lg"><span class="coc"></span>공동 휴무</span>'
     + '</div>'
-    + (ui.group==="ops" ? '<button class="ops-add" data-act="addmember">+ 팀원 추가</button>' : '');
+    + '<button class="ops-add" data-act="members">+ 멤버·그룹 관리</button>';
 
   $("#view-week").innerHTML = html;
 }
@@ -1039,18 +1047,70 @@ function applyIcs(){
 /* ---------- members ---------- */
 function memberSheet(){
   var ms = members(ui.group);
-  var html = '<div class="shhead"><h3>멤버</h3><span class="dt">'+(ui.group==="family"?"Fam":"Ops")+'</span><button class="x" data-act="close">✕</button></div>';
+  var others = S.members.filter(function(m){ return !inGroup(m, ui.group); });
+  var html = '<div class="shhead"><h3>'+esc(groupName(ui.group))+'</h3><span class="dt">그룹·멤버</span><button class="x" data-act="close">✕</button></div>';
+  html += '<div style="display:flex;gap:6px;margin-bottom:14px">'
+    + '<button class="mbtn" style="flex:1" data-act="renamegroup">그룹 이름</button>'
+    + ((S.groups||[]).length>1 ? '<button class="mbtn danger" style="flex:1" data-act="delgroup">그룹 삭제</button>' : '')
+    + '<button class="mbtn" style="flex:1;color:var(--blue)" data-act="addgroup">+ 새 그룹</button>'
+    + '</div>';
   ms.forEach(function(m, idx){
     html += '<div class="mrow"><span class="av" style="background:'+m.color+'">'+esc(initial(m.name))+'</span>'
       + '<span class="nm">'+esc(m.name)+'</span><div class="acts">'
       + (idx>0 ? '<button class="mbtn" data-act="movemember" data-mid="'+m.id+'" data-dir="-1">↑</button>' : '')
       + (idx<ms.length-1 ? '<button class="mbtn" data-act="movemember" data-mid="'+m.id+'" data-dir="1">↓</button>' : '')
       + '<button class="mbtn" data-act="rename" data-mid="'+m.id+'">이름</button>'
-      + (ui.group==="ops" ? '<button class="mbtn danger" data-act="delmember" data-mid="'+m.id+'">삭제</button>' : '')
+      + '<button class="mbtn danger" data-act="toggroup" data-mid="'+m.id+'">제외</button>'
       + '</div></div>';
   });
-  if(ui.group==="ops") html += '<div class="actions"><button class="btn blue" data-act="addmember">팀원 추가</button></div>';
+  if(others.length){
+    html += '<div class="sec" style="margin-top:16px">다른 멤버 추가</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">';
+    others.forEach(function(m){
+      html += '<button class="mbtn" data-act="toggroup" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
+    });
+    html += '</div>';
+  }
+  html += '<div class="actions"><button class="btn blue" data-act="addmember">새 팀원 추가</button></div>';
   openSheet(html);
+}
+function toggleMemberGroup(mid){
+  var m = member(mid); if(!m) return;
+  if(!Array.isArray(m.groups)) m.groups = [m.group];
+  var idx = m.groups.indexOf(ui.group);
+  if(idx>=0) m.groups.splice(idx, 1);
+  else m.groups.push(ui.group);
+  touch(); memberSheet(); renderAll();
+}
+function addGroupSheet(){
+  openSheet('<div class="shhead"><h3>새 그룹 추가</h3><button class="x" data-act="close">✕</button></div>'
+    + '<div class="field"><label>그룹 이름</label><input type="text" id="newGrpName" placeholder="예: Sales, 마감조" autocomplete="off"></div>'
+    + '<div class="actions"><button class="btn ghost" data-act="close">취소</button><button class="btn blue" data-act="savenewgrp">추가</button></div>');
+  setTimeout(function(){ var el=$("#newGrpName"); if(el) el.focus(); }, 120);
+}
+function saveNewGroup(){
+  var name = ($("#newGrpName").value||"").trim();
+  if(!name){ toast("그룹 이름을 넣어 주세요"); return; }
+  var id = "g"+Date.now().toString(36);
+  S.groups.push({id:id, name:name});
+  ui.group = id;
+  touch(); closeSheet(); renderAll(); memberSheet();
+}
+function renameGroupSheet(){
+  openSheet('<div class="shhead"><h3>그룹 이름 변경</h3><button class="x" data-act="close">✕</button></div>'
+    + '<div class="field"><input type="text" id="rnGrpName" value="'+esc(groupName(ui.group))+'"></div>'
+    + '<div class="actions"><button class="btn ghost" data-act="close">취소</button><button class="btn blue" data-act="saverngrp">저장</button></div>');
+}
+function saveRenameGroup(){
+  var v = ($("#rnGrpName").value||"").trim(); if(!v) return;
+  var g = (S.groups||[]).filter(function(x){ return x.id===ui.group; })[0];
+  if(g) g.name = v;
+  touch(); closeSheet(); renderAll();
+}
+function delCurrentGroup(){
+  if((S.groups||[]).length <= 1) return;
+  S.groups = S.groups.filter(function(x){ return x.id!==ui.group; });
+  ui.group = S.groups[0].id;
+  touch(); closeSheet(); renderAll();
 }
 function moveMember(mid, dir){
   var ms = members(ui.group);
@@ -1073,7 +1133,7 @@ function saveNewMember(){
   var name = ($("#newName").value||"").trim();
   if(!name){ toast("이름을 넣어 주세요"); return; }
   var id = "u"+Date.now().toString(36);
-  S.members.push({id:id, name:name, group:"ops", color:PALETTE[S.members.length % PALETTE.length]});
+  S.members.push({id:id, name:name, group:ui.group, groups:[ui.group], color:PALETTE[S.members.length % PALETTE.length]});
   S.shifts[id] = {};
   touch(); closeSheet(); renderAll(); toast(name+" 추가됨");
 }
@@ -1113,7 +1173,13 @@ document.addEventListener("click", function(e){
   if(act==="close"){ closeSheet(); return; }
   if(act==="savecell"){ saveCell(); return; }
   if(act==="clearcell"){ setRec(editSheet._mid, editSheet._date, null); closeSheet(); renderAll(); toast("초기화됨"); return; }
-  if(act==="addmember"){ if(ui.group!=="ops"){ ui.group="ops"; renderAll(); } addMemberSheet(); return; }
+  if(act==="addmember"){ addMemberSheet(); return; }
+  if(act==="addgroup"){ addGroupSheet(); return; }
+  if(act==="savenewgrp"){ saveNewGroup(); return; }
+  if(act==="renamegroup"){ renameGroupSheet(); return; }
+  if(act==="saverngrp"){ saveRenameGroup(); return; }
+  if(act==="delgroup"){ delCurrentGroup(); return; }
+  if(act==="toggroup"){ toggleMemberGroup(t.dataset.mid); return; }
   if(act==="movemember"){ moveMember(t.dataset.mid, +t.dataset.dir); return; }
   if(act==="savenew"){ saveNewMember(); return; }
   if(act==="rename"){ renameMember(t.dataset.mid); return; }
