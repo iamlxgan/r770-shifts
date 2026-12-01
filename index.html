@@ -301,8 +301,8 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
       <button class="iconbtn" id="btnIcs" aria-label="캘린더 가져오기">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16.5V4.5"/><path d="M7.6 8.9L12 4.5l4.4 4.4"/><path d="M4.2 15v3.4A1.6 1.6 0 0 0 5.8 20h12.4a1.6 1.6 0 0 0 1.6-1.6V15"/></svg>
       </button>
-      <button class="iconbtn" id="btnManage" aria-label="멤버 관리">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9.2" cy="8" r="3.1"/><path d="M3.6 19.4c.6-2.9 2.9-4.5 5.6-4.5s5 1.6 5.6 4.5"/><path d="M16.6 9.6v5M14.1 12.1h5"/></svg>
+      <button class="iconbtn" id="btnManage" aria-label="그룹 추가 및 관리">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
     <div class="segbar">
@@ -577,7 +577,7 @@ function renderWeek(){
     + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.close)+'"></span>마감</span>'
     + '<span class="lg"><span class="coc"></span>공동 휴무</span>'
     + '</div>'
-    + '<button class="ops-add" data-act="members">+ 멤버·그룹 관리</button>';
+    + '<button class="ops-add" data-act="addmember">+ 팀원 추가하기</button>';
 
   $("#view-week").innerHTML = html;
 }
@@ -1124,18 +1124,30 @@ function moveMember(mid, dir){
   touch(); memberSheet(); renderAll();
 }
 function addMemberSheet(){
-  openSheet('<div class="shhead"><h3>팀원 추가</h3><button class="x" data-act="close">✕</button></div>'
-    + '<div class="field"><label>이름</label><input type="text" id="newName" placeholder="이름" autocomplete="off"></div>'
-    + '<div class="actions"><button class="btn ghost" data-act="close">취소</button><button class="btn blue" data-act="savenew">추가</button></div>');
+  var others = S.members.filter(function(m){ return !inGroup(m, ui.group); });
+  var html = '<div class="shhead"><h3>팀원 추가하기</h3><span class="dt">'+esc(groupName(ui.group))+'</span><button class="x" data-act="close">✕</button></div>';
+  if(others.length){
+    html += '<div class="sec">기존 멤버 넣기</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">';
+    others.forEach(function(m){
+      html += '<button class="mbtn" data-act="toggroup" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
+    });
+    html += '</div>';
+  }
+  html += '<div class="field"><label>이름</label><input type="text" id="newName" placeholder="새 팀원 이름" autocomplete="off"></div>'
+    + '<div class="field"><label>구독 캘린더 링크 (선택)</label><input type="url" id="newSubUrl" placeholder="https://sm-cal.apple.com/cal/..." autocomplete="off"></div>'
+    + '<div class="actions"><button class="btn ghost" data-act="close">취소</button><button class="btn blue" data-act="savenew">추가</button></div>';
+  openSheet(html);
   setTimeout(function(){ var el=$("#newName"); if(el) el.focus(); }, 120);
 }
 function saveNewMember(){
   var name = ($("#newName").value||"").trim();
   if(!name){ toast("이름을 넣어 주세요"); return; }
+  var sub = ($("#newSubUrl") ? $("#newSubUrl").value : "").trim();
   var id = "u"+Date.now().toString(36);
   S.members.push({id:id, name:name, group:ui.group, groups:[ui.group], color:PALETTE[S.members.length % PALETTE.length]});
   S.shifts[id] = {};
-  touch(); closeSheet(); renderAll(); toast(name+" 추가됨");
+  if(sub){ S.subs[id] = sub.replace(/^webcal:\/\//i,"https://"); }
+  touch(); closeSheet(); renderAll(); toast(name+(sub?" · 구독 링크 저장됨":" 추가됨"));
 }
 function renameMember(mid){
   var m = member(mid);
