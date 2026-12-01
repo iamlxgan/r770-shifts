@@ -576,7 +576,7 @@ function renderWeek(){
     + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.open)+'"></span>오픈</span>'
     + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.mid)+'"></span>미들</span>'
     + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.close)+'"></span>마감</span>'
-    + '<span class="lg"><span class="coc"></span>공동 휴무</span>'
+    + '<span class="lg"><span class="coc"></span>All Off</span>'
     + '</div>';
 
   $("#view-week").innerHTML = html;
@@ -679,7 +679,7 @@ function renderMonth(){
     html += '<span class="lg"><span class="sw" style="background:'+m.color+'"></span>'+esc(m.name)+'</span>';
   });
   html += '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
-    + '<span class="lg"><span style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759"></span>공동 Off</span>'
+    + '<span class="lg"><span style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759"></span>All Off</span>'
     + '</div>';
 
   if(ui.recOpen) html += renderMonthRecs(recList);
@@ -765,7 +765,7 @@ function dayPanel(k){
 
   var html = '<div class="card panelDay"><div class="dphead"><h3>'+(d.getMonth()+1)+'월 '+d.getDate()+'일</h3>'
     + '<span class="dw">'+WD[d.getDay()]+'요일</span>'
-    + (isCommonOff(k, ui.group) ? '<span class="coc">공동 휴무</span>' : '') + '</div>';
+    + (isCommonOff(k, ui.group) ? '<span class="coc">All Off</span>' : '') + '</div>';
 
   html += '<div class="sect">출근</div>';
   if(!work.length) html += '<div class="plainline" style="color:var(--sub2)">없음</div>';
