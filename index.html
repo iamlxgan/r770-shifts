@@ -157,7 +157,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;transition:background .15s;overflow:hidden}
 .mcell.out{opacity:.28}
 .mcell.coco .dnum{position:relative}
-.mcell.coco .dnum::after{content:"";position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);width:14px;height:2.5px;border-radius:2px;background:#34C759}
+.mcell.coco .dnum::after{content:"";position:absolute;left:50%;bottom:-3px;transform:translateX(-50%);width:14px;height:2.5px;border-radius:2px;background:#34C759}
 .mcell.sel{box-shadow:inset 0 0 0 1.5px var(--blue);background:rgba(10,132,255,.04)}
 .mcell.today .dnum{color:var(--blue)}
 .mcell.rec{box-shadow:inset 0 0 0 1.5px #34C759;background:rgba(52,199,89,.07)}
@@ -674,12 +674,12 @@ function renderMonth(){
   }
   html += '</div></div>';
 
-  html += '<div class="legend">';
+  html += '<div class="legend" style="gap:8px 14px">';
   ms.forEach(function(m){
     html += '<span class="lg"><span class="sw" style="background:'+m.color+'"></span>'+esc(m.name)+'</span>';
   });
   html += '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
-    + '<span class="lg"><span style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759"></span>공동 휴무</span>'
+    + '<span class="lg"><span style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759"></span>공동 Off</span>'
     + '</div>';
 
   if(ui.recOpen) html += renderMonthRecs(recList);
