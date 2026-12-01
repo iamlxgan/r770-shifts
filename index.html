@@ -294,7 +294,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
   <header>
     <div class="bar">
       <div class="blogo">R770</div>
-      <div class="bname" id="bname">가족</div>
+      <div class="bname" id="bname">Fam</div>
       <div class="bspacer"></div>
       <button class="iconbtn" id="btnIcs" aria-label="캘린더 가져오기">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16.5V4.5"/><path d="M7.6 8.9L12 4.5l4.4 4.4"/><path d="M4.2 15v3.4A1.6 1.6 0 0 0 5.8 20h12.4a1.6 1.6 0 0 0 1.6-1.6V15"/></svg>
@@ -305,7 +305,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
     </div>
     <div class="segbar">
       <div class="seg" id="groupSeg">
-        <button data-group="family" class="on">가족</button>
+        <button data-group="family" class="on">Fam</button>
         <button data-group="ops">Ops</button>
       </div>
     </div>
@@ -470,7 +470,7 @@ function pull(){
 
 /* ================= shell ================= */
 function renderAll(){
-  $("#bname").textContent = ui.group==="family" ? "가족" : "Ops";
+  $("#bname").textContent = ui.group==="family" ? "Fam" : "Ops";
   $$("#groupSeg button").forEach(function(b){ b.classList.toggle("on", b.dataset.group===ui.group); });
   $$(".tab").forEach(function(b){ b.classList.toggle("on", b.dataset.tab===ui.tab); });
   $("#view-week").style.display = ui.tab==="week" ? "" : "none";
@@ -995,7 +995,7 @@ function applyIcs(){
 /* ---------- members ---------- */
 function memberSheet(){
   var ms = members(ui.group);
-  var html = '<div class="shhead"><h3>멤버</h3><span class="dt">'+(ui.group==="family"?"가족":"Ops")+'</span><button class="x" data-act="close">✕</button></div>';
+  var html = '<div class="shhead"><h3>멤버</h3><span class="dt">'+(ui.group==="family"?"Fam":"Ops")+'</span><button class="x" data-act="close">✕</button></div>';
   ms.forEach(function(m){
     html += '<div class="mrow"><span class="av" style="background:'+m.color+'">'+esc(initial(m.name))+'</span>'
       + '<span class="nm">'+esc(m.name)+'</span><div class="acts">'
