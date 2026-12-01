@@ -126,6 +126,8 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .mname{display:flex;align-items:center;padding-left:2px;min-width:0}
 .av{display:none}
 .mn{font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px}
+.cell.todaycol{box-shadow:inset 0 0 0 1.2px rgba(10,132,255,.28)}
+.dh.today{background:rgba(10,132,255,.06);border-radius:8px}
 .cell{position:relative;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;
   font-size:12px;font-weight:600;letter-spacing:.1px;transition:transform .12s}
 .cell:active{transform:scale(.95)}
@@ -298,11 +300,8 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
       <img src="icon.png" alt="R770" style="width:28px;height:28px;border-radius:7px;display:block;object-fit:cover;box-shadow:0 1px 3px rgba(0,0,0,.08)">
       <div class="bname" id="bname">Fam</div>
       <div class="bspacer"></div>
-      <button class="iconbtn" id="btnIcs" aria-label="캘린더 가져오기">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16.5V4.5"/><path d="M7.6 8.9L12 4.5l4.4 4.4"/><path d="M4.2 15v3.4A1.6 1.6 0 0 0 5.8 20h12.4a1.6 1.6 0 0 0 1.6-1.6V15"/></svg>
-      </button>
-      <button class="iconbtn" id="btnManage" aria-label="그룹 추가 및 관리">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      <button class="iconbtn" id="btnManage" aria-label="설정 및 관리">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
     </div>
     <div class="segbar">
@@ -555,16 +554,17 @@ function renderWeek(){
       var k = ymd(d), r = rec(m.id,k);
       var coc2 = coc[k] && (r ? r.type!=="work" : knownOn(m.id,k)) ? " coco" : "";
       var past = k < ymd(today) ? " past" : "";
+      var td = sameDay(d,today) ? " todaycol" : "";
       var attr = ' data-act="edit" data-mid="'+m.id+'" data-date="'+k+'"';
       if(r && r.type==="work"){
-        html += '<button class="cell work'+coc2+past+'" style="--bgc:'+rgba("#0A84FF",TA[tierOf(r.start)])+'"'+attr
+        html += '<button class="cell work'+coc2+past+td+'" style="--bgc:'+rgba("#0A84FF",TA[tierOf(r.start)])+'"'+attr
           + ' title="'+esc(hm(r.start)+"–"+hm(r.end))+'"><span class="v">'+esc(hm(r.start))+'</span></button>';
       } else if(r && r.type==="away"){
-        html += '<button class="cell away'+past+'"'+attr+'><span>Off</span></button>';
+        html += '<button class="cell away'+past+td+'"'+attr+'><span>Off</span></button>';
       } else if(knownOn(m.id,k)){
-        html += '<button class="cell off'+coc2+past+'"'+attr+'><span>Off</span></button>';
+        html += '<button class="cell off'+coc2+past+td+'"'+attr+'><span>Off</span></button>';
       } else {
-        html += '<button class="cell none'+past+'"'+attr+'><span>–</span></button>';
+        html += '<button class="cell none'+past+td+'"'+attr+'><span>–</span></button>';
       }
     });
     html += '</div>';
@@ -576,8 +576,7 @@ function renderWeek(){
     + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.mid)+'"></span>미들</span>'
     + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.close)+'"></span>마감</span>'
     + '<span class="lg"><span class="coc"></span>공동 휴무</span>'
-    + '</div>'
-    + '<button class="ops-add" data-act="addmember">+ 팀원 추가하기</button>';
+    + '</div>';
 
   $("#view-week").innerHTML = html;
 }
@@ -802,9 +801,10 @@ function renderSwap(){
     + '<button data-st="shift" class="'+(ui.swapMode==="shift"?"on":"")+'">Shift Swap</button>'
     + '<button data-st="dayoff" class="'+(ui.swapMode==="dayoff"?"on":"")+'">Day Off Swap</button>'
     + '</div>'
-    + '<div class="swapcard" style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px">'
-    + '<span style="font-size:13px;font-weight:600;color:var(--sub)">날짜</span>'
-    + '<input type="date" id="swapDate" value="'+ui.swapDate+'" style="border:0;background:transparent;font-size:15px;font-weight:600;color:var(--ink);font-family:inherit;outline:none;text-align:right">'
+    + '<div class="swapcard" style="display:flex;align-items:center;gap:8px;padding:10px 12px">'
+    + '<button class="navbtn" data-act="swapday" data-n="-1" aria-label="이전 날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
+    + '<input type="date" id="swapDate" value="'+ui.swapDate+'" style="flex:1;border:0;background:transparent;font-size:15px;font-weight:600;color:var(--ink);font-family:inherit;outline:none;text-align:center">'
+    + '<button class="navbtn" data-act="swapday" data-n="1" aria-label="다음 날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>'
     + '</div>';
 
   var list = [];
@@ -1070,7 +1070,7 @@ function memberSheet(){
     });
     html += '</div>';
   }
-  html += '<div class="actions"><button class="btn blue" data-act="addmember">새 팀원 추가</button></div>';
+  html += '<div class="actions" style="display:flex;gap:8px"><button class="btn ghost" style="flex:1" data-act="ics">캘린더 가져오기</button><button class="btn blue" style="flex:1" data-act="addmember">팀원 추가</button></div>';
   openSheet(html);
 }
 function toggleMemberGroup(mid){
@@ -1186,6 +1186,8 @@ document.addEventListener("click", function(e){
   if(act==="savecell"){ saveCell(); return; }
   if(act==="clearcell"){ setRec(editSheet._mid, editSheet._date, null); closeSheet(); renderAll(); toast("초기화됨"); return; }
   if(act==="addmember"){ addMemberSheet(); return; }
+  if(act==="ics"){ icsSheet(); return; }
+  if(act==="swapday"){ ui.swapDate = ymd(addDays(parseYmd(ui.swapDate), +t.dataset.n)); renderSwap(); return; }
   if(act==="addgroup"){ addGroupSheet(); return; }
   if(act==="savenewgrp"){ saveNewGroup(); return; }
   if(act==="renamegroup"){ renameGroupSheet(); return; }
@@ -1244,7 +1246,6 @@ $("#groupSeg").addEventListener("click", function(e){
   renderAll();
 });
 $$(".tab").forEach(function(b){ b.addEventListener("click", function(){ ui.tab = b.dataset.tab; renderAll(); }); });
-$("#btnIcs").addEventListener("click", icsSheet);
 $("#btnManage").addEventListener("click", memberSheet);
 $("#sheet").addEventListener("click", function(e){ if(e.target===this) closeSheet(); });
 document.addEventListener("keydown", function(e){ if(e.key==="Escape") closeSheet(); });
