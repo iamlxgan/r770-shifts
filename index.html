@@ -155,7 +155,11 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
   display:flex;align-items:center;justify-content:center;border-radius:50%}
 .mcell.sun .dnum{color:#FF8A8A}
 .mcell.sat .dnum{color:#7FA6F0}
-.mcell.today .dnum{background:var(--blue);color:#fff}
+.mcell.today .dnum{background:transparent;border:1.5px solid var(--blue);color:var(--blue)}
+.mrec{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#fff;border-radius:14px;padding:10px 14px;margin-top:10px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.mrec .tl{font-size:11.5px;font-weight:700;color:var(--blue);margin-right:2px}
+.mrec-chip{font-size:12px;font-weight:600;color:var(--ink);background:rgba(10,132,255,.08);padding:4px 9px;border-radius:8px;letter-spacing:-.2px}
+.mrec-chip b{color:var(--sub);font-weight:500;margin-left:4px;font-size:11px}
 .dots{display:flex;gap:3px;justify-content:center;height:7px}
 .dot{width:6px;height:6px;border-radius:50%;background:var(--dc)}
 .dot.hollow{background:transparent;border:1.2px solid rgba(120,120,128,.5);width:5.4px;height:5.4px}
@@ -649,8 +653,44 @@ function renderMonth(){
     + '<span class="lg"><span class="sw" style="border:1.2px solid rgba(120,120,128,.5);width:9px;height:9px;border-radius:50%"></span>연차</span>'
     + '</div>';
 
+  html += monthRecs(cur, ms);
   html += dayPanel(ui.selDay);
   $("#view-month").innerHTML = html;
+}
+
+function monthRecs(cur, ms){
+  var active = ms.filter(function(m){ return S.shifts[m.id] && Object.keys(S.shifts[m.id]).length > 0; });
+  if(!active.length) return "";
+  var y = cur.getFullYear(), mo = cur.getMonth(), todayK = ymd(new Date());
+  var daysInMonth = new Date(y, mo+1, 0).getDate(), cand = [];
+  for(var day=1; day<=daysInMonth; day++){
+    var d = new Date(y, mo, day), k = ymd(d);
+    if(k < todayK) continue;
+    var ok = true, allOff = true, maxStart = 0;
+    for(var j=0; j<active.length; j++){
+      var m = active[j];
+      if(!knownOn(m.id, k)){ ok = false; break; }
+      var r = rec(m.id, k);
+      if(r && r.type==="work"){
+        allOff = false;
+        var sm = mins(r.start);
+        if(sm > 9*60+45){ ok = false; break; }
+        if(sm > maxStart) maxStart = sm;
+      }
+    }
+    if(ok){
+      var hh = String(Math.floor(maxStart/60)).padStart(2,"0") + String(maxStart%60).padStart(2,"0");
+      cand.push({k:k, d:d, score:allOff ? 0 : maxStart, tag:allOff ? "모두 Off" : hh+" 이전"});
+    }
+  }
+  if(!cand.length) return "";
+  cand.sort(function(a,b){ return a.score-b.score || (a.k<b.k?-1:1); });
+  var top = cand.slice(0,3);
+  return '<div class="mrec"><span class="tl">추천</span>'
+    + top.map(function(c){
+        return '<button class="mrec-chip" data-act="pickday" data-date="'+c.k+'">'+dlabel(c.d)+'('+WD[c.d.getDay()]+')<b>'+c.tag+'</b></button>';
+      }).join("")
+    + '</div>';
 }
 
 function dayPanel(k){
