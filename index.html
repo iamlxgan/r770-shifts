@@ -553,17 +553,16 @@ function renderWeek(){
       + '<span class="mn">'+esc(m.name)+'</span></div>';
     days.forEach(function(d){
       var k = ymd(d), r = rec(m.id,k);
-      var coc2 = coc[k] && (r ? r.type!=="work" : knownOn(m.id,k)) ? " coco" : "";
       var past = k < ymd(today) ? " past" : "";
       var td = sameDay(d,today) ? " todaycol" : "";
       var attr = ' data-act="edit" data-mid="'+m.id+'" data-date="'+k+'"';
       if(r && r.type==="work"){
-        html += '<button class="cell work'+coc2+past+td+'" style="--bgc:'+rgba("#0A84FF",TA[tierOf(r.start)])+'"'+attr
+        html += '<button class="cell work'+past+td+'" style="--bgc:'+rgba("#0A84FF",TA[tierOf(r.start)])+'"'+attr
           + ' title="'+esc(hm(r.start)+"–"+hm(r.end))+'"><span class="v">'+esc(hm(r.start))+'</span></button>';
       } else if(r && r.type==="away"){
         html += '<button class="cell away'+past+td+'"'+attr+'><span>Off</span></button>';
       } else if(knownOn(m.id,k)){
-        html += '<button class="cell off'+coc2+past+td+'"'+attr+'><span>Off</span></button>';
+        html += '<button class="cell off'+past+td+'"'+attr+'><span>Off</span></button>';
       } else {
         html += '<button class="cell none'+past+td+'"'+attr+'><span>–</span></button>';
       }
@@ -576,7 +575,7 @@ function renderWeek(){
     + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.open)+'"></span>오픈</span>'
     + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.mid)+'"></span>미들</span>'
     + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.close)+'"></span>마감</span>'
-    + '<span class="lg"><span class="coc"></span>All Off</span>'
+    + '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
     + '</div>';
 
   $("#view-week").innerHTML = html;
@@ -808,7 +807,7 @@ function renderSwap(){
   if(!ui.swapWeekStart) ui.swapWeekStart = mondayOf(new Date());
   var today = new Date();
 
-  var wEnd = addDays(ui.swapWeekStart, 20);
+  var wEnd = addDays(ui.swapWeekStart, 27);
   var title = (ui.swapWeekStart.getMonth()+1)+'/'+ui.swapWeekStart.getDate()+' – '+(wEnd.getMonth()+1)+'/'+wEnd.getDate();
 
   var html = '<div class="mnav"><div class="mtitle" style="font-size:17px">'+title+'</div>'
@@ -819,14 +818,11 @@ function renderSwap(){
   html += '<div class="mgrid"><div class="mdow">';
   ["월","화","수","목","금","토","일"].forEach(function(w,i){ html += '<span class="'+(i===6?"sun":i===5?"sat":"")+'">'+w+'</span>'; });
   html += '</div><div class="mweeks">';
-  for(var i=0;i<21;i++){
+  for(var i=0;i<28;i++){
     var d = addDays(ui.swapWeekStart, i), k = ymd(d), dow = d.getDay();
     var cls = "mcell" + (sameDay(d,today)?" today":"") + (k===ui.swapDate?" sel":"")
       + (dow===0?" sun":dow===6?" sat":"") + (isCommonOff(k, ui.group)?" coco":"");
-    var wc = 0;
-    ms.forEach(function(m){ var r=rec(m.id,k); if(r&&r.type==="work") wc++; });
-    html += '<button class="'+cls+'" data-act="swappick" data-date="'+k+'"><span class="dnum num">'+d.getDate()+'</span>'
-      + '<span style="font-size:10px;color:var(--sub);font-weight:600">'+(wc?wc+'명':'')+'</span></button>';
+    html += '<button class="'+cls+'" data-act="swappick" data-date="'+k+'"><span class="dnum num">'+d.getDate()+'</span></button>';
   }
   html += '</div></div>';
 
