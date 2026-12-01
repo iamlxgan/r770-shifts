@@ -788,13 +788,10 @@ function renderSwap(){
   if(!ui.swapView) ui.swapView = "match";
   if(!ui.swapDate) ui.swapDate = ymd(new Date());
   if(!ui.swapMode) ui.swapMode = "work";
-  if(!ui.mDateA) ui.mDateA = ymd(new Date());
-  if(!ui.mDateB) ui.mDateB = ymd(addDays(new Date(), 1));
-  if(!ui.mCondA) ui.mCondA = "work";
-  if(!ui.mCondB) ui.mCondB = "off";
+  if(!ui.swapMe || !ms.some(function(m){ return m.id===ui.swapMe; })) ui.swapMe = ms[0].id;
 
   var html = '<div class="seg sm" data-seg="swapview" style="width:180px;margin:0 auto 12px">'
-    + '<button data-st="match" class="'+(ui.swapView==="match"?"on":"")+'">맞교환</button>'
+    + '<button data-st="match" class="'+(ui.swapView==="match"?"on":"")+'">전환 찾기</button>'
     + '<button data-st="day" class="'+(ui.swapView==="day"?"on":"")+'">1일 보기</button>'
     + '</div>';
 
@@ -836,37 +833,100 @@ function renderSwap(){
     return;
   }
 
-  html += '<div class="sgrid">'
-    + '<div class="pick"><div class="pl">조건 1</div>'
-    + '<input type="date" id="mDateA" value="'+ui.mDateA+'">'
-    + '<div class="seg sm" data-seg="mcondA"><button data-st="work" class="'+(ui.mCondA==="work"?"on":"")+'">근무</button>'
-    + '<button data-st="off" class="'+(ui.mCondA==="off"?"on":"")+'">휴무</button></div></div>'
-    + '<div class="pick"><div class="pl">조건 2</div>'
-    + '<input type="date" id="mDateB" value="'+ui.mDateB+'">'
-    + '<div class="seg sm" data-seg="mcondB"><button data-st="work" class="'+(ui.mCondB==="work"?"on":"")+'">근무</button>'
-    + '<button data-st="off" class="'+(ui.mCondB==="off"?"on":"")+'">휴무</button></div></div>'
-    + '</div>';
+  var opts = ms.map(function(m){ return '<option value="'+m.id+'"'+(m.id===ui.swapMe?" selected":"")+'>'+esc(m.name)+'</option>'; }).join("");
+  var myR = rec(ui.swapMe, ui.swapDate);
+  var myLabel = myR ? (myR.type==="work" ? hm(myR.start) : "Off") : "기록 없음";
 
-  var hits = ms.filter(function(m){
-    var rA = rec(m.id, ui.mDateA), rB = rec(m.id, ui.mDateB);
-    if(!rA || !rB) return false;
-    var okA = ui.mCondA==="work" ? rA.type==="work" : rA.type!=="work";
-    var okB = ui.mCondB==="work" ? rB.type==="work" : rB.type!=="work";
-    return okA && okB;
+  html += '<div class="swapcard" style="padding:12px 14px">'
+    + '<div style="display:flex;align-items:center;gap:10px">'
+    + '<select class="sel" id="swapMe" style="width:110px;flex-shrink:0">'+opts+'</select>'
+    + '<input type="date" id="swapDate" value="'+ui.swapDate+'" style="flex:1;border:0;background:transparent;font-size:15px;font-weight:600;color:var(--ink);font-family:inherit;outline:none;text-align:right">'
+    + '</div>'
+    + '<div class="myline" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center">'
+    + '<span>내 스케줄</span><b style="font-size:13px;color:var(--blue)">'+myLabel+'</b>'
+    + '</div></div>';
+
+  if(!myR){
+    html += '<div class="empty">선택한 날짜에 내 스케줄 기록이 없습니다</div>';
+    $("#view-swap").innerHTML = html;
+    return;
+  }
+
+  var myWork = myR.type==="work";
+  var timeSwap = [], daySwap = [];
+  var baseD = parseYmd(ui.swapDate);
+
+  ms.forEach(function(m){
+    if(m.id===ui.swapMe) return;
+    var r = rec(m.id, ui.swapDate);
+    if(!r) return;
+    if(myWork){
+      if(r.type==="work" && r.start !== myR.start){
+        timeSwap.push({m:m, r:r});
+      } else if(r.type!=="work"){
+        var matches = [];
+        for(var off=-7; off<=14; off++){
+          if(off===0) continue;
+          var dk = ymd(addDays(baseD, off));
+          var mr = rec(ui.swapMe, dk), or = rec(m.id, dk);
+          if(mr && or && mr.type!=="work" && or.type==="work"){
+            matches.push({dk:dk, d:addDays(baseD, off), my:"Off", their:hm(or.start)});
+          }
+        }
+        daySwap.push({m:m, r:r, matches:matches.slice(0,3)});
+      }
+    } else {
+      if(r.type==="work"){
+        var matches = [];
+        for(var off=-7; off<=14; off++){
+          if(off===0) continue;
+          var dk = ymd(addDays(baseD, off));
+          var mr = rec(ui.swapMe, dk), or = rec(m.id, dk);
+          if(mr && or && mr.type==="work" && or.type!=="work"){
+            matches.push({dk:dk, d:addDays(baseD, off), my:hm(mr.start), their:"Off"});
+          }
+        }
+        daySwap.push({m:m, r:r, matches:matches.slice(0,3)});
+      }
+    }
   });
 
-  html += '<div class="sec">가능한 상대 '+hits.length+'명</div>';
-  if(!hits.length){
-    html += '<div class="empty">조건이 맞는 멤버가 없습니다</div>';
+  if(myWork){
+    html += '<div class="sec">시간 바꾸기 '+timeSwap.length+'명</div>';
+    if(!timeSwap.length){
+      html += '<div class="empty" style="padding:18px">같은 날 다른 시간 근무자가 없습니다</div>';
+    } else {
+      html += '<div class="panel" style="padding:8px 16px;margin-bottom:14px">';
+      timeSwap.forEach(function(item){
+        html += '<div class="prow" style="padding:10px 0">'
+          + '<span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+item.m.color+';flex-shrink:0"></span>'
+          + '<span class="nm">'+esc(item.m.name)+'</span>'
+          + '<span class="tm">'+hm(item.r.start)+'</span>'
+          + '</div>';
+      });
+      html += '</div>';
+    }
+  }
+
+  html += '<div class="sec">'+(myWork?"대신 근무 가능한 사람 (그날 Off) ":"근무 중인 사람 (맞교환 가능) ")+daySwap.length+'명</div>';
+  if(!daySwap.length){
+    html += '<div class="empty" style="padding:18px">전환 가능한 멤버가 없습니다</div>';
   } else {
     html += '<div class="rlist">';
-    hits.forEach(function(m){
-      html += '<div class="rcard"><div class="rname" style="display:flex;align-items:center;gap:8px">'
-        + '<span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+m.color+'"></span>'
-        + esc(m.name)+'</div>'
-        + row("조건 1", ui.mDateA, rec(m.id, ui.mDateA))
-        + row("조건 2", ui.mDateB, rec(m.id, ui.mDateB))
-        + '</div>';
+    daySwap.forEach(function(item){
+      var todayTm = item.r.type==="work" ? hm(item.r.start) : "Off";
+      html += '<div class="rcard"><div class="rname" style="display:flex;align-items:center;justify-content:space-between">'
+        + '<span style="display:flex;align-items:center;gap:8px"><span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+item.m.color+'"></span>'+esc(item.m.name)+'</span>'
+        + '<span class="rv'+(item.r.type!=="work"?" off":"")+'" style="font-size:13px">'+todayTm+'</span></div>';
+      if(item.matches.length){
+        item.matches.forEach(function(mt){
+          html += '<div class="rrow"><span class="rl">맞교환 추천</span><span class="rd num">'+dlabel(mt.d)+' '+WD[mt.d.getDay()]+'</span>'
+            + '<span class="rv" style="font-size:12px">나 '+mt.my+' ↔ '+mt.their+'</span></div>';
+        });
+      } else {
+        html += '<div class="plainline" style="font-size:12px;margin-top:4px">±2주 내 반대 조건 날짜 없음</div>';
+      }
+      html += '</div>';
     });
     html += '</div>';
   }
@@ -1170,9 +1230,8 @@ document.addEventListener("click", function(e){
 
 document.addEventListener("change", function(e){
   var el = e.target;
+  if(el.id==="swapMe"){ ui.swapMe = el.value; localStorage.setItem("r770_swap_me", ui.swapMe); renderSwap(); return; }
   if(el.id==="swapDate"){ ui.swapDate = el.value; renderSwap(); return; }
-  if(el.id==="mDateA"){ ui.mDateA = el.value; renderSwap(); return; }
-  if(el.id==="mDateB"){ ui.mDateB = el.value; renderSwap(); return; }
   if(el.id==="icsMember"){ fillSub(); return; }
 });
 
@@ -1185,8 +1244,6 @@ document.addEventListener("click", function(e){
   if(name==="type"){ setType(st); return; }
   if(name==="swapview"){ ui.swapView = st; renderSwap(); return; }
   if(name==="swapmode"){ ui.swapMode = st; renderSwap(); return; }
-  if(name==="mcondA"){ ui.mCondA = st; renderSwap(); return; }
-  if(name==="mcondB"){ ui.mCondB = st; renderSwap(); return; }
 });
 
 document.addEventListener("click", function(e){
