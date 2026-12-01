@@ -158,6 +158,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .mcell.sat .dnum{color:#7FA6F0}
 .mcell.today{box-shadow:inset 0 0 0 1.5px var(--blue)}
 .mcell.today .dnum{color:var(--blue)}
+.mcell.rec{box-shadow:inset 0 0 0 1.5px #34C759;background:rgba(52,199,89,.07)}
 .mrec{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#fff;border-radius:14px;padding:10px 14px;margin-top:10px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
 .mrec .tl{font-size:11.5px;font-weight:700;color:var(--blue);margin-right:2px}
 .mrec-chip{font-size:12px;font-weight:600;color:var(--ink);background:rgba(10,132,255,.08);padding:4px 9px;border-radius:8px;letter-spacing:-.2px}
@@ -624,6 +625,10 @@ function renderMonth(){
     + '<button class="navbtn" data-act="mo" data-n="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
     + '<button class="navbtn" data-act="mo" data-n="1" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
 
+  var recList = ui.recOpen ? getMonthRecs(cur, ms) : [];
+  var recMap = {};
+  recList.forEach(function(c){ recMap[c.k] = true; });
+
   html += '<div class="mgrid"><div class="mdow">';
   ["월","화","수","목","금","토","일"].forEach(function(w,i){ html += '<span class="'+(i===6?"sun":i===5?"sat":"")+'">'+w+'</span>'; });
   html += '</div><div class="mweeks">';
@@ -634,7 +639,7 @@ function renderMonth(){
       var d = addDays(gridStart, w*7+i), k = ymd(d);
       var out = d.getMonth()!==cur.getMonth();
       var cls = "mcell" + (out?" out":"") + (sameDay(d,today)?" today":"") + (k===ui.selDay?" sel":"")
-        + (i===6?" sun":i===5?" sat":"") + (isCommonOff(k, ui.group)?" coco":"");
+        + (i===6?" sun":i===5?" sat":"") + (isCommonOff(k, ui.group)?" coco":"") + (recMap[k]?" rec":"");
       var dots = "";
       ms.forEach(function(m){
         var r = rec(m.id,k);
@@ -656,14 +661,14 @@ function renderMonth(){
     + '<span class="lg"><span class="sw" style="border:1.2px solid rgba(120,120,128,.5);width:9px;height:9px;border-radius:50%"></span>연차</span>'
     + '</div>';
 
-  if(ui.recOpen) html += monthRecs(cur, ms);
+  if(ui.recOpen) html += renderMonthRecs(recList);
   html += dayPanel(ui.selDay);
   $("#view-month").innerHTML = html;
 }
 
-function monthRecs(cur, ms){
+function getMonthRecs(cur, ms){
   var active = ms.filter(function(m){ return S.shifts[m.id] && Object.keys(S.shifts[m.id]).length > 0; });
-  if(!active.length) return "";
+  if(!active.length) return [];
   var y = cur.getFullYear(), mo = cur.getMonth(), todayK = ymd(new Date());
   var daysInMonth = new Date(y, mo+1, 0).getDate(), cand = [];
   for(var day=1; day<=daysInMonth; day++){
@@ -686,9 +691,11 @@ function monthRecs(cur, ms){
       cand.push({k:k, d:d, score:allOff ? 0 : maxStart, tag:allOff ? "모두 Off" : hh+" 이전"});
     }
   }
-  if(!cand.length) return "";
   cand.sort(function(a,b){ return a.score-b.score || (a.k<b.k?-1:1); });
-  var top = cand.slice(0,3);
+  return cand.slice(0,3);
+}
+function renderMonthRecs(top){
+  if(!top.length) return '<div class="mrec"><span class="tl">모임 일정 추천</span><span style="font-size:12px;color:var(--sub2)">조건에 맞는 날이 없습니다</span></div>';
   return '<div class="mrec"><span class="tl">모임 일정 추천</span>'
     + top.map(function(c){
         return '<button class="mrec-chip" data-act="pickday" data-date="'+c.k+'">'+dlabel(c.d)+'('+WD[c.d.getDay()]+')<b>'+c.tag+'</b></button>';
