@@ -519,12 +519,12 @@ function renderWeek(){
   html += cmpCard(cmp);
 
   html += '<div class="tbl"><div class="trow head"><div></div>';
-  days.forEach(function(d,i){
+  days.forEach(function(d){
     var k = ymd(d);
-    var cls = "dh" + (i===0?" sun":"") + (i===6?" sat":"") + (sameDay(d,today)?" today":"")
-      + (coc[k] ? " coco":"")
-      + (cmp && cmp.off[k] ? " hl-off" : (cmp && cmp.ov[k] ? " hl-ov" : ""));
-    html += '<div class="'+cls+'"><div class="dw">'+WD[d.getDay()]+'</div><div class="dn num">'+d.getDate()+'</div></div>';
+    var dow = d.getDay();
+    var cls = "dh" + (dow===6?" sat":"") + (dow===0?" sun":"") + (sameDay(d,today)?" today":"")
+      + (cmp && cmp.ov[k] ? " hl-ov" : "");
+    html += '<div class="'+cls+'"><div class="dw">'+WD[dow]+'</div><div class="dn num">'+d.getDate()+'</div></div>';
   });
   html += '</div>';
 
