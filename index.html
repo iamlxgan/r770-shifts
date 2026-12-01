@@ -382,7 +382,7 @@ var S = null;
 var ui = { group:"family", tab:"week", weekStart:mondayOf(new Date()),
   month:new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   selDay:ymd(new Date()), swapMe:localStorage.getItem("r770_swap_me")||null, held:null, want:null, heldState:null, wantState:null,
-  heldFrom:null, wantFrom:null, cmp:[], cmpOpen:false };
+  heldFrom:null, wantFrom:null, cmp:[], cmpOpen:false, recOpen:false };
 
 function blank(){ return {version:1, updatedAt:0, members:[], shifts:{}, subs:{}}; }
 function normalize(st){
@@ -619,6 +619,7 @@ function renderMonth(){
   var today = new Date(), ms = members(ui.group);
 
   var html = '<div class="mnav"><div class="mtitle">'+(cur.getMonth()+1)+'월<small>'+cur.getFullYear()+'</small></div>'
+    + '<button class="cmp-btn'+(ui.recOpen?" on":"")+'" data-act="recopen" style="margin-left:8px">추천</button>'
     + '<div style="flex:1"></div>'
     + '<button class="navbtn" data-act="mo" data-n="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
     + '<button class="navbtn" data-act="mo" data-n="1" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
@@ -655,7 +656,7 @@ function renderMonth(){
     + '<span class="lg"><span class="sw" style="border:1.2px solid rgba(120,120,128,.5);width:9px;height:9px;border-radius:50%"></span>연차</span>'
     + '</div>';
 
-  html += monthRecs(cur, ms);
+  if(ui.recOpen) html += monthRecs(cur, ms);
   html += dayPanel(ui.selDay);
   $("#view-month").innerHTML = html;
 }
@@ -1068,6 +1069,7 @@ document.addEventListener("click", function(e){
     touch(); closeSheet(); renderAll(); toast("삭제됨"); return;
   }
   if(act==="cmpopen"){ ui.cmpOpen = !ui.cmpOpen; if(!ui.cmpOpen) ui.cmp = []; renderWeek(); return; }
+  if(act==="recopen"){ ui.recOpen = !ui.recOpen; renderMonth(); return; }
   if(act==="pickfile"){ var fi=$("#icsFile"); if(fi) fi.click(); return; }
   if(act==="subsave"){ saveSub(); return; }
   if(act==="subclear"){ clearSub(); return; }
