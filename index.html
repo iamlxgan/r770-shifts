@@ -1318,8 +1318,8 @@ function memberSheet(){
     + '<div style="flex:1"></div>'
     + '<button class="x" data-act="close">✕</button></div>';
   html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">'
-    + '<button class="mbtn" style="height:36px;border-radius:10px;background:var(--bg);border:1px solid var(--hair);font-weight:600;font-size:13px" data-act="refreshall">↻ 새로고침</button>'
-    + '<button class="mbtn" style="height:36px;border-radius:10px;background:rgba(10,132,255,.1);border:none;color:var(--blue);font-weight:600;font-size:13px" data-act="addgroup">+ 새 그룹</button>'
+    + '<button class="mbtn" style="height:36px;border-radius:10px;background:rgba(118,118,128,.12);border:none;color:var(--ink);font-weight:600;font-size:13px" data-act="refreshall">↻ 새로고침</button>'
+    + '<button class="mbtn" style="height:36px;border-radius:10px;background:rgba(10,132,255,.12);border:none;color:var(--blue);font-weight:600;font-size:13px" data-act="addgroup">+ 새 그룹</button>'
     + '</div>';
   html += '<div style="background:var(--bg);border-radius:14px;padding:2px 14px;margin-bottom:16px">';
   ms.forEach(function(m, idx){
@@ -1337,14 +1337,14 @@ function memberSheet(){
   if(hiddenList.length){
     html += '<div class="sec" style="margin-top:14px">숨긴 멤버 (탭하면 복원)</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">';
     hiddenList.forEach(function(m){
-      html += '<button class="mbtn" style="padding:6px 11px;border-radius:10px;background:var(--bg);border:1px solid var(--hair);font-weight:600;color:var(--ink)" data-act="hidemember" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
+      html += '<button class="mbtn" style="padding:7px 12px;border-radius:10px;background:rgba(118,118,128,.12);border:none;font-weight:600;color:var(--ink)" data-act="hidemember" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
     });
     html += '</div>';
   }
   if(others.length){
     html += '<div class="sec" style="margin-top:14px">다른 멤버 추가</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">';
     others.forEach(function(m){
-      html += '<button class="mbtn" style="padding:6px 11px;border-radius:10px;background:var(--bg);border:1px solid var(--hair);font-weight:600;color:var(--ink)" data-act="toggroup" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
+      html += '<button class="mbtn" style="padding:7px 12px;border-radius:10px;background:rgba(118,118,128,.12);border:none;font-weight:600;color:var(--ink)" data-act="toggroup" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
     });
     html += '</div>';
   }
@@ -1446,7 +1446,7 @@ function addMemberSheet(){
   if(others.length){
     html += '<div class="sec">기존 멤버 넣기</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">';
     others.forEach(function(m){
-      html += '<button class="mbtn" style="padding:6px 11px;border-radius:10px;background:var(--bg);border:1px solid var(--hair);font-weight:600;color:var(--ink)" data-act="toggroup" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
+      html += '<button class="mbtn" style="padding:7px 12px;border-radius:10px;background:rgba(118,118,128,.12);border:none;font-weight:600;color:var(--ink)" data-act="toggroup" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
     });
     html += '</div>';
   }
