@@ -1162,18 +1162,23 @@ function loadSub(){
       subMsg('불러오기에 실패했어요 · 링크를 확인해 주세요', "warn");
     });
 }
-function refreshMemberSub(mid){
-  var url = (S.subs && S.subs[mid]) || (S.subUrls && S.subUrls[mid]);
-  if(!url){ toast("저장된 구독 링크가 없어요"); return; }
-  toast("근무표 불러오는 중…");
-  fetchIcsText(url)
-    .then(function(txt){
-      if(!/BEGIN:VCALENDAR|BEGIN:VEVENT/i.test(txt)) throw new Error("empty");
-      var cnt = applyParsedToMember(mid, txt);
-      renderAll();
-      toast(member(mid).name + " · " + cnt + "개 일정 갱신됨");
-    })
-    .catch(function(){ toast("새로고침 실패 · 링크를 확인해 주세요"); });
+function refreshAllSubs(){
+  var targets = S.members.filter(function(m){ return (S.subs && S.subs[m.id]) || (S.subUrls && S.subUrls[m.id]); });
+  if(!targets.length){ toast("연결된 구독 링크가 없어요"); return; }
+  toast(targets.length + "명 근무표 새로고침 중…");
+  var ok = 0, total = 0;
+  Promise.all(targets.map(function(m){
+    var url = (S.subs && S.subs[m.id]) || (S.subUrls && S.subUrls[m.id]);
+    return fetchIcsText(url).then(function(txt){
+      if(/BEGIN:VCALENDAR|BEGIN:VEVENT/i.test(txt)){
+        total += applyParsedToMember(m.id, txt);
+        ok++;
+      }
+    }).catch(function(){});
+  })).then(function(){
+    renderAll();
+    toast(ok + "명 · " + total + "개 일정 최신화됨");
+  });
 }
 var _qrStream = null, _qrRaf = 0;
 function stopQrScanner(){
@@ -1302,6 +1307,7 @@ function memberSheet(){
   html += '<div style="font-size:12px;color:var(--sub);margin:-4px 0 10px;display:flex;align-items:center;justify-content:space-between"><span>그룹·순서·숨김은 이 기기에만 저장돼요</span><button class="lnk" style="font-size:12px" data-act="resetprefs">기본값 복원</button></div>';
   html += '<div style="display:flex;gap:6px;margin-bottom:10px">'
     + '<button class="mbtn" style="flex:1;'+(P.editUnlocked?'background:rgba(10,132,255,.12);color:var(--blue)':'')+'" data-act="togglelock">'+(P.editUnlocked?'🔓 편집 열림':'🔒 보기 전용')+'</button>'
+    + '<button class="mbtn" style="flex:1;color:var(--blue)" data-act="refreshall">↻ 전체 새로고침</button>'
     + '</div>';
   html += '<div style="display:flex;gap:6px;margin-bottom:14px">'
     + '<button class="mbtn" style="flex:1" data-act="renamegroup">그룹 이름</button>'
@@ -1310,11 +1316,9 @@ function memberSheet(){
     + '</div>';
   ms.forEach(function(m, idx){
     var isMe = P.me === m.id;
-    var hasSub = !!((S.subs && S.subs[m.id]) || (S.subUrls && S.subUrls[m.id]));
     html += '<div class="mrow"><span class="av" style="background:'+m.color+'">'+esc(initial(m.name))+'</span>'
       + '<span class="nm">'+esc(m.name)+'</span><div class="acts">'
       + '<button class="mbtn" style="'+(isMe?'background:var(--blue);color:#fff':'')+'" data-act="setme" data-mid="'+m.id+'">나</button>'
-      + (hasSub ? '<button class="mbtn" data-act="refreshsub" data-mid="'+m.id+'" title="근무표 새로고침">↻</button>' : '')
       + (idx>0 ? '<button class="mbtn" data-act="movemember" data-mid="'+m.id+'" data-dir="-1">↑</button>' : '')
       + (idx<ms.length-1 ? '<button class="mbtn" data-act="movemember" data-mid="'+m.id+'" data-dir="1">↓</button>' : '')
       + '<button class="mbtn" data-act="hidemember" data-mid="'+m.id+'">숨김</button>'
@@ -1522,7 +1526,7 @@ document.addEventListener("click", function(e){
     if(hix>=0) P.hiddenMembers.splice(hix,1); else P.hiddenMembers.push(hmId);
     savePrefs(); memberSheet(); renderAll(); return;
   }
-  if(act==="refreshsub"){ refreshMemberSub(t.dataset.mid); return; }
+  if(act==="refreshall"){ refreshAllSubs(); return; }
 });
 
 document.addEventListener("change", function(e){
