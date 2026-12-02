@@ -927,7 +927,7 @@ function renderSwap(){
   html += '</div></div>';
 
   /* 스왑 조건 추천 */
-  html += '<div class="sec" style="margin-top:20px">스왑 추천 찾기'
+  html += '<div class="sec" style="margin-top:20px">스왑 추천 <span style="font-weight:500;font-size:11.5px;color:var(--sub);margin-left:4px">(다음 조건 팀원 찾기)</span>'
     + '<span class="sp"></span>'
     + '<button class="lnk" data-act="swapfindall" style="font-size:12.5px">'+(ui.swapFindAll?'현재 그룹만':'전체 멤버에서')+'</button>'
     + ((ui.swapFindWork||ui.swapFindOff)?'<button class="lnk" data-act="swapfindclear" style="margin-left:10px;color:var(--sub);font-size:12.5px">지우기</button>':'')
