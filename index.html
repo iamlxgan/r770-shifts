@@ -10,6 +10,7 @@
 <title>My Shift</title>
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{
@@ -350,6 +351,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 
 /* ================= config ================= */
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
+var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
 var LS_STATE = "r770.state.v1", LS_AUTH = "r770.auth.v1", LS_PREFS = "r770.prefs.v1";
 
@@ -382,22 +384,25 @@ function toast(msg){ var t=$("#toast"); t.textContent=msg; t.classList.add("on")
 
 /* ================= state ================= */
 var S = null;
-var P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null};
+var P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false};
 function loadPrefs(){
   try{
     var raw = localStorage.getItem(LS_PREFS);
-    if(!raw) return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null};
+    if(!raw) return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false};
     var p = JSON.parse(raw) || {};
     return {
       groups: Array.isArray(p.groups) && p.groups.length ? p.groups : null,
       memberGroups: p.memberGroups && typeof p.memberGroups==="object" ? p.memberGroups : {},
       memberOrder: Array.isArray(p.memberOrder) ? p.memberOrder : [],
-      lastGroup: p.lastGroup || null
+      lastGroup: p.lastGroup || null,
+      hiddenMembers: Array.isArray(p.hiddenMembers) ? p.hiddenMembers : [],
+      me: p.me || null,
+      editUnlocked: !!p.editUnlocked
     };
-  }catch(e){ return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null}; }
+  }catch(e){ return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false}; }
 }
 function savePrefs(){ try{ localStorage.setItem(LS_PREFS, JSON.stringify(P)); }catch(e){} }
-function resetPrefs(){ P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null}; savePrefs(); }
+function resetPrefs(){ P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false}; savePrefs(); }
 var ui = { group:"family", tab:"week", weekStart:mondayOf(new Date()),
   month:new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   selDay:ymd(new Date()), swapMe:localStorage.getItem("r770_swap_me")||null, held:null, want:null, heldState:null, wantState:null,
@@ -433,17 +438,24 @@ function inGroup(m, g){ return memberGroupsOf(m).indexOf(g)>=0; }
 function groupName(g){ var f=viewGroups().filter(function(x){ return x.id===g; })[0]; return f ? f.name : (g==="family"?"Fam":"Ops"); }
 function orderedMembers(){
   var list = S.members.slice();
-  if(!P.memberOrder || !P.memberOrder.length) return list;
   var pos = {};
-  P.memberOrder.forEach(function(id, idx){ pos[id] = idx; });
+  if(P.memberOrder && P.memberOrder.length){
+    P.memberOrder.forEach(function(id, idx){ pos[id] = idx; });
+  }
   list.sort(function(a,b){
+    if(P.me){
+      if(a.id===P.me && b.id!==P.me) return -1;
+      if(b.id===P.me && a.id!==P.me) return 1;
+    }
     var pa = pos[a.id]!=null ? pos[a.id] : 9999;
     var pb = pos[b.id]!=null ? pos[b.id] : 9999;
     return pa - pb;
   });
   return list;
 }
-function members(g){ return orderedMembers().filter(function(m){ return inGroup(m, g); }); }
+function isHidden(mid){ return P.hiddenMembers && P.hiddenMembers.indexOf(mid)>=0; }
+function visibleMembers(){ return orderedMembers().filter(function(m){ return !isHidden(m.id); }); }
+function members(g){ return visibleMembers().filter(function(m){ return inGroup(m, g); }); }
 function member(id){ return S.members.filter(function(m){ return m.id===id; })[0] || null; }
 function rec(mid, date){ var b=S.shifts[mid]; return b ? b[date] : null; }
 function statusOf(mid, date){ var r=rec(mid,date); return (r && r.type==="work") ? "work" : "off"; }
@@ -925,9 +937,10 @@ function renderSwap(){
   if(!ui.swapFindWork && !ui.swapFindOff){
     html += '<div class="plainline" style="font-size:12.5px;padding:4px 0">근무 날짜와 휴무 날짜를 고르면 조건에 맞는 팀원을 추천해 드려요.</div>';
   } else {
-    var pool = ui.swapFindAll ? orderedMembers() : ms;
+    var pool = ui.swapFindAll ? visibleMembers() : ms;
     var matches = [];
     pool.forEach(function(m){
+      if(P.me && m.id===P.me) return;
       var okW = true, okO = true, rw = null, ro = null;
       if(ui.swapFindWork){
         rw = rec(m.id, ui.swapFindWork);
@@ -1006,9 +1019,10 @@ function pick(id, label, date, state){
 
 /* ================= sheet ================= */
 function openSheet(html){ $("#panel").innerHTML = '<div class="grab"></div>' + html; $("#sheet").classList.add("on"); }
-function closeSheet(){ $("#sheet").classList.remove("on"); }
+function closeSheet(){ stopQrScanner(); $("#sheet").classList.remove("on"); }
 
 function editSheet(mid, date){
+  if(!P.editUnlocked){ toast("설정(⚙️)에서 편집 잠금을 풀면 수정할 수 있어요"); return; }
   var m = member(mid), d = parseYmd(date), r = rec(mid,date);
   var type = r ? r.type : (knownOn(mid,date) ? "off" : "work");
   var st = r && r.type==="work" ? r.start : "09:45";
@@ -1059,8 +1073,10 @@ function icsSheet(){
     + '<div class="field"><label>반영할 멤버</label><select class="sel" id="icsMember">'+opts+'</select></div>'
     + '<div class="field"><label>구독 링크</label>'
     + '<input type="text" id="subUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="webcal:// 또는 https://">'
-    + '<div class="row2"><button class="btn ghost sm" data-act="subsave">저장</button>'
-    + '<button class="btn ghost sm" data-act="subload">불러오기</button></div>'
+    + '<div class="row2"><button class="btn ghost sm" data-act="qrscan" data-target="subUrl">📷 QR 스캔</button>'
+    + '<button class="btn ghost sm" data-act="subsave">저장</button>'
+    + '<button class="btn blue sm" data-act="subload">불러오기</button></div>'
+    + '<div id="qrBox" style="display:none;margin-top:10px"></div>'
     + '<div class="msg" id="subMsg"></div></div>'
     + '<div class="field"><label>파일</label>'
     + '<button class="filebtn" id="icsFileBtn" data-act="pickfile"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 16V4M7.6 8.4L12 4l4.4 4.4"/><path d="M4.2 15v3.4A1.6 1.6 0 0 0 5.8 20h12.4a1.6 1.6 0 0 0 1.6-1.6V15"/></svg>'
@@ -1108,26 +1124,104 @@ function saveSub(){
   if(!S.subs) S.subs = {};
   S.subs[mid] = url; touch(); subMsg("구독 링크를 저장했습니다","ok");
 }
+function fetchIcsText(raw){
+  var target = String(raw||"").trim().replace(/^webcal:\/\//i, "https://");
+  var url = /^https:\/\/sm-cal\.apple\.com\/cal\//i.test(target) ? (PROXY_ICS + encodeURIComponent(target)) : target;
+  return fetch(url, {cache:"no-store"}).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.text(); });
+}
+function applyParsedToMember(mid, txt){
+  var items = icsParse(txt).map(function(ev){ return {ev:ev, kind:classify(ev).kind}; }).filter(function(it){ return it.kind!=="skip"; });
+  if(!items.length) return 0;
+  var minD = ymd(addDays(new Date(), -30)), maxD = ymd(addDays(new Date(), 50));
+  var cnt = 0;
+  items.forEach(function(it){
+    if(it.ev.date < minD || it.ev.date > maxD) return;
+    if(!S.shifts[mid]) S.shifts[mid] = {};
+    if(it.kind==="away") S.shifts[mid][it.ev.date] = {type:"away", label:"연차", summary:it.ev.summary};
+    else S.shifts[mid][it.ev.date] = {type:"work", start:it.ev.start, end:it.ev.end||""};
+    cnt++;
+  });
+  if(cnt) touch();
+  return cnt;
+}
 function loadSub(){
   var mid = $("#icsMember").value, raw = ($("#subUrl").value||"").trim();
   if(!raw){ subMsg("링크를 입력해 주세요","warn"); return; }
   if(!S.subs) S.subs = {};
-  S.subs[mid] = raw; touch();
-  var target = raw.replace(/^webcal:\/\//i, "https://");
-  var btn = $("#subLoad"); if(btn) btn.disabled = true;
+  S.subs[mid] = raw.replace(/^webcal:\/\//i, "https://"); touch();
   subMsg("불러오는 중…");
-  fetch(target, {cache:"no-store"})
-    .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.text(); })
+  fetchIcsText(raw)
     .then(function(txt){
       if(!/BEGIN:VCALENDAR|BEGIN:VEVENT/i.test(txt)) throw new Error("empty");
       icsSheet._icsText = txt;
       $("#icsText").value = txt.slice(0,4000);
       doPreview();
-      subMsg("불러왔습니다 · " + (icsSheet._items||[]).length + "개 일정","ok");
+      subMsg("불러왔습니다 · " + (icsSheet._items||[]).length + "개 일정 (아래 반영 버튼을 누르세요)","ok");
     })
     .catch(function(){
-      subMsg('직접 읽기 차단됨 · <a class="lnk" href="'+esc(target)+'" target="_blank" rel="noopener">링크 열기</a>로 받아 업로드해 주세요', "warn");
+      subMsg('불러오기에 실패했어요 · 링크를 확인해 주세요', "warn");
     });
+}
+function refreshMemberSub(mid){
+  var url = (S.subs && S.subs[mid]) || (S.subUrls && S.subUrls[mid]);
+  if(!url){ toast("저장된 구독 링크가 없어요"); return; }
+  toast("근무표 불러오는 중…");
+  fetchIcsText(url)
+    .then(function(txt){
+      if(!/BEGIN:VCALENDAR|BEGIN:VEVENT/i.test(txt)) throw new Error("empty");
+      var cnt = applyParsedToMember(mid, txt);
+      renderAll();
+      toast(member(mid).name + " · " + cnt + "개 일정 갱신됨");
+    })
+    .catch(function(){ toast("새로고침 실패 · 링크를 확인해 주세요"); });
+}
+var _qrStream = null, _qrRaf = 0;
+function stopQrScanner(){
+  if(_qrRaf){ cancelAnimationFrame(_qrRaf); _qrRaf = 0; }
+  if(_qrStream){ try{ _qrStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} _qrStream = null; }
+  var qb = $("#qrBox"); if(qb){ qb.style.display="none"; qb.innerHTML=""; }
+}
+function startQrScanner(inputId, autoLoad){
+  stopQrScanner();
+  var qb = $("#qrBox"); if(!qb) return;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    toast("이 브라우저에서는 카메라를 열 수 없어요"); return;
+  }
+  qb.style.display = "block";
+  qb.innerHTML = '<div style="position:relative;border-radius:12px;overflow:hidden;background:#000">'
+    + '<video id="qrVideo" playsinline muted autoplay style="width:100%;max-height:240px;object-fit:cover;display:block"></video>'
+    + '<button class="mbtn" data-act="qrstop" style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.6);color:#fff">닫기</button>'
+    + '</div><div style="font-size:12px;color:var(--sub);margin-top:6px;text-align:center">애플 캘린더 구독 QR을 화면에 비춰 주세요</div>';
+  navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}}).then(function(stream){
+    _qrStream = stream;
+    var vid = $("#qrVideo"); if(!vid){ stopQrScanner(); return; }
+    vid.srcObject = stream;
+    vid.play();
+    var canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
+    function tick(){
+      if(!_qrStream) return;
+      if(vid.readyState === vid.HAVE_ENOUGH_DATA && window.jsQR){
+        canvas.width = vid.videoWidth; canvas.height = vid.videoHeight;
+        ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+        var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        var code = window.jsQR(img.data, img.width, img.height, {inversionAttempts:"dontInvert"});
+        if(code && code.data){
+          var val = code.data.trim().replace(/^webcal:\/\//i, "https://");
+          var inp = $("#"+inputId);
+          if(inp) inp.value = val;
+          stopQrScanner();
+          toast("QR 인식 완료!");
+          if(autoLoad) loadSub();
+          return;
+        }
+      }
+      _qrRaf = requestAnimationFrame(tick);
+    }
+    _qrRaf = requestAnimationFrame(tick);
+  }).catch(function(){
+    stopQrScanner();
+    toast("카메라 권한을 허용해 주세요");
+  });
 }
 function icsUnfold(txt){
   return String(txt||"").replace(/\r\n/g,"\n").replace(/\r/g,"\n").replace(/\n[ \t]/g,"");
@@ -1201,26 +1295,41 @@ function applyIcs(){
 /* ---------- members ---------- */
 function memberSheet(){
   var ms = members(ui.group);
-  var others = orderedMembers().filter(function(m){ return !inGroup(m, ui.group); });
+  var hiddenList = orderedMembers().filter(function(m){ return isHidden(m.id) && inGroup(m, ui.group); });
+  var others = visibleMembers().filter(function(m){ return !inGroup(m, ui.group); });
   var vgs = viewGroups();
   var html = '<div class="shhead"><h3>'+esc(groupName(ui.group))+'</h3><span class="dt">그룹·멤버</span><button class="x" data-act="close">✕</button></div>';
-  html += '<div style="font-size:12px;color:var(--sub);margin:-4px 0 12px;display:flex;align-items:center;justify-content:space-between"><span>그룹·순서는 이 기기에만 저장돼요</span><button class="lnk" style="font-size:12px" data-act="resetprefs">기본값 복원</button></div>';
+  html += '<div style="font-size:12px;color:var(--sub);margin:-4px 0 10px;display:flex;align-items:center;justify-content:space-between"><span>그룹·순서·숨김은 이 기기에만 저장돼요</span><button class="lnk" style="font-size:12px" data-act="resetprefs">기본값 복원</button></div>';
+  html += '<div style="display:flex;gap:6px;margin-bottom:10px">'
+    + '<button class="mbtn" style="flex:1;'+(P.editUnlocked?'background:rgba(10,132,255,.12);color:var(--blue)':'')+'" data-act="togglelock">'+(P.editUnlocked?'🔓 편집 열림':'🔒 보기 전용')+'</button>'
+    + '</div>';
   html += '<div style="display:flex;gap:6px;margin-bottom:14px">'
     + '<button class="mbtn" style="flex:1" data-act="renamegroup">그룹 이름</button>'
     + (vgs.length>1 ? '<button class="mbtn danger" style="flex:1" data-act="delgroup">그룹 삭제</button>' : '')
     + '<button class="mbtn" style="flex:1;color:var(--blue)" data-act="addgroup">+ 새 그룹</button>'
     + '</div>';
   ms.forEach(function(m, idx){
+    var isMe = P.me === m.id;
+    var hasSub = !!((S.subs && S.subs[m.id]) || (S.subUrls && S.subUrls[m.id]));
     html += '<div class="mrow"><span class="av" style="background:'+m.color+'">'+esc(initial(m.name))+'</span>'
       + '<span class="nm">'+esc(m.name)+'</span><div class="acts">'
+      + '<button class="mbtn" style="'+(isMe?'background:var(--blue);color:#fff':'')+'" data-act="setme" data-mid="'+m.id+'">나</button>'
+      + (hasSub ? '<button class="mbtn" data-act="refreshsub" data-mid="'+m.id+'" title="근무표 새로고침">↻</button>' : '')
       + (idx>0 ? '<button class="mbtn" data-act="movemember" data-mid="'+m.id+'" data-dir="-1">↑</button>' : '')
       + (idx<ms.length-1 ? '<button class="mbtn" data-act="movemember" data-mid="'+m.id+'" data-dir="1">↓</button>' : '')
-      + '<button class="mbtn" data-act="rename" data-mid="'+m.id+'">이름</button>'
+      + '<button class="mbtn" data-act="hidemember" data-mid="'+m.id+'">숨김</button>'
       + '<button class="mbtn danger" data-act="toggroup" data-mid="'+m.id+'">제외</button>'
       + '</div></div>';
   });
+  if(hiddenList.length){
+    html += '<div class="sec" style="margin-top:14px">숨긴 멤버 (탭하면 다시 표시)</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">';
+    hiddenList.forEach(function(m){
+      html += '<button class="mbtn" data-act="hidemember" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
+    });
+    html += '</div>';
+  }
   if(others.length){
-    html += '<div class="sec" style="margin-top:16px">다른 멤버 추가</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">';
+    html += '<div class="sec" style="margin-top:14px">다른 멤버 추가</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">';
     others.forEach(function(m){
       html += '<button class="mbtn" data-act="toggroup" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
     });
@@ -1301,7 +1410,10 @@ function addMemberSheet(){
     html += '</div>';
   }
   html += '<div class="field"><label>이름</label><input type="text" id="newName" placeholder="새 팀원 이름" autocomplete="off"></div>'
-    + '<div class="field"><label>구독 캘린더 링크 (선택)</label><input type="url" id="newSubUrl" placeholder="https://sm-cal.apple.com/cal/..." autocomplete="off"></div>'
+    + '<div class="field"><label>구독 캘린더 링크 (선택)</label>'
+    + '<div style="display:flex;gap:6px"><input type="url" id="newSubUrl" style="flex:1" placeholder="https://sm-cal.apple.com/cal/..." autocomplete="off">'
+    + '<button class="btn ghost" style="height:44px;padding:0 12px;font-size:13px;flex:none" data-act="qrscan" data-target="newSubUrl">📷 QR</button></div>'
+    + '<div id="qrBox" style="display:none;margin-top:10px"></div></div>'
     + '<div class="actions"><button class="btn ghost" data-act="close">취소</button><button class="btn blue" data-act="savenew">추가</button></div>';
   openSheet(html);
   setTimeout(function(){ var el=$("#newName"); if(el) el.focus(); }, 120);
@@ -1309,12 +1421,23 @@ function addMemberSheet(){
 function saveNewMember(){
   var name = ($("#newName").value||"").trim();
   if(!name){ toast("이름을 넣어 주세요"); return; }
-  var sub = ($("#newSubUrl") ? $("#newSubUrl").value : "").trim();
+  var sub = ($("#newSubUrl") ? $("#newSubUrl").value : "").trim().replace(/^webcal:\/\//i,"https://");
   var id = "u"+Date.now().toString(36);
   S.members.push({id:id, name:name, group:ui.group, groups:[ui.group], color:PALETTE[S.members.length % PALETTE.length]});
   S.shifts[id] = {};
-  if(sub){ S.subs[id] = sub.replace(/^webcal:\/\//i,"https://"); }
-  touch(); closeSheet(); renderAll(); toast(name+(sub?" · 구독 링크 저장됨":" 추가됨"));
+  if(sub){ S.subs[id] = sub; }
+  touch(); closeSheet(); renderAll();
+  if(sub){
+    toast(name + " 추가됨 · 근무표 불러오는 중…");
+    fetchIcsText(sub).then(function(txt){
+      if(!/BEGIN:VCALENDAR|BEGIN:VEVENT/i.test(txt)) throw new Error("empty");
+      var cnt = applyParsedToMember(id, txt);
+      renderAll();
+      toast(name + " · " + cnt + "개 일정 자동 반영됨");
+    }).catch(function(){ toast(name + " · 링크 확인 필요"); });
+  } else {
+    toast(name + " 추가됨");
+  }
 }
 function renameMember(mid){
   var m = member(mid);
@@ -1388,6 +1511,18 @@ document.addEventListener("click", function(e){
   if(act==="swapfindpick"){ swapFindSheet(t.dataset.kind); return; }
   if(act==="sfmo"){ var bm=ui.swapFindMonth||new Date(); ui.swapFindMonth=new Date(bm.getFullYear(),bm.getMonth()+(+t.dataset.n),1); swapFindSheet(t.dataset.kind); return; }
   if(act==="sfset"){ if(t.dataset.kind==="work") ui.swapFindWork=t.dataset.date; else ui.swapFindOff=t.dataset.date; closeSheet(); renderSwap(); return; }
+  if(act==="qrscan"){ var tid=t.dataset.target||"subUrl"; startQrScanner(tid, tid==="subUrl"); return; }
+  if(act==="qrstop"){ stopQrScanner(); return; }
+  if(act==="togglelock"){ P.editUnlocked=!P.editUnlocked; savePrefs(); memberSheet(); toast(P.editUnlocked?"이제 근무 칸을 눌러 수정할 수 있어요":"보기 전용으로 잠겼어요"); return; }
+  if(act==="setme"){ P.me = (P.me===t.dataset.mid ? null : t.dataset.mid); savePrefs(); memberSheet(); renderAll(); toast(P.me?member(P.me).name+" 님을 내 근무로 고정했어요":"고정 해제됨"); return; }
+  if(act==="hidemember"){
+    var hmId = t.dataset.mid;
+    if(!Array.isArray(P.hiddenMembers)) P.hiddenMembers = [];
+    var hix = P.hiddenMembers.indexOf(hmId);
+    if(hix>=0) P.hiddenMembers.splice(hix,1); else P.hiddenMembers.push(hmId);
+    savePrefs(); memberSheet(); renderAll(); return;
+  }
+  if(act==="refreshsub"){ refreshMemberSub(t.dataset.mid); return; }
 });
 
 document.addEventListener("change", function(e){
