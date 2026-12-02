@@ -614,15 +614,17 @@ function renderWeek(){
       var past = k < ymd(today) ? " past" : "";
       var td = "";
       var attr = ' data-act="edit" data-mid="'+m.id+'" data-date="'+k+'"';
-      if(r && r.type==="work"){
+        var isCmpOff = cmp && cmp.off && cmp.off[k];
+        var cmpBg = isCmpOff ? ' style="background:rgba(52,199,89,.14);border-color:rgba(52,199,89,.35)"' : '';
+        if(r && r.type==="work"){
         html += '<button class="cell work'+past+td+'" style="--bgc:'+rgba("#0A84FF",TA[tierOf(r.start)])+'"'+attr
           + ' title="'+esc(hm(r.start)+"–"+hm(r.end))+'"><span class="v">'+esc(hm(r.start))+'</span></button>';
       } else if(r && r.type==="away"){
-        html += '<button class="cell away'+past+td+'"'+attr+'><span>Off</span></button>';
+        html += '<button class="cell away'+past+td+'"'+cmpBg+attr+'><span>Off</span></button>';
       } else if(knownOn(m.id,k)){
-        html += '<button class="cell off'+past+td+'"'+attr+'><span>Off</span></button>';
+        html += '<button class="cell off'+past+td+'"'+cmpBg+attr+'><span>Off</span></button>';
       } else {
-        html += '<button class="cell none'+past+td+'"'+attr+'><span>–</span></button>';
+        html += '<button class="cell none'+past+td+'"'+cmpBg+attr+'><span>–</span></button>';
       }
     });
     html += '</div>';
@@ -715,7 +717,9 @@ function renderMonth(){
       ms.forEach(function(m){
         var r = rec(m.id,k);
         if(!r) return;
-        if(r.type==="work") wDots.push('<span class="dot" style="--dc:'+m.color+'"></span>');
+        var isMeDot = P.me && m.id === P.me;
+        var meSt = isMeDot ? ';width:7px;height:7px;box-shadow:0 0 0 1.2px rgba(0,0,0,.18)' : '';
+        if(r.type==="work") wDots.push('<span class="dot" style="--dc:'+m.color+meSt+'"></span>');
         else oDots.push('<span class="dot" style="--dc:rgba(120,120,128,.22)"></span>');
       });
       var allOff = isCommonOff(k, ui.group);
@@ -869,7 +873,8 @@ function renderSwap(){
   var title = (ui.swapWeekStart.getMonth()+1)+'/'+ui.swapWeekStart.getDate()+' – '+(wEnd.getMonth()+1)+'/'+wEnd.getDate();
   var isCurWk = sameDay(ui.swapWeekStart, mondayOf(today));
 
-  var html = '<div class="mnav"><div class="mtitle" style="font-size:17px">'+title+'</div>'
+  var html = (!P.me ? '<div style="font-size:12px;color:var(--sub);background:var(--surface);border:1px solid var(--hair);border-radius:10px;padding:8px 12px;margin-bottom:10px;text-align:center">⚙️ 설정에서 본인 이름에 <b>나</b>를 누르면 내 근무가 맨 위에 고정돼요</div>' : '')
+    + '<div class="mnav"><div class="mtitle" style="font-size:17px">'+title+'</div>'
     + '<div style="flex:1"></div>'
     + '<button class="navbtn" data-act="swapwk" data-n="-7" aria-label="이전 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>'
     + (isCurWk ? '' : '<button class="todaybtn" data-act="swaptoday" aria-label="오늘로 돌아가기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>')
@@ -971,6 +976,7 @@ function renderSwap(){
           + '<span class="tm num" style="font-size:12.5px;color:var(--sub)">'+tags.join(' · ')+'</span></div>';
       });
     }
+    html += '<button class="mbtn" style="width:100%;height:34px;margin-top:8px;border:none;border-radius:9px;background:rgba(10,132,255,.1);color:var(--blue);font-weight:600;font-size:12.5px" data-act="copyswap">📋 스왑 양식 복사</button>';
   }
   html += '</div>';
 
@@ -1072,9 +1078,11 @@ function icsSheet(){
     + '<div class="field"><label>반영할 멤버</label><select class="sel" id="icsMember">'+opts+'</select></div>'
     + '<div class="field"><label>구독 링크</label>'
     + '<input type="text" id="subUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="webcal:// 또는 https://">'
-    + '<div class="row2"><button class="btn ghost sm" data-act="qrscan" data-target="subUrl">📷 QR 스캔</button>'
+    + '<div class="row2"><button class="btn ghost sm" data-act="qrscan" data-target="subUrl">📷 카메라</button>'
+    + '<button class="btn ghost sm" data-act="qrphoto" data-target="subUrl">🖼️ 사진</button>'
     + '<button class="btn ghost sm" data-act="subsave">저장</button>'
     + '<button class="btn blue sm" data-act="subload">불러오기</button></div>'
+    + '<input type="file" id="qrPhotoInput" accept="image/*" style="display:none">'
     + '<div id="qrBox" style="display:none;margin-top:10px"></div>'
     + '<div class="msg" id="subMsg"></div></div>'
     + '<div class="field"><label>파일</label>'
@@ -1316,7 +1324,7 @@ function memberSheet(){
   ms.forEach(function(m, idx){
     var isMe = P.me === m.id;
     html += '<div class="mrow" style="padding:11px 0;'+(idx===ms.length-1?'border-bottom:none':'')+'">'
-      + '<span class="av" style="background:'+m.color+'">'+esc(initial(m.name))+'</span>'
+      + '<span style="width:9px;height:9px;border-radius:50%;background:'+m.color+';flex-shrink:0;margin-right:2px"></span>'
       + '<span class="nm" style="font-weight:600">'+esc(m.name)+'</span>'
       + '<div class="acts" style="gap:6px">'
       + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 10px;'+(isMe?'background:var(--blue);color:#fff':'background:rgba(118,118,128,.12);color:var(--ink)')+'" data-act="setme" data-mid="'+m.id+'">나</button>'
@@ -1444,7 +1452,9 @@ function addMemberSheet(){
   html += '<div class="field"><label>이름</label><input type="text" id="newName" placeholder="새 팀원 이름" autocomplete="off"></div>'
     + '<div class="field"><label>구독 캘린더 링크 (선택)</label>'
     + '<div style="display:flex;gap:6px"><input type="url" id="newSubUrl" style="flex:1" placeholder="https://sm-cal.apple.com/cal/..." autocomplete="off">'
-    + '<button class="btn ghost" style="height:44px;padding:0 12px;font-size:13px;flex:none" data-act="qrscan" data-target="newSubUrl">📷 QR</button></div>'
+    + '<button class="btn ghost" style="height:44px;padding:0 10px;font-size:13px;flex:none" data-act="qrscan" data-target="newSubUrl">📷</button>'
+    + '<button class="btn ghost" style="height:44px;padding:0 10px;font-size:13px;flex:none" data-act="qrphoto" data-target="newSubUrl">🖼️</button></div>'
+    + '<input type="file" id="qrPhotoInput" accept="image/*" style="display:none">'
     + '<div id="qrBox" style="display:none;margin-top:10px"></div></div>'
     + '<div class="actions"><button class="btn ghost" data-act="close">취소</button><button class="btn blue" data-act="savenew">추가</button></div>';
   openSheet(html);
@@ -1548,7 +1558,22 @@ document.addEventListener("click", function(e){
   if(act==="sfmo"){ var bm=ui.swapFindMonth||new Date(); ui.swapFindMonth=new Date(bm.getFullYear(),bm.getMonth()+(+t.dataset.n),1); swapFindSheet(t.dataset.kind); return; }
   if(act==="sfset"){ if(t.dataset.kind==="work") ui.swapFindWork=t.dataset.date; else ui.swapFindOff=t.dataset.date; closeSheet(); renderSwap(); return; }
   if(act==="qrscan"){ var tid=t.dataset.target||"subUrl"; startQrScanner(tid, tid==="subUrl"); return; }
+  if(act==="qrphoto"){ window._qrPhotoTarget = t.dataset.target||"subUrl"; var qp=$("#qrPhotoInput"); if(qp){ qp.value=""; qp.click(); } return; }
   if(act==="qrstop"){ stopQrScanner(); return; }
+  if(act==="copyswap"){
+    var meN = P.me && member(P.me) ? member(P.me).name : "로건";
+    function fSwapDt(ymdStr, isOff){
+      if(!ymdStr) return "월/일(요일) 00:00";
+      var dt = parseYmd(ymdStr), r = P.me ? rec(P.me, ymdStr) : null;
+      var tm = isOff ? "Off" : (r && r.type==="work" ? r.start : "00:00");
+      return (dt.getMonth()+1)+"/"+dt.getDate()+"("+WD[dt.getDay()]+") "+tm;
+    }
+    var msg = "안녕하세요 "+meN+"입니다.\n보유 근무 : "+fSwapDt(ui.swapFindOff, false)+"\n희망 근무 : "+fSwapDt(ui.swapFindWork, false)+"\n가능하신 분, 부탁 드립니다!";
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(msg).then(function(){ toast("스왑 양식이 복사됐어요"); }).catch(function(){ toast("복사 실패"); });
+    } else { toast("복사 지원 안 됨"); }
+    return;
+  }
   if(act==="togglelock"){ P.editUnlocked=!P.editUnlocked; savePrefs(); memberSheet(); toast(P.editUnlocked?"이제 근무 칸을 눌러 수정할 수 있어요":"보기 전용으로 잠겼어요"); return; }
   if(act==="setme"){ P.me = (P.me===t.dataset.mid ? null : t.dataset.mid); savePrefs(); memberSheet(); renderAll(); toast(P.me?member(P.me).name+" 님을 내 근무로 고정했어요":"고정 해제됨"); return; }
   if(act==="hidemember"){
@@ -1569,6 +1594,31 @@ document.addEventListener("change", function(e){
   if(el.id==="swapFindWork"){ ui.swapFindWork = el.value; renderSwap(); return; }
   if(el.id==="swapFindOff"){ ui.swapFindOff = el.value; renderSwap(); return; }
   if(el.id==="icsMember"){ fillSub(); return; }
+  if(el.id==="qrPhotoInput" && el.files && el.files[0]){
+    var file = el.files[0], reader = new FileReader();
+    reader.onload = function(ev){
+      var img = new Image();
+      img.onload = function(){
+        var cv = document.createElement("canvas"), cx = cv.getContext("2d");
+        cv.width = img.width; cv.height = img.height;
+        cx.drawImage(img, 0, 0);
+        var imd = cx.getImageData(0, 0, cv.width, cv.height);
+        var code = window.jsQR ? window.jsQR(imd.data, imd.width, imd.height) : null;
+        if(code && code.data){
+          var tid = window._qrPhotoTarget || "subUrl";
+          var inp = $("#"+tid);
+          if(inp) inp.value = code.data.trim().replace(/^webcal:\/\//i, "https://");
+          toast("사진에서 QR 인식 완료!");
+          if(tid==="subUrl") loadSub();
+        } else {
+          toast("사진에서 QR을 찾지 못했어요");
+        }
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+    return;
+  }
 });
 
 document.addEventListener("click", function(e){
