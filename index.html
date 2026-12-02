@@ -159,13 +159,13 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .mnav{display:flex;align-items:center;gap:6px;margin:18px 2px 12px}
 .mtitle{font-size:21px;font-weight:700;letter-spacing:-.6px}
 .mtitle small{font-size:12.5px;font-weight:500;color:var(--sub2);margin-left:6px;letter-spacing:0}
-.mgrid{background:#fff;border-radius:var(--r);padding:10px 8px 12px}
+.mgrid{background:#fff;border-radius:var(--r);padding:8px 6px 8px}
 .mdow{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:2px}
 .mdow span{text-align:center;font-size:10.5px;font-weight:600;color:var(--sub2)}
 .mdow span.sun{color:#FF8A8A}.mdow span.sat{color:#7FA6F0}
 .mweeks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px}
-.mcell{position:relative;width:100%;min-width:0;aspect-ratio:1;max-height:76px;min-height:46px;border-radius:10px;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;transition:background .15s;overflow:hidden}
+.mcell{position:relative;width:100%;min-width:0;height:41px;min-height:40px;border-radius:9px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;transition:background .15s;overflow:hidden}
 .mcell.out{opacity:.28}
 .mcell.coco .dnum{position:relative}
 .mcell.coco .dnum::after{content:"";position:absolute;left:50%;bottom:-3px;transform:translateX(-50%);width:14px;height:2.5px;border-radius:2px;background:#34C759}
@@ -182,7 +182,11 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .dot{width:6px;height:6px;border-radius:50%;background:var(--dc)}
 .dot.hollow{background:transparent;border:1.2px solid rgba(120,120,128,.5);width:5.4px;height:5.4px}
 
-.panelDay{margin-top:14px}
+.panelDay{margin-top:10px;padding:12px 14px!important}
+.workgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px}
+.workgrid .prow{padding:7px 10px;border-radius:10px;background:var(--bg);border-bottom:none;display:flex;align-items:center;gap:6px}
+.workgrid .prow .nm{font-size:13px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workgrid .prow .tm{font-size:13px;font-weight:700}
 .dphead{display:flex;align-items:baseline;gap:8px;margin-bottom:14px}
 .dphead h3{font-size:16px;letter-spacing:-.3px}
 .dphead .dw{font-size:12.5px;color:var(--sub)}
@@ -362,7 +366,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-2";
+var APP_VER = "20261202-3";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -842,17 +846,22 @@ function dayPanel(k){
     + '<span class="dw">'+WD[d.getDay()]+'요일</span>'
     + (isCommonOff(k, ui.group) ? '<span class="coc">All Off</span>' : '') + '</div>';
 
-  html += '<div class="sect">출근</div>';
-  if(!work.length) html += '<div class="plainline" style="color:var(--sub2)">없음</div>';
-  work.forEach(function(w){
-    html += '<button class="prow" data-act="edit" data-mid="'+w.m.id+'" data-date="'+k+'">'
-      + '<span class="av" style="background:'+w.m.color+'">'+esc(initial(w.m.name))+'</span>'
-      + '<span class="nm">'+esc(w.m.name)+'</span>'
-      + '<span class="tm">'+esc(hm(w.r.start))+'</span></button>';
-  });
+  html += '<div class="sect" style="margin-bottom:2px">출근</div>';
+  if(!work.length){
+    html += '<div class="plainline" style="color:var(--sub2)">없음</div>';
+  }else{
+    html += '<div class="workgrid">';
+    work.forEach(function(w){
+      html += '<button class="prow" data-act="edit" data-mid="'+w.m.id+'" data-date="'+k+'">'
+        + '<span style="width:7px;height:7px;border-radius:50%;background:'+w.m.color+';flex-shrink:0"></span>'
+        + '<span class="nm">'+esc(w.m.name)+'</span>'
+        + '<span class="tm num">'+esc(hm(w.r.start))+'</span></button>';
+    });
+    html += '</div>';
+  }
 
   if(away.length || off.length){
-    html += '<div class="sect" style="margin-top:12px">Off</div><div class="plainline">';
+    html += '<div class="sect" style="margin-top:8px">Off</div><div class="plainline" style="padding-top:2px">';
     html += away.concat(off).map(function(m){ return esc(m.name); }).join(" · ");
     html += '</div>';
   }
