@@ -401,7 +401,7 @@ function resetPrefs(){ P = {groups:null, memberGroups:{}, memberOrder:[], lastGr
 var ui = { group:"family", tab:"week", weekStart:mondayOf(new Date()),
   month:new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   selDay:ymd(new Date()), swapMe:localStorage.getItem("r770_swap_me")||null, held:null, want:null, heldState:null, wantState:null,
-  heldFrom:null, wantFrom:null, cmp:[], cmpOpen:false, recOpen:false, meetOpen:false };
+  heldFrom:null, wantFrom:null, cmp:[], cmpOpen:false, recOpen:false, meetOpen:false, swapFindWork:"", swapFindOff:"", swapFindAll:false };
 
 function blank(){ return {version:1, updatedAt:0, members:[], shifts:{}, subs:{}}; }
 function normalize(st){
@@ -903,6 +903,59 @@ function renderSwap(){
   });
   html += '</div></div>';
 
+  /* 스왑 조건 추천 */
+  html += '<div class="sec" style="margin-top:20px">스왑 추천 찾기'
+    + '<span class="sp"></span>'
+    + '<button class="lnk" data-act="swapfindall" style="font-size:12.5px">'+(ui.swapFindAll?'현재 그룹만':'전체 멤버에서')+'</button>'
+    + ((ui.swapFindWork||ui.swapFindOff)?'<button class="lnk" data-act="swapfindclear" style="margin-left:10px;color:var(--sub);font-size:12.5px">지우기</button>':'')
+    + '</div>';
+  html += '<div class="panel" style="padding:14px">';
+  html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">'
+    + '<div><div style="font-size:11.5px;font-weight:600;color:var(--sub);margin-bottom:5px">이 날 근무</div>'
+    + '<input type="date" id="swapFindWork" value="'+esc(ui.swapFindWork||"")+'" style="width:100%;height:38px;border-radius:10px;border:1px solid rgba(0,0,0,.08);background:#F5F5F7;padding:0 10px;font-size:13.5px;font-weight:600"></div>'
+    + '<div><div style="font-size:11.5px;font-weight:600;color:var(--sub);margin-bottom:5px">이 날 휴무 (Off)</div>'
+    + '<input type="date" id="swapFindOff" value="'+esc(ui.swapFindOff||"")+'" style="width:100%;height:38px;border-radius:10px;border:1px solid rgba(0,0,0,.08);background:#F5F5F7;padding:0 10px;font-size:13.5px;font-weight:600"></div>'
+    + '</div>';
+
+  if(!ui.swapFindWork && !ui.swapFindOff){
+    html += '<div class="plainline" style="font-size:12.5px;padding:4px 0">근무 날짜와 휴무 날짜를 고르면 조건에 맞는 팀원을 추천해 드려요.</div>';
+  } else {
+    var pool = ui.swapFindAll ? orderedMembers() : ms;
+    var matches = [];
+    pool.forEach(function(m){
+      var okW = true, okO = true, rw = null, ro = null;
+      if(ui.swapFindWork){
+        rw = rec(m.id, ui.swapFindWork);
+        okW = !!(rw && rw.type==="work");
+      }
+      if(ui.swapFindOff){
+        ro = rec(m.id, ui.swapFindOff);
+        okO = (!ro || ro.type!=="work");
+      }
+      if(okW && okO) matches.push({m:m, rw:rw, ro:ro});
+    });
+    if(!matches.length){
+      html += '<div class="plainline" style="font-size:12.5px;padding:4px 0">조건에 맞는 팀원이 없어요.</div>';
+    } else {
+      html += '<div class="sect" style="margin-bottom:6px">추천 팀원 '+matches.length+'명</div>';
+      matches.forEach(function(it){
+        var tags = [];
+        if(ui.swapFindWork && it.rw){
+          var dw = parseYmd(ui.swapFindWork);
+          tags.push((dw.getMonth()+1)+'/'+dw.getDate()+' '+hm(it.rw.start));
+        }
+        if(ui.swapFindOff){
+          var doff = parseYmd(ui.swapFindOff);
+          tags.push((doff.getMonth()+1)+'/'+doff.getDate()+' Off');
+        }
+        html += '<div class="prow" style="padding:7px 0"><span class="sw" style="width:8px;height:8px;border-radius:50%;background:'+it.m.color+';flex-shrink:0"></span>'
+          + '<span class="nm" style="font-size:14px;font-weight:600">'+esc(it.m.name)+'</span>'
+          + '<span class="tm num" style="font-size:12.5px;color:var(--sub)">'+tags.join(' · ')+'</span></div>';
+      });
+    }
+  }
+  html += '</div>';
+
   $("#view-swap").innerHTML = html;
 }
 function row(label, date, r){
@@ -1301,12 +1354,16 @@ document.addEventListener("click", function(e){
   if(act==="subload"){ loadSub(); return; }
   if(act==="icsapply"){ applyIcs(); return; }
   if(act==="resetprefs"){ resetPrefs(); ui.group = viewGroups()[0].id; memberSheet(); renderAll(); toast("기본 설정으로 복원됨"); return; }
+  if(act==="swapfindall"){ ui.swapFindAll = !ui.swapFindAll; renderSwap(); return; }
+  if(act==="swapfindclear"){ ui.swapFindWork=""; ui.swapFindOff=""; renderSwap(); return; }
 });
 
 document.addEventListener("change", function(e){
   var el = e.target;
   if(el.id==="swapMe"){ ui.swapMe = el.value; localStorage.setItem("r770_swap_me", ui.swapMe); renderSwap(); return; }
   if(el.id==="swapDate"){ ui.swapDate = el.value; renderSwap(); return; }
+  if(el.id==="swapFindWork"){ ui.swapFindWork = el.value; renderSwap(); return; }
+  if(el.id==="swapFindOff"){ ui.swapFindOff = el.value; renderSwap(); return; }
   if(el.id==="icsMember"){ fillSub(); return; }
 });
 
