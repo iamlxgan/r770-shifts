@@ -366,7 +366,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-8";
+var APP_VER = "20261202-9";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -779,11 +779,9 @@ function renderMonth(){
   }
   html += '</div></div>';
 
-  html += '<div class="legend" style="gap:8px 14px;align-items:center">'
+  html += '<div class="legend" style="gap:8px 14px">'
     + '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
     + '<span class="lg"><span class="sw" style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759;margin-right:5px"></span>All Off</span>'
-    + '<span style="flex:1"></span>'
-    + '<button class="mbtn" style="padding:4px 10px;border-radius:999px;background:rgba(118,118,128,.12);border:none;font-size:11.5px;font-weight:600;color:var(--ink)" data-act="colorsheet">팀원 색상</button>'
     + '</div>';
 
   if(ui.recOpen) html += renderMonthRecs(recList);
@@ -891,7 +889,7 @@ function dayPanel(k){
       html += '<div class="workgrid">';
       t.list.forEach(function(w){
         var wmc = memberColor(w.m);
-        html += '<button class="prow" data-act="edit" data-mid="'+w.m.id+'" data-date="'+k+'">'
+        html += '<button class="prow" data-act="pickmembercolor" data-mid="'+w.m.id+'">'
           + (wmc ? '<span style="width:7px;height:7px;border-radius:50%;background:'+wmc+';flex-shrink:0"></span>' : '')
           + '<span class="nm">'+esc(w.m.name)+'</span>'
           + '<span class="tm num">'+esc(hm(w.r.start))+'</span></button>';
@@ -901,8 +899,11 @@ function dayPanel(k){
   }
 
   if(away.length || off.length){
-    html += '<div class="sect" style="margin-top:8px">Off</div><div class="plainline" style="padding-top:2px">';
-    html += away.concat(off).map(function(m){ return esc(m.name); }).join(" · ");
+    html += '<div class="sect" style="margin-top:8px">Off</div><div class="plainline" style="padding-top:2px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 2px">';
+    html += away.concat(off).map(function(m, idx){
+      return (idx?'<span style="color:var(--sub2)">·</span>':'')
+        + '<button class="mbtn" style="padding:2px 6px;border-radius:6px;background:transparent;border:none;font-size:13px;font-weight:500;color:var(--ink)" data-act="pickmembercolor" data-mid="'+m.id+'">'+esc(m.name)+'</button>';
+    }).join("");
     html += '</div>';
   }
   html += '</div>';
@@ -1386,6 +1387,29 @@ function applyIcs(){
 }
 
 /* ---------- members ---------- */
+function singleColorSheet(mid, pendingCol){
+  var m = member(mid); if(!m) return;
+  var cur = (pendingCol !== undefined) ? pendingCol : (memberColor(m) || "none");
+  var isNone = !cur || cur === "none";
+  var dotSt = isNone
+    ? 'background:transparent;border:1.5px dashed var(--sub)'
+    : 'background:'+cur+';border:1.5px solid rgba(0,0,0,.12)';
+  var html = '<div class="shhead" style="margin-bottom:14px">'
+    + '<h3 style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-radius:50%;'+dotSt+'"></span>'+esc(m.name)+' 색상</h3>'
+    + '<button class="x" data-act="close">✕</button></div>';
+  html += '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:14px 10px;justify-items:center;padding:8px 4px 20px">'
+    + PALETTE.map(function(c){
+        var sel = !isNone && c.toLowerCase()===cur.toLowerCase();
+        return '<button type="button" data-act="selonecolor" data-mid="'+mid+'" data-col="'+c+'" style="width:36px;height:36px;border-radius:50%;background:'+c+';border:'+(sel?'3px solid var(--ink)':'2px solid transparent')+';box-shadow:'+(sel?'0 0 0 2px #fff inset':'none')+';padding:0;cursor:pointer" aria-label="색상 선택"></button>';
+      }).join("")
+    + '</div>';
+  html += '<div class="actions" style="display:flex;gap:8px">'
+    + '<button class="btn ghost" style="flex:1" data-act="applyonecolor" data-mid="'+mid+'" data-col="none">색 선택 안함</button>'
+    + '<button class="btn blue" style="flex:1" data-act="applyonecolor" data-mid="'+mid+'" data-col="'+(isNone?'none':cur)+'">완료</button>'
+    + '</div>';
+  openSheet(html);
+}
+
 function colorSheet(){
   var ms = members(ui.group);
   var html = '<div class="shhead" style="margin-bottom:12px"><h3>팀원 색상</h3><button class="x" data-act="close">✕</button></div>';
@@ -1771,6 +1795,14 @@ document.addEventListener("click", function(e){
   }
   if(act==="refreshall"){ refreshAllSubs(); return; }
   if(act==="togmembermenu"){ ui.openMemberMenu = (ui.openMemberMenu===t.dataset.mid ? null : t.dataset.mid); memberSheet(); return; }
+  if(act==="pickmembercolor"){ singleColorSheet(t.dataset.mid); return; }
+  if(act==="selonecolor"){ singleColorSheet(t.dataset.mid, t.dataset.col); return; }
+  if(act==="applyonecolor"){
+    if(!P.memberColors) P.memberColors = {};
+    P.memberColors[t.dataset.mid] = t.dataset.col;
+    savePrefs(); closeSheet(); renderAll();
+    return;
+  }
   if(act==="colorsheet"){ colorSheet(); return; }
   if(act==="pickcolor"){
     if(!P.memberColors) P.memberColors = {};
@@ -1803,6 +1835,7 @@ document.addEventListener("click", function(e){
 document.addEventListener("change", function(e){
   var el = e.target;
   if(el.classList && el.classList.contains("custom-color-inp")){
+    if(el.dataset.from==="single"){ singleColorSheet(el.dataset.mid, el.value); return; }
     if(!P.memberColors) P.memberColors = {};
     P.memberColors[el.dataset.mid] = el.value;
     ui.colorPickMid = null;
