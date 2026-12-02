@@ -366,11 +366,13 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-15";
+var APP_VER = "20261202-16";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
+var MY_EP = "https://textdb.dev/api/data/86c4483f-52fc-4b2e-9254-b4c665ac32d0";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
-var LS_STATE = "r770.state.v1", LS_AUTH = "r770.auth.v1", LS_PREFS = "r770.prefs.v1";
+var LS_STATE = "r770.state.v1", LS_AUTH = "r770.auth.v1", LS_PREFS = "r770.prefs.v1", LS_MY = "r770.my.v1";
+var MY_KEY = "";
 
 /* bundled snapshot — used only when nothing is stored yet and sync cannot be reached */
 var SEED = {"version":1,"updatedAt":0,"members":[{"id":"logan","name":"Logan","group":"family","color":"#0A84FF"},{"id":"lilly","name":"Lilly","group":"family","color":"#FF375F"},{"id":"boris","name":"Boris","group":"family","color":"#FF9F0A"},{"id":"hanna","name":"Hanna","group":"family","color":"#BF5AF2"}],"shifts":{"logan":{"2026-12-01":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away D 08.00 hrs"},"2026-12-02":{"type":"work","start":"09:00","end":"18:00"},"2026-12-05":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-06":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-07":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-09":{"type":"work","start":"12:00","end":"21:00"},"2026-12-10":{"type":"work","start":"12:00","end":"21:00"},"2026-12-12":{"type":"work","start":"12:00","end":"21:00"},"2026-12-13":{"type":"work","start":"11:00","end":"20:00"},"2026-12-14":{"type":"work","start":"09:45","end":"13:45","note":"TA 4h","awayHours":4.0,"awaySummary":"KOR Time Away A 04.00 hrs"},"2026-12-16":{"type":"work","start":"09:45","end":"18:45"},"2026-12-17":{"type":"work","start":"13:30","end":"22:30"},"2026-12-19":{"type":"work","start":"12:00","end":"21:00"},"2026-12-20":{"type":"work","start":"12:00","end":"21:00"}},"lilly":{"2026-12-01":{"type":"work","start":"08:00","end":"17:00"},"2026-12-02":{"type":"work","start":"08:00","end":"17:00"},"2026-12-05":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-06":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-07":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-09":{"type":"work","start":"11:00","end":"20:00"},"2026-12-10":{"type":"work","start":"13:30","end":"22:30"},"2026-12-12":{"type":"work","start":"12:00","end":"21:00"},"2026-12-13":{"type":"work","start":"12:00","end":"21:00"},"2026-12-14":{"type":"work","start":"13:30","end":"22:30"},"2026-12-16":{"type":"work","start":"08:00","end":"17:00"},"2026-12-17":{"type":"work","start":"11:00","end":"20:00"},"2026-12-19":{"type":"work","start":"13:30","end":"22:30"},"2026-12-20":{"type":"work","start":"12:00","end":"21:00"}},"boris":{},"hanna":{}},"meta":{"range":["2026-12-01","2026-12-20"],"source":"device apple-calendar","built":"2026-12-01T08:41:08"},"subs":{}};
@@ -401,11 +403,11 @@ function toast(msg){ var t=$("#toast"); t.textContent=msg; t.classList.add("on")
 
 /* ================= state ================= */
 var S = null;
-var P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}, weekColorBar:false};
+var P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}, weekColorBar:false, updatedAt:0};
 function loadPrefs(){
   try{
     var raw = localStorage.getItem(LS_PREFS);
-    if(!raw) return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}, weekColorBar:false};
+    if(!raw) return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}, weekColorBar:false, updatedAt:0};
     var p = JSON.parse(raw) || {};
     return {
       groups: Array.isArray(p.groups) && p.groups.length ? p.groups : null,
@@ -416,12 +418,55 @@ function loadPrefs(){
       me: p.me || null,
       editUnlocked: !!p.editUnlocked,
       memberColors: p.memberColors && typeof p.memberColors==="object" ? p.memberColors : {},
-      weekColorBar: !!p.weekColorBar
+      weekColorBar: !!p.weekColorBar,
+      updatedAt: +p.updatedAt || 0
     };
-  }catch(e){ return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}}; }
+  }catch(e){ return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}, weekColorBar:false, updatedAt:0}; }
 }
-function savePrefs(){ try{ localStorage.setItem(LS_PREFS, JSON.stringify(P)); }catch(e){} }
-function resetPrefs(){ P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}}; savePrefs(); }
+function pushPrefs(){
+  if(!MY_KEY) return;
+  clearTimeout(pushPrefs._t);
+  pushPrefs._t = setTimeout(function(){
+    fetch(MY_EP, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(P)}).catch(function(){});
+  }, 250);
+}
+function pullPrefs(){
+  if(!MY_KEY) return;
+  fetch(MY_EP+"?_="+Date.now(), {cache:"no-store"}).then(function(r){
+    if(!r.ok) return null;
+    return r.json();
+  }).then(function(d){
+    if(!d || typeof d!=="object") return;
+    var rAt = +d.updatedAt || 0;
+    if(rAt > (+P.updatedAt || 0)){
+      P = {
+        groups: Array.isArray(d.groups) && d.groups.length ? d.groups : null,
+        memberGroups: d.memberGroups && typeof d.memberGroups==="object" ? d.memberGroups : {},
+        memberOrder: Array.isArray(d.memberOrder) ? d.memberOrder : [],
+        lastGroup: d.lastGroup || null,
+        hiddenMembers: Array.isArray(d.hiddenMembers) ? d.hiddenMembers : [],
+        me: d.me || null,
+        editUnlocked: !!d.editUnlocked,
+        memberColors: d.memberColors && typeof d.memberColors==="object" ? d.memberColors : {},
+        weekColorBar: !!d.weekColorBar,
+        updatedAt: rAt
+      };
+      if(P.lastGroup) ui.group = P.lastGroup;
+      savePrefs(true);
+      renderAll();
+    } else if(rAt===0 && (+P.updatedAt || 0)===0 && P.groups){
+      P.updatedAt = Date.now();
+      savePrefs(true);
+      pushPrefs();
+    }
+  }).catch(function(){});
+}
+function savePrefs(fromRemote){
+  if(!fromRemote && MY_KEY) P.updatedAt = Date.now();
+  try{ localStorage.setItem(LS_PREFS, JSON.stringify(P)); }catch(e){}
+  if(!fromRemote && MY_KEY) pushPrefs();
+}
+function resetPrefs(){ P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}, weekColorBar:false, updatedAt:0}; savePrefs(); }
 var ui = { group:"family", tab:"week", weekStart:mondayOf(new Date()),
   month:new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   selDay:ymd(new Date()), swapMe:localStorage.getItem("r770_swap_me")||null, held:null, want:null, heldState:null, wantState:null,
@@ -1907,6 +1952,15 @@ function boot(){
   P = loadPrefs();
   try{
     var qp = new URLSearchParams(location.search);
+    if(qp.get("my")==="logan"){
+      MY_KEY = "logan";
+      try{ localStorage.setItem(LS_MY, "logan"); }catch(e){}
+    }else if(qp.get("my")==="off"){
+      MY_KEY = "";
+      try{ localStorage.removeItem(LS_MY); }catch(e){}
+    }else{
+      try{ if(localStorage.getItem(LS_MY)==="logan") MY_KEY = "logan"; }catch(e){}
+    }
     if(qp.get("preset")==="logan"){
       P.groups = [{id:"family",name:"Fam"},{id:"gmx459p8f",name:"Ops"},{id:"pz",name:"PZ"}];
       P.memberGroups = {logan:["family","pz"],lilly:["family","gmx459p8f"],boris:["family"],hanna:["family","gmx459p8f"],mia:["pz"],cindy:["pz"]};
@@ -1920,8 +1974,9 @@ function boot(){
   defaultSwap();
   renderAll();
   pull();
-  setInterval(pull, 20000);
-  document.addEventListener("visibilitychange", function(){ if(!document.hidden) pull(); });
+  pullPrefs();
+  setInterval(function(){ pull(); pullPrefs(); }, 20000);
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden){ pull(); pullPrefs(); } });
   window.addEventListener("online", function(){ if(S && S.updatedAt) push(); });
 }
 window.addEventListener("error", function(e){
