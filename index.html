@@ -424,7 +424,7 @@ function normalize(st){
 function saveLocal(){ try{ localStorage.setItem(LS_STATE, JSON.stringify(S)); }catch(e){} }
 function loadLocal(){ try{ var raw=localStorage.getItem(LS_STATE); return raw ? normalize(JSON.parse(raw)) : null; }catch(e){ return null; } }
 
-function viewGroups(){ return (P.groups && P.groups.length) ? P.groups : (S.groups||[{id:"family",name:"Fam"},{id:"ops",name:"Ops"}]); }
+function viewGroups(){ return (P.groups && P.groups.length) ? P.groups : (S.groups||[{id:"all",name:"전체"}]); }
 function memberGroupsOf(m){
   if(P.memberGroups && Array.isArray(P.memberGroups[m.id])) return P.memberGroups[m.id];
   return Array.isArray(m.groups) && m.groups.length ? m.groups : [m.group];
@@ -1447,6 +1447,16 @@ function gate(){
 function boot(){
   if(S) return;
   P = loadPrefs();
+  try{
+    var qp = new URLSearchParams(location.search);
+    if(qp.get("preset")==="logan"){
+      P.groups = [{id:"family",name:"Fam"},{id:"gmx459p8f",name:"Ops"},{id:"pz",name:"PZ"}];
+      P.memberGroups = {logan:["family","pz"],lilly:["family","gmx459p8f"],boris:["family"],hanna:["family","gmx459p8f"],mia:["pz"],cindy:["pz"]};
+      P.lastGroup = "family";
+      savePrefs();
+      if(history && history.replaceState) history.replaceState(null, "", location.pathname);
+    }
+  }catch(e){}
   if(P.lastGroup) ui.group = P.lastGroup;
   S = loadLocal() || normalize(SEED);
   defaultSwap();
