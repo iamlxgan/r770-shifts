@@ -1302,9 +1302,10 @@ function memberSheet(){
   var hiddenList = orderedMembers().filter(function(m){ return isHidden(m.id) && inGroup(m, ui.group); });
   var others = visibleMembers().filter(function(m){ return !inGroup(m, ui.group); });
   var vgs = viewGroups();
+  var isAllGrp = ui.group === "all";
   var html = '<div class="shhead" style="margin-bottom:14px"><h3>'+esc(groupName(ui.group))+'</h3>'
-    + '<button class="mbtn" style="padding:4px 8px;margin-left:6px;background:rgba(118,118,128,.1);border:none;border-radius:8px" data-act="renamegroup" title="그룹 이름 변경">✎</button>'
-    + (vgs.length>1 ? '<button class="mbtn danger" style="padding:4px 8px;background:rgba(255,59,48,.1);border:none;border-radius:8px" data-act="delgroup" title="그룹 삭제">✕</button>' : '')
+    + (!isAllGrp ? '<button class="mbtn" style="padding:4px 9px;margin-left:6px;background:rgba(118,118,128,.1);border:none;border-radius:8px;font-size:12px" data-act="renamegroup">이름 변경</button>' : '')
+    + (!isAllGrp && vgs.length>1 ? '<button class="mbtn danger" style="padding:4px 9px;background:rgba(255,59,48,.1);border:none;border-radius:8px;font-size:12px" data-act="delgroup">삭제</button>' : '')
     + '<div style="flex:1"></div>'
     + '<button class="x" data-act="close">✕</button></div>';
   html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">'
@@ -1317,11 +1318,10 @@ function memberSheet(){
     html += '<div class="mrow" style="padding:11px 0;'+(idx===ms.length-1?'border-bottom:none':'')+'">'
       + '<span class="av" style="background:'+m.color+'">'+esc(initial(m.name))+'</span>'
       + '<span class="nm" style="font-weight:600">'+esc(m.name)+'</span>'
-      + '<div class="acts" style="gap:5px">'
-      + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 9px;'+(isMe?'background:var(--blue);color:#fff':'background:rgba(118,118,128,.12);color:var(--ink)')+'" data-act="setme" data-mid="'+m.id+'">나</button>'
-      + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 9px;background:rgba(118,118,128,.12);color:var(--ink)" data-act="rename" data-mid="'+m.id+'">이름</button>'
-      + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 9px;background:rgba(118,118,128,.12);color:var(--ink)" data-act="hidemember" data-mid="'+m.id+'">숨김</button>'
-      + '<button class="mbtn danger" style="border:none;border-radius:8px;padding:5px 9px;background:rgba(255,59,48,.1);color:var(--red)" data-act="askremove" data-mid="'+m.id+'">삭제</button>'
+      + '<div class="acts" style="gap:6px">'
+      + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 10px;'+(isMe?'background:var(--blue);color:#fff':'background:rgba(118,118,128,.12);color:var(--ink)')+'" data-act="setme" data-mid="'+m.id+'">나</button>'
+      + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 10px;background:rgba(118,118,128,.12);color:var(--ink)" data-act="hidemember" data-mid="'+m.id+'">숨김</button>'
+      + '<button class="mbtn danger" style="border:none;border-radius:8px;padding:5px 10px;background:rgba(255,59,48,.1);color:var(--red)" data-act="askremove" data-mid="'+m.id+'">삭제</button>'
       + '</div></div>';
   });
   html += '</div>';
