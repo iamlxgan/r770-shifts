@@ -1558,15 +1558,13 @@ function toggleMemberGroup(mid){
 }
 function askRemoveMember(mid){
   var m = member(mid); if(!m) return;
-  var isAll = ui.group === "all" && viewGroups().length <= 1;
   openSheet('<div class="shhead"><h3>'+esc(m.name)+'</h3><button class="x" data-act="close">✕</button></div>'
     + '<div class="msg" style="color:var(--ink);margin-bottom:14px">'
-    + (isAll ? '이 멤버와 근무 기록을 공용 근무표에서 완전히 삭제할까요?' : '<b>'+esc(groupName(ui.group))+'</b> 그룹에서 제외할까요? (완전 삭제도 선택할 수 있어요)')
+    + '<b>'+esc(groupName(ui.group))+'</b> 그룹에서 제외할까요? (내 화면에서만 빠집니다)'
     + '</div>'
     + '<div class="actions" style="display:flex;gap:8px">'
     + '<button class="btn ghost" style="flex:1" data-act="cancelremove">취소</button>'
-    + (!isAll ? '<button class="btn ghost" style="flex:1;color:var(--red)" data-act="confirmexclude" data-mid="'+mid+'">그룹 제외</button>' : '')
-    + '<button class="btn" style="flex:1;background:var(--red);color:#fff" data-act="confirmdel" data-mid="'+mid+'">완전 삭제</button>'
+    + '<button class="btn" style="flex:1;background:var(--red);color:#fff" data-act="confirmexclude" data-mid="'+mid+'">제외</button>'
     + '</div>');
 }
 function askDelGroup(){
