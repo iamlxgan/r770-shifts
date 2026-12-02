@@ -366,7 +366,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-5";
+var APP_VER = "20261202-6";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -376,7 +376,7 @@ var LS_STATE = "r770.state.v1", LS_AUTH = "r770.auth.v1", LS_PREFS = "r770.prefs
 var SEED = {"version":1,"updatedAt":0,"members":[{"id":"logan","name":"Logan","group":"family","color":"#0A84FF"},{"id":"lilly","name":"Lilly","group":"family","color":"#FF375F"},{"id":"boris","name":"Boris","group":"family","color":"#FF9F0A"},{"id":"hanna","name":"Hanna","group":"family","color":"#BF5AF2"}],"shifts":{"logan":{"2026-12-01":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away D 08.00 hrs"},"2026-12-02":{"type":"work","start":"09:00","end":"18:00"},"2026-12-05":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-06":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-07":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-09":{"type":"work","start":"12:00","end":"21:00"},"2026-12-10":{"type":"work","start":"12:00","end":"21:00"},"2026-12-12":{"type":"work","start":"12:00","end":"21:00"},"2026-12-13":{"type":"work","start":"11:00","end":"20:00"},"2026-12-14":{"type":"work","start":"09:45","end":"13:45","note":"TA 4h","awayHours":4.0,"awaySummary":"KOR Time Away A 04.00 hrs"},"2026-12-16":{"type":"work","start":"09:45","end":"18:45"},"2026-12-17":{"type":"work","start":"13:30","end":"22:30"},"2026-12-19":{"type":"work","start":"12:00","end":"21:00"},"2026-12-20":{"type":"work","start":"12:00","end":"21:00"}},"lilly":{"2026-12-01":{"type":"work","start":"08:00","end":"17:00"},"2026-12-02":{"type":"work","start":"08:00","end":"17:00"},"2026-12-05":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-06":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-07":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-09":{"type":"work","start":"11:00","end":"20:00"},"2026-12-10":{"type":"work","start":"13:30","end":"22:30"},"2026-12-12":{"type":"work","start":"12:00","end":"21:00"},"2026-12-13":{"type":"work","start":"12:00","end":"21:00"},"2026-12-14":{"type":"work","start":"13:30","end":"22:30"},"2026-12-16":{"type":"work","start":"08:00","end":"17:00"},"2026-12-17":{"type":"work","start":"11:00","end":"20:00"},"2026-12-19":{"type":"work","start":"13:30","end":"22:30"},"2026-12-20":{"type":"work","start":"12:00","end":"21:00"}},"boris":{},"hanna":{}},"meta":{"range":["2026-12-01","2026-12-20"],"source":"device apple-calendar","built":"2026-12-01T08:41:08"},"subs":{}};
 
 var WD = ["일","월","화","수","목","금","토"];
-var PALETTE = ["#0A84FF","#FF375F","#FF9F0A","#BF5AF2","#5E5CE6","#30D158","#00C7BE","#AC8E68","#FF453A","#32ADE6","#FFD60A","#A2845E"];
+var PALETTE = ["#0A84FF","#FF3B30","#FF9500","#FFCC00","#34C759","#00C7BE","#5856D6","#AF52DE","#FF2D55","#8E8E93"];
 var TA = {open:0.13, mid:0.32, close:0.58};
 var TIER = {open:"오픈", mid:"미들", close:"마감"};
 
@@ -448,7 +448,11 @@ function saveLocal(){ try{ localStorage.setItem(LS_STATE, JSON.stringify(S)); }c
 function loadLocal(){ try{ var raw=localStorage.getItem(LS_STATE); return raw ? normalize(JSON.parse(raw)) : null; }catch(e){ return null; } }
 
 function viewGroups(){ return (P.groups && P.groups.length) ? P.groups : [{id:"my",name:"내 팀"}]; }
-function memberColor(m){ return (P.memberColors && P.memberColors[m.id]) || m.color; }
+function memberColor(m){
+  var c = P.memberColors && P.memberColors[m.id];
+  if(c === "none") return "";
+  return c || m.color;
+}
 function memberGroupsOf(m){
   if(P.memberGroups && Array.isArray(P.memberGroups[m.id])) return P.memberGroups[m.id];
   return Array.isArray(m.groups) && m.groups.length ? m.groups : [m.group];
@@ -641,7 +645,8 @@ function emptyPickerCard(){
 
   ms.forEach(function(m){
     html += '<div class="trow" style="margin-top:4px">';
-    html += '<div class="mname"><span class="av" style="background:'+memberColor(m)+'">'+esc(initial(m.name))+'</span>'
+    var mc = memberColor(m);
+    html += '<div class="mname"><span class="av" style="background:'+(mc||'rgba(120,120,128,.22)')+'">'+esc(initial(m.name))+'</span>'
       + '<span class="mn">'+esc(m.name)+'</span></div>';
     days.forEach(function(d){
       var k = ymd(d), r = rec(m.id,k);
@@ -757,7 +762,8 @@ function renderMonth(){
         if(!r) return;
         var isMeDot = P.me && m.id === P.me;
         var meSt = isMeDot ? ';width:7px;height:7px;box-shadow:0 0 0 1.2px rgba(0,0,0,.18)' : '';
-        if(r.type==="work") wDots.push('<span class="dot" style="--dc:'+memberColor(m)+meSt+'"></span>');
+        var mc = memberColor(m);
+        if(r.type==="work"){ if(mc) wDots.push('<span class="dot" style="--dc:'+mc+meSt+'"></span>'); }
         else oDots.push('<span class="dot" style="--dc:rgba(120,120,128,.22)"></span>');
       });
       var allOff = isCommonOff(k, ui.group);
@@ -883,8 +889,9 @@ function dayPanel(k){
       firstTier = false;
       html += '<div class="workgrid">';
       t.list.forEach(function(w){
+        var wmc = memberColor(w.m);
         html += '<button class="prow" data-act="edit" data-mid="'+w.m.id+'" data-date="'+k+'">'
-          + '<span style="width:7px;height:7px;border-radius:50%;background:'+memberColor(w.m)+';flex-shrink:0"></span>'
+          + (wmc ? '<span style="width:7px;height:7px;border-radius:50%;background:'+wmc+';flex-shrink:0"></span>' : '')
           + '<span class="nm">'+esc(w.m.name)+'</span>'
           + '<span class="tm num">'+esc(hm(w.r.start))+'</span></button>';
       });
@@ -1394,14 +1401,20 @@ function memberSheet(){
   function rowHtml(m, isHid, isLast){
     var isMe = P.me === m.id;
     var mc = memberColor(m);
-    var pal = ui.colorPickMid===m.id ? '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:6px 0 10px 2px">'
+    var isNone = !mc;
+    var dotSt = isNone
+      ? 'background:transparent;border:1.5px dashed var(--sub)'
+      : 'background:'+mc+';border:1.5px solid rgba(0,0,0,.12)';
+    var pal = ui.colorPickMid===m.id ? '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:6px 0 10px 2px">'
+      + '<button type="button" data-act="setcolor" data-mid="'+m.id+'" data-col="none" style="height:22px;padding:0 8px;border-radius:999px;background:'+(isNone?'var(--ink)':'rgba(118,118,128,.12)')+';color:'+(isNone?'#fff':'var(--sub)')+';border:none;font-size:11px;font-weight:600;cursor:pointer">표시 안함</button>'
       + PALETTE.map(function(c){
-          var sel = c.toLowerCase()===mc.toLowerCase();
+          var sel = !isNone && c.toLowerCase()===mc.toLowerCase();
           return '<button type="button" data-act="setcolor" data-mid="'+m.id+'" data-col="'+c+'" style="width:22px;height:22px;border-radius:50%;background:'+c+';border:'+(sel?'2.5px solid var(--ink)':'2px solid transparent')+';padding:0;cursor:pointer" aria-label="색상 선택"></button>';
         }).join("")
+      + '<label style="position:relative;display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 8px;border-radius:999px;background:rgba(118,118,128,.12);color:var(--ink);font-size:11px;font-weight:600;cursor:pointer;overflow:hidden">🎨 직접<input type="color" class="custom-color-inp" data-mid="'+m.id+'" value="'+(mc||'#0A84FF')+'" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer"></label>'
       + '</div>' : '';
     return '<div class="mrow'+(isHid?' is-hidden-row':'')+'" data-mid="'+m.id+'" style="padding:11px 0;'+(isLast&&!pal?'border-bottom:none':'')+'">'
-      + '<button type="button" data-act="togcolorpick" data-mid="'+m.id+'" style="width:15px;height:15px;border-radius:50%;background:'+mc+';border:1.5px solid rgba(0,0,0,.12);padding:0;cursor:pointer;flex-shrink:0;margin-right:3px" aria-label="색상 변경"></button>'
+      + '<button type="button" data-act="togcolorpick" data-mid="'+m.id+'" style="width:15px;height:15px;border-radius:50%;'+dotSt+';padding:0;cursor:pointer;flex-shrink:0;margin-right:3px" aria-label="색상 변경"></button>'
       + '<span class="nm" style="font-weight:600">'+esc(m.name)+'</span>'
       + '<div class="acts" style="gap:6px">'
       + (!isHid ? '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 10px;'+(isMe?'background:var(--blue);color:#fff':'background:rgba(118,118,128,.12);color:var(--ink)')+'" data-act="setme" data-mid="'+m.id+'">나</button>' : '')
@@ -1754,6 +1767,13 @@ document.addEventListener("click", function(e){
 
 document.addEventListener("change", function(e){
   var el = e.target;
+  if(el.classList && el.classList.contains("custom-color-inp")){
+    if(!P.memberColors) P.memberColors = {};
+    P.memberColors[el.dataset.mid] = el.value;
+    ui.colorPickMid = null;
+    savePrefs(); memberSheet(); renderAll();
+    return;
+  }
   if(el.id==="swapMe"){ ui.swapMe = el.value; localStorage.setItem("r770_swap_me", ui.swapMe); renderSwap(); return; }
   if(el.id==="swapDate"){ ui.swapDate = el.value; renderSwap(); return; }
   if(el.id==="swapFindWork"){ ui.swapFindWork = el.value; renderSwap(); return; }
