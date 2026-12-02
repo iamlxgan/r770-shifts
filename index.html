@@ -366,7 +366,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-6";
+var APP_VER = "20261202-7";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -376,7 +376,7 @@ var LS_STATE = "r770.state.v1", LS_AUTH = "r770.auth.v1", LS_PREFS = "r770.prefs
 var SEED = {"version":1,"updatedAt":0,"members":[{"id":"logan","name":"Logan","group":"family","color":"#0A84FF"},{"id":"lilly","name":"Lilly","group":"family","color":"#FF375F"},{"id":"boris","name":"Boris","group":"family","color":"#FF9F0A"},{"id":"hanna","name":"Hanna","group":"family","color":"#BF5AF2"}],"shifts":{"logan":{"2026-12-01":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away D 08.00 hrs"},"2026-12-02":{"type":"work","start":"09:00","end":"18:00"},"2026-12-05":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-06":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-07":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-09":{"type":"work","start":"12:00","end":"21:00"},"2026-12-10":{"type":"work","start":"12:00","end":"21:00"},"2026-12-12":{"type":"work","start":"12:00","end":"21:00"},"2026-12-13":{"type":"work","start":"11:00","end":"20:00"},"2026-12-14":{"type":"work","start":"09:45","end":"13:45","note":"TA 4h","awayHours":4.0,"awaySummary":"KOR Time Away A 04.00 hrs"},"2026-12-16":{"type":"work","start":"09:45","end":"18:45"},"2026-12-17":{"type":"work","start":"13:30","end":"22:30"},"2026-12-19":{"type":"work","start":"12:00","end":"21:00"},"2026-12-20":{"type":"work","start":"12:00","end":"21:00"}},"lilly":{"2026-12-01":{"type":"work","start":"08:00","end":"17:00"},"2026-12-02":{"type":"work","start":"08:00","end":"17:00"},"2026-12-05":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-06":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-07":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-09":{"type":"work","start":"11:00","end":"20:00"},"2026-12-10":{"type":"work","start":"13:30","end":"22:30"},"2026-12-12":{"type":"work","start":"12:00","end":"21:00"},"2026-12-13":{"type":"work","start":"12:00","end":"21:00"},"2026-12-14":{"type":"work","start":"13:30","end":"22:30"},"2026-12-16":{"type":"work","start":"08:00","end":"17:00"},"2026-12-17":{"type":"work","start":"11:00","end":"20:00"},"2026-12-19":{"type":"work","start":"13:30","end":"22:30"},"2026-12-20":{"type":"work","start":"12:00","end":"21:00"}},"boris":{},"hanna":{}},"meta":{"range":["2026-12-01","2026-12-20"],"source":"device apple-calendar","built":"2026-12-01T08:41:08"},"subs":{}};
 
 var WD = ["일","월","화","수","목","금","토"];
-var PALETTE = ["#0A84FF","#FF3B30","#FF9500","#FFCC00","#34C759","#00C7BE","#5856D6","#AF52DE","#FF2D55","#8E8E93"];
+var PALETTE = ["#FF3B30","#FF9500","#FFCC00","#34C759","#00C7BE","#0A84FF","#5856D6","#AF52DE","#FF2D55","#8E8E93"];
 var TA = {open:0.13, mid:0.32, close:0.58};
 var TIER = {open:"오픈", mid:"미들", close:"마감"};
 
@@ -607,8 +607,7 @@ function emptyPickerCard(){
   if(pool.length){
     h += '<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:16px">';
     pool.forEach(function(m){
-      h += '<button class="mbtn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;background:rgba(118,118,128,.1);border:none;font-size:13px;font-weight:600;color:var(--ink)" data-act="pickmember" data-mid="'+m.id+'">'
-        + '<span style="width:8px;height:8px;border-radius:50%;background:'+memberColor(m)+'"></span>+ '+esc(m.name)+'</button>';
+      h += '<button class="mbtn" style="padding:8px 14px;border-radius:11px;background:rgba(118,118,128,.1);border:none;font-size:13px;font-weight:600;color:var(--ink)" data-act="pickmember" data-mid="'+m.id+'">'+esc(m.name)+'</button>';
     });
     h += '</div>';
   }
@@ -780,9 +779,11 @@ function renderMonth(){
   }
   html += '</div></div>';
 
-  html += '<div class="legend" style="gap:8px 14px">'
+  html += '<div class="legend" style="gap:8px 14px;align-items:center">'
     + '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
     + '<span class="lg"><span class="sw" style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759;margin-right:5px"></span>All Off</span>'
+    + '<span style="flex:1"></span>'
+    + '<button class="mbtn" style="padding:4px 10px;border-radius:999px;background:rgba(118,118,128,.12);border:none;font-size:11.5px;font-weight:600;color:var(--ink)" data-act="colorsheet">팀원 색상</button>'
     + '</div>';
 
   if(ui.recOpen) html += renderMonthRecs(recList);
@@ -1385,6 +1386,34 @@ function applyIcs(){
 }
 
 /* ---------- members ---------- */
+function colorSheet(){
+  var ms = members(ui.group);
+  var html = '<div class="shhead" style="margin-bottom:12px"><h3>팀원 색상</h3><button class="x" data-act="close">✕</button></div>';
+  html += '<div style="background:var(--bg);border-radius:14px;padding:4px 14px">';
+  ms.forEach(function(m, idx){
+    var mc = memberColor(m);
+    var isNone = !mc;
+    var dotSt = isNone
+      ? 'background:transparent;border:1.5px dashed var(--sub)'
+      : 'background:'+mc+';border:1.5px solid rgba(0,0,0,.12)';
+    html += '<div style="padding:10px 0;'+(idx<ms.length-1?'border-bottom:1px solid var(--line)':'')+'">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">'
+      + '<span style="width:12px;height:12px;border-radius:50%;'+dotSt+';flex-shrink:0"></span>'
+      + '<span style="font-size:14px;font-weight:600;color:var(--ink)">'+esc(m.name)+'</span>'
+      + '</div>'
+      + '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px">'
+      + '<button type="button" data-act="pickcolor" data-mid="'+m.id+'" data-col="none" style="height:22px;padding:0 8px;border-radius:999px;background:'+(isNone?'var(--ink)':'rgba(118,118,128,.12)')+';color:'+(isNone?'#fff':'var(--sub)')+';border:none;font-size:11px;font-weight:600;cursor:pointer">표시 안함</button>'
+      + PALETTE.map(function(c){
+          var sel = !isNone && c.toLowerCase()===mc.toLowerCase();
+          return '<button type="button" data-act="pickcolor" data-mid="'+m.id+'" data-col="'+c+'" style="width:22px;height:22px;border-radius:50%;background:'+c+';border:'+(sel?'2.5px solid var(--ink)':'2px solid transparent')+';padding:0;cursor:pointer" aria-label="색상 선택"></button>';
+        }).join("")
+      + '<label style="position:relative;display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 8px;border-radius:999px;background:rgba(118,118,128,.12);color:var(--ink);font-size:11px;font-weight:600;cursor:pointer;overflow:hidden">🎨<input type="color" class="custom-color-inp" data-from="color" data-mid="'+m.id+'" value="'+(mc||'#0A84FF')+'" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer"></label>'
+      + '</div></div>';
+  });
+  html += '</div>';
+  openSheet(html);
+}
+
 function memberSheet(){
   var ms = members(ui.group);
   var hiddenList = orderedMembers().filter(function(m){ return isHidden(m.id) && inGroup(m, ui.group); });
@@ -1743,6 +1772,13 @@ document.addEventListener("click", function(e){
   }
   if(act==="refreshall"){ refreshAllSubs(); return; }
   if(act==="togmembermenu"){ ui.openMemberMenu = (ui.openMemberMenu===t.dataset.mid ? null : t.dataset.mid); memberSheet(); return; }
+  if(act==="colorsheet"){ colorSheet(); return; }
+  if(act==="pickcolor"){
+    if(!P.memberColors) P.memberColors = {};
+    P.memberColors[t.dataset.mid] = t.dataset.col;
+    savePrefs(); colorSheet(); renderAll();
+    return;
+  }
   if(act==="togcolorpick"){ ui.colorPickMid = (ui.colorPickMid===t.dataset.mid ? null : t.dataset.mid); memberSheet(); return; }
   if(act==="setcolor"){
     if(!P.memberColors) P.memberColors = {};
@@ -1771,7 +1807,9 @@ document.addEventListener("change", function(e){
     if(!P.memberColors) P.memberColors = {};
     P.memberColors[el.dataset.mid] = el.value;
     ui.colorPickMid = null;
-    savePrefs(); memberSheet(); renderAll();
+    savePrefs();
+    if(el.dataset.from==="color") colorSheet(); else memberSheet();
+    renderAll();
     return;
   }
   if(el.id==="swapMe"){ ui.swapMe = el.value; localStorage.setItem("r770_swap_me", ui.swapMe); renderSwap(); return; }
