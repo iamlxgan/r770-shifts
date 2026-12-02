@@ -362,6 +362,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
+var APP_VER = "20261202-2";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -1183,24 +1184,39 @@ function loadSub(){
     });
 }
 function refreshAllSubs(){
-  var targets = S.members.filter(function(m){ return (S.subs && S.subs[m.id]) || (S.subUrls && S.subUrls[m.id]); });
-  if(!targets.length){ toast("연결된 구독 링크가 없어요"); return; }
   var btn = $('[data-act="refreshall"]');
   if(btn) btn.classList.add("spin");
-  toast(targets.length + "명 근무표 새로고침 중…");
-  var ok = 0, total = 0;
-  Promise.all(targets.map(function(m){
-    var url = (S.subs && S.subs[m.id]) || (S.subUrls && S.subUrls[m.id]);
-    return fetchIcsText(url).then(function(txt){
-      if(/BEGIN:VCALENDAR|BEGIN:VEVENT/i.test(txt)){
-        total += applyParsedToMember(m.id, txt);
-        ok++;
-      }
-    }).catch(function(){});
-  })).then(function(){
-    if(btn) btn.classList.remove("spin");
-    renderAll();
-    toast(ok + "명 · " + total + "개 일정 최신화됨");
+  fetch("./index.html?t=" + Date.now(), { cache: "no-store" }).then(function(r){ return r.text(); }).then(function(html){
+    var m = html.match(/var APP_VER\s*=\s*"([^"]+)"/);
+    if(m && m[1] !== APP_VER){
+      toast("새 버전 반영 중…");
+      setTimeout(function(){ window.location.replace(location.pathname + "?v=" + Date.now()); }, 250);
+      return true;
+    }
+    return false;
+  }).catch(function(){ return false; }).then(function(reloading){
+    if(reloading) return;
+    var targets = S.members.filter(function(m){ return (S.subs && S.subs[m.id]) || (S.subUrls && S.subUrls[m.id]); });
+    if(!targets.length){
+      if(btn) btn.classList.remove("spin");
+      toast("연결된 구독 링크가 없어요");
+      return;
+    }
+    toast(targets.length + "명 근무표 새로고침 중…");
+    var ok = 0, total = 0;
+    Promise.all(targets.map(function(m){
+      var url = (S.subs && S.subs[m.id]) || (S.subUrls && S.subUrls[m.id]);
+      return fetchIcsText(url).then(function(txt){
+        if(/BEGIN:VCALENDAR|BEGIN:VEVENT/i.test(txt)){
+          total += applyParsedToMember(m.id, txt);
+          ok++;
+        }
+      }).catch(function(){});
+    })).then(function(){
+      if(btn) btn.classList.remove("spin");
+      renderAll();
+      toast(ok + "명 · " + total + "개 일정 최신화됨");
+    });
   });
 }
 var _qrStream = null, _qrRaf = 0;
