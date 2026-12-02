@@ -1302,27 +1302,29 @@ function memberSheet(){
   var hiddenList = orderedMembers().filter(function(m){ return isHidden(m.id) && inGroup(m, ui.group); });
   var others = visibleMembers().filter(function(m){ return !inGroup(m, ui.group); });
   var vgs = viewGroups();
-  var html = '<div class="shhead"><h3>'+esc(groupName(ui.group))+'</h3>'
-    + '<button class="mbtn" style="padding:4px 7px;margin-left:2px" data-act="renamegroup" title="그룹 이름 변경">✎</button>'
-    + (vgs.length>1 ? '<button class="mbtn danger" style="padding:4px 7px" data-act="delgroup" title="그룹 삭제">✕</button>' : '')
+  var html = '<div class="shhead" style="margin-bottom:14px"><h3>'+esc(groupName(ui.group))+'</h3>'
+    + '<button class="mbtn" style="padding:4px 8px;margin-left:6px;background:rgba(118,118,128,.1);border:none;border-radius:8px" data-act="renamegroup" title="그룹 이름 변경">✎</button>'
+    + (vgs.length>1 ? '<button class="mbtn danger" style="padding:4px 8px;background:rgba(255,59,48,.1);border:none;border-radius:8px" data-act="delgroup" title="그룹 삭제">✕</button>' : '')
     + '<div style="flex:1"></div>'
     + '<button class="x" data-act="close">✕</button></div>';
-  html += '<div style="display:flex;gap:6px;margin-bottom:14px">'
-    + '<button class="mbtn" style="flex:1" data-act="refreshall">↻ 새로고침</button>'
-    + '<button class="mbtn" style="flex:1;color:var(--blue)" data-act="addgroup">+ 새 그룹</button>'
+  html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">'
+    + '<button class="mbtn" style="height:36px;border-radius:10px;background:var(--bg);border:1px solid var(--hair);font-weight:600;font-size:13px" data-act="refreshall">↻ 새로고침</button>'
+    + '<button class="mbtn" style="height:36px;border-radius:10px;background:rgba(10,132,255,.1);border:none;color:var(--blue);font-weight:600;font-size:13px" data-act="addgroup">+ 새 그룹</button>'
     + '</div>';
-  ms.forEach(function(m){
+  html += '<div style="background:var(--bg);border-radius:14px;padding:2px 14px;margin-bottom:16px">';
+  ms.forEach(function(m, idx){
     var isMe = P.me === m.id;
-    html += '<div class="mrow">'
+    html += '<div class="mrow" style="padding:11px 0;'+(idx===ms.length-1?'border-bottom:none':'')+'">'
       + '<span class="av" style="background:'+m.color+'">'+esc(initial(m.name))+'</span>'
-      + '<span class="nm">'+esc(m.name)+'</span>'
-      + '<div class="acts">'
-      + '<button class="mbtn" style="'+(isMe?'background:var(--blue);color:#fff':'')+'" data-act="setme" data-mid="'+m.id+'">나</button>'
-      + '<button class="mbtn" data-act="rename" data-mid="'+m.id+'">이름</button>'
-      + '<button class="mbtn" data-act="hidemember" data-mid="'+m.id+'">숨김</button>'
-      + '<button class="mbtn danger" data-act="askremove" data-mid="'+m.id+'">삭제</button>'
+      + '<span class="nm" style="font-weight:600">'+esc(m.name)+'</span>'
+      + '<div class="acts" style="gap:5px">'
+      + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 9px;'+(isMe?'background:var(--blue);color:#fff':'background:rgba(118,118,128,.12);color:var(--ink)')+'" data-act="setme" data-mid="'+m.id+'">나</button>'
+      + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 9px;background:rgba(118,118,128,.12);color:var(--ink)" data-act="rename" data-mid="'+m.id+'">이름</button>'
+      + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 9px;background:rgba(118,118,128,.12);color:var(--ink)" data-act="hidemember" data-mid="'+m.id+'">숨김</button>'
+      + '<button class="mbtn danger" style="border:none;border-radius:8px;padding:5px 9px;background:rgba(255,59,48,.1);color:var(--red)" data-act="askremove" data-mid="'+m.id+'">삭제</button>'
       + '</div></div>';
   });
+  html += '</div>';
   if(hiddenList.length){
     html += '<div class="sec" style="margin-top:14px">숨긴 멤버 (탭하면 복원)</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">';
     hiddenList.forEach(function(m){
