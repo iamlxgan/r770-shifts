@@ -696,7 +696,7 @@ function cmpCard(cmp){
   var ms = members(ui.group); if(ms.length < 2) return "";
   var chips = ms.map(function(m){
     return '<button class="cchip'+(ui.cmp.indexOf(m.id)>=0?" on":"")+'" data-act="cmptoggle" data-mid="'+m.id+'">'
-      + '<i style="--c:'+m.color+'"></i>'+esc(m.name)+'</button>';
+      + '<i style="--c:'+memberColor(m)+'"></i>'+esc(m.name)+'</button>';
   }).join("");
   var body = '<div class="cmp"><div class="cmp-top">같은 시간 찾기<span style="color:#D2D2D7">·</span>두 명</div>'
     + '<div class="cmpchips">'+chips+'</div>';
@@ -876,9 +876,11 @@ function dayPanel(k){
       var tr = tierOf(w.r.start);
       tiers.forEach(function(t){ if(t.key===tr) t.list.push(w); });
     });
-    tiers.forEach(function(t, idx){
+    var firstTier = true;
+    tiers.forEach(function(t){
       if(!t.list.length) return;
-      html += '<div class="sect" style="'+(idx>0?'margin-top:8px;':'')+'margin-bottom:4px">'+t.label+'</div>';
+      html += '<div class="sect" style="'+(firstTier?'':'margin-top:8px;')+'margin-bottom:4px">'+t.label+'</div>';
+      firstTier = false;
       html += '<div class="workgrid">';
       t.list.forEach(function(w){
         html += '<button class="prow" data-act="edit" data-mid="'+w.m.id+'" data-date="'+k+'">'
@@ -958,7 +960,7 @@ function renderSwap(){
   html += '<div class="panel" style="padding:12px 14px"><div class="sect">근무 '+workList.length+'명</div>';
   if(!workList.length) html += '<div class="plainline" style="font-size:12.5px">없음</div>';
   else workList.forEach(function(it){
-    html += '<div class="prow" style="padding:6px 0"><span class="sw" style="width:7px;height:7px;border-radius:50%;background:'+it.m.color+';flex-shrink:0"></span>'
+    html += '<div class="prow" style="padding:6px 0"><span class="sw" style="width:7px;height:7px;border-radius:50%;background:'+memberColor(it.m)+';flex-shrink:0"></span>'
       + '<span class="nm" style="font-size:13.5px">'+esc(it.m.name)+'</span>'
       + '<span class="tm" style="font-size:12.5px">'+hm(it.r.start)+'</span></div>';
   });
@@ -967,7 +969,7 @@ function renderSwap(){
   html += '<div class="panel" style="padding:12px 14px"><div class="sect">Off '+offList.length+'명</div>';
   if(!offList.length) html += '<div class="plainline" style="font-size:12.5px">없음</div>';
   else offList.forEach(function(it){
-    html += '<div class="prow" style="padding:6px 0"><span class="sw" style="width:7px;height:7px;border-radius:50%;background:'+it.m.color+';flex-shrink:0"></span>'
+    html += '<div class="prow" style="padding:6px 0"><span class="sw" style="width:7px;height:7px;border-radius:50%;background:'+memberColor(it.m)+';flex-shrink:0"></span>'
       + '<span class="nm" style="font-size:13.5px">'+esc(it.m.name)+'</span></div>';
   });
   html += '</div></div>';
