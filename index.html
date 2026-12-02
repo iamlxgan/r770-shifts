@@ -366,7 +366,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-11";
+var APP_VER = "20261202-12";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -1142,10 +1142,11 @@ function icsSheet(){
     + '<div class="field"><label>반영할 멤버</label><select class="sel" id="icsMember">'+opts+'</select></div>'
     + '<div class="field"><label>구독 링크</label>'
     + '<input type="text" id="subUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="webcal:// 또는 https://">'
-    + '<div class="row2"><button class="btn ghost sm" data-act="qrscan" data-target="subUrl">📷 카메라</button>'
-    + '<button class="btn ghost sm" data-act="qrphoto" data-target="subUrl">🖼️ 사진</button>'
-    + '<button class="btn ghost sm" data-act="subsave">저장</button>'
-    + '<button class="btn blue sm" data-act="subload">불러오기</button></div>'
+    + '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px">'
+    + '<button class="btn ghost sm" style="height:36px;padding:0;font-size:12.5px;white-space:nowrap" data-act="qrscan" data-target="subUrl">QR 촬영</button>'
+    + '<button class="btn ghost sm" style="height:36px;padding:0;font-size:12.5px;white-space:nowrap" data-act="qrphoto" data-target="subUrl">QR 사진</button>'
+    + '<button class="btn ghost sm" style="height:36px;padding:0;font-size:12.5px;white-space:nowrap" data-act="subsave">저장</button>'
+    + '<button class="btn blue sm" style="height:36px;padding:0;font-size:12.5px;white-space:nowrap" data-act="subload">불러오기</button></div>'
     + '<input type="file" id="qrPhotoInput" accept="image/*" style="display:none">'
     + '<div id="qrBox" style="display:none;margin-top:10px"></div>'
     + '<div class="msg" id="subMsg"></div></div>'
@@ -1645,9 +1646,10 @@ function addMemberSheet(){
   }
   html += '<div class="field"><label>이름</label><input type="text" id="newName" placeholder="새 팀원 이름" autocomplete="off"></div>'
     + '<div class="field"><label>구독 캘린더 링크 (선택)</label>'
-    + '<div style="display:flex;gap:6px"><input type="url" id="newSubUrl" style="flex:1" placeholder="https://sm-cal.apple.com/cal/..." autocomplete="off">'
-    + '<button class="btn ghost" style="height:44px;padding:0 10px;font-size:13px;flex:none" data-act="qrscan" data-target="newSubUrl">📷</button>'
-    + '<button class="btn ghost" style="height:44px;padding:0 10px;font-size:13px;flex:none" data-act="qrphoto" data-target="newSubUrl">🖼️</button></div>'
+    + '<input type="url" id="newSubUrl" placeholder="https://sm-cal.apple.com/cal/..." autocomplete="off">'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px">'
+    + '<button class="btn ghost sm" style="height:36px;padding:0;font-size:13px;white-space:nowrap" data-act="qrscan" data-target="newSubUrl">QR 촬영</button>'
+    + '<button class="btn ghost sm" style="height:36px;padding:0;font-size:13px;white-space:nowrap" data-act="qrphoto" data-target="newSubUrl">QR 사진</button></div>'
     + '<input type="file" id="qrPhotoInput" accept="image/*" style="display:none">'
     + '<div id="qrBox" style="display:none;margin-top:10px"></div></div>'
     + '<div class="actions"><button class="btn ghost" data-act="close">취소</button><button class="btn blue" data-act="savenew">추가</button></div>';
