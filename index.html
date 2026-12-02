@@ -351,7 +351,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 /* ================= config ================= */
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PIN = "r770";
-var LS_STATE = "r770.state.v1", LS_AUTH = "r770.auth.v1";
+var LS_STATE = "r770.state.v1", LS_AUTH = "r770.auth.v1", LS_PREFS = "r770.prefs.v1";
 
 /* bundled snapshot — used only when nothing is stored yet and sync cannot be reached */
 var SEED = {"version":1,"updatedAt":0,"members":[{"id":"logan","name":"Logan","group":"family","color":"#0A84FF"},{"id":"lilly","name":"Lilly","group":"family","color":"#FF375F"},{"id":"boris","name":"Boris","group":"family","color":"#FF9F0A"},{"id":"hanna","name":"Hanna","group":"family","color":"#BF5AF2"}],"shifts":{"logan":{"2026-12-01":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away D 08.00 hrs"},"2026-12-02":{"type":"work","start":"09:00","end":"18:00"},"2026-12-05":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-06":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-07":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-09":{"type":"work","start":"12:00","end":"21:00"},"2026-12-10":{"type":"work","start":"12:00","end":"21:00"},"2026-12-12":{"type":"work","start":"12:00","end":"21:00"},"2026-12-13":{"type":"work","start":"11:00","end":"20:00"},"2026-12-14":{"type":"work","start":"09:45","end":"13:45","note":"TA 4h","awayHours":4.0,"awaySummary":"KOR Time Away A 04.00 hrs"},"2026-12-16":{"type":"work","start":"09:45","end":"18:45"},"2026-12-17":{"type":"work","start":"13:30","end":"22:30"},"2026-12-19":{"type":"work","start":"12:00","end":"21:00"},"2026-12-20":{"type":"work","start":"12:00","end":"21:00"}},"lilly":{"2026-12-01":{"type":"work","start":"08:00","end":"17:00"},"2026-12-02":{"type":"work","start":"08:00","end":"17:00"},"2026-12-05":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-06":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-07":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-09":{"type":"work","start":"11:00","end":"20:00"},"2026-12-10":{"type":"work","start":"13:30","end":"22:30"},"2026-12-12":{"type":"work","start":"12:00","end":"21:00"},"2026-12-13":{"type":"work","start":"12:00","end":"21:00"},"2026-12-14":{"type":"work","start":"13:30","end":"22:30"},"2026-12-16":{"type":"work","start":"08:00","end":"17:00"},"2026-12-17":{"type":"work","start":"11:00","end":"20:00"},"2026-12-19":{"type":"work","start":"13:30","end":"22:30"},"2026-12-20":{"type":"work","start":"12:00","end":"21:00"}},"boris":{},"hanna":{}},"meta":{"range":["2026-12-01","2026-12-20"],"source":"device apple-calendar","built":"2026-12-01T08:41:08"},"subs":{}};
@@ -382,6 +382,22 @@ function toast(msg){ var t=$("#toast"); t.textContent=msg; t.classList.add("on")
 
 /* ================= state ================= */
 var S = null;
+var P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null};
+function loadPrefs(){
+  try{
+    var raw = localStorage.getItem(LS_PREFS);
+    if(!raw) return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null};
+    var p = JSON.parse(raw) || {};
+    return {
+      groups: Array.isArray(p.groups) && p.groups.length ? p.groups : null,
+      memberGroups: p.memberGroups && typeof p.memberGroups==="object" ? p.memberGroups : {},
+      memberOrder: Array.isArray(p.memberOrder) ? p.memberOrder : [],
+      lastGroup: p.lastGroup || null
+    };
+  }catch(e){ return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null}; }
+}
+function savePrefs(){ try{ localStorage.setItem(LS_PREFS, JSON.stringify(P)); }catch(e){} }
+function resetPrefs(){ P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null}; savePrefs(); }
 var ui = { group:"family", tab:"week", weekStart:mondayOf(new Date()),
   month:new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   selDay:ymd(new Date()), swapMe:localStorage.getItem("r770_swap_me")||null, held:null, want:null, heldState:null, wantState:null,
@@ -408,9 +424,26 @@ function normalize(st){
 function saveLocal(){ try{ localStorage.setItem(LS_STATE, JSON.stringify(S)); }catch(e){} }
 function loadLocal(){ try{ var raw=localStorage.getItem(LS_STATE); return raw ? normalize(JSON.parse(raw)) : null; }catch(e){ return null; } }
 
-function inGroup(m, g){ return (m.groups && m.groups.indexOf(g)>=0) || m.group===g; }
-function groupName(g){ var f=(S.groups||[]).filter(function(x){ return x.id===g; })[0]; return f ? f.name : (g==="family"?"Fam":"Ops"); }
-function members(g){ return S.members.filter(function(m){ return inGroup(m, g); }); }
+function viewGroups(){ return (P.groups && P.groups.length) ? P.groups : (S.groups||[{id:"family",name:"Fam"},{id:"ops",name:"Ops"}]); }
+function memberGroupsOf(m){
+  if(P.memberGroups && Array.isArray(P.memberGroups[m.id])) return P.memberGroups[m.id];
+  return Array.isArray(m.groups) && m.groups.length ? m.groups : [m.group];
+}
+function inGroup(m, g){ return memberGroupsOf(m).indexOf(g)>=0; }
+function groupName(g){ var f=viewGroups().filter(function(x){ return x.id===g; })[0]; return f ? f.name : (g==="family"?"Fam":"Ops"); }
+function orderedMembers(){
+  var list = S.members.slice();
+  if(!P.memberOrder || !P.memberOrder.length) return list;
+  var pos = {};
+  P.memberOrder.forEach(function(id, idx){ pos[id] = idx; });
+  list.sort(function(a,b){
+    var pa = pos[a.id]!=null ? pos[a.id] : 9999;
+    var pb = pos[b.id]!=null ? pos[b.id] : 9999;
+    return pa - pb;
+  });
+  return list;
+}
+function members(g){ return orderedMembers().filter(function(m){ return inGroup(m, g); }); }
 function member(id){ return S.members.filter(function(m){ return m.id===id; })[0] || null; }
 function rec(mid, date){ var b=S.shifts[mid]; return b ? b[date] : null; }
 function statusOf(mid, date){ var r=rec(mid,date); return (r && r.type==="work") ? "work" : "off"; }
@@ -479,9 +512,10 @@ function pull(){
 
 /* ================= shell ================= */
 function renderAll(){
-  if(!(S.groups||[]).some(function(g){ return g.id===ui.group; })) ui.group = S.groups[0].id;
+  var vgs = viewGroups();
+  if(!vgs.some(function(g){ return g.id===ui.group; })) ui.group = vgs[0].id;
   $("#bname").textContent = "My Shift";
-  var segHtml = (S.groups||[]).map(function(g){
+  var segHtml = vgs.map(function(g){
     return '<button data-group="'+g.id+'" class="'+(g.id===ui.group?"on":"")+'">'+esc(g.name)+'</button>';
   }).join("");
   $("#groupSeg").innerHTML = segHtml;
@@ -1085,11 +1119,13 @@ function applyIcs(){
 /* ---------- members ---------- */
 function memberSheet(){
   var ms = members(ui.group);
-  var others = S.members.filter(function(m){ return !inGroup(m, ui.group); });
+  var others = orderedMembers().filter(function(m){ return !inGroup(m, ui.group); });
+  var vgs = viewGroups();
   var html = '<div class="shhead"><h3>'+esc(groupName(ui.group))+'</h3><span class="dt">그룹·멤버</span><button class="x" data-act="close">✕</button></div>';
+  html += '<div style="font-size:12px;color:var(--sub);margin:-4px 0 12px;display:flex;align-items:center;justify-content:space-between"><span>그룹·순서는 이 기기에만 저장돼요</span><button class="lnk" style="font-size:12px" data-act="resetprefs">기본값 복원</button></div>';
   html += '<div style="display:flex;gap:6px;margin-bottom:14px">'
     + '<button class="mbtn" style="flex:1" data-act="renamegroup">그룹 이름</button>'
-    + ((S.groups||[]).length>1 ? '<button class="mbtn danger" style="flex:1" data-act="delgroup">그룹 삭제</button>' : '')
+    + (vgs.length>1 ? '<button class="mbtn danger" style="flex:1" data-act="delgroup">그룹 삭제</button>' : '')
     + '<button class="mbtn" style="flex:1;color:var(--blue)" data-act="addgroup">+ 새 그룹</button>'
     + '</div>';
   ms.forEach(function(m, idx){
@@ -1111,13 +1147,19 @@ function memberSheet(){
   html += '<div class="actions" style="display:flex;gap:8px"><button class="btn ghost" style="flex:1" data-act="ics">캘린더 가져오기</button><button class="btn blue" style="flex:1" data-act="addmember">팀원 추가</button></div>';
   openSheet(html);
 }
+function ensureLocalGroups(){
+  if(!P.groups || !P.groups.length){
+    P.groups = viewGroups().map(function(g){ return {id:g.id, name:g.name}; });
+  }
+}
 function toggleMemberGroup(mid){
   var m = member(mid); if(!m) return;
-  if(!Array.isArray(m.groups)) m.groups = [m.group];
-  var idx = m.groups.indexOf(ui.group);
-  if(idx>=0) m.groups.splice(idx, 1);
-  else m.groups.push(ui.group);
-  touch(); memberSheet(); renderAll();
+  var gs = memberGroupsOf(m).slice();
+  var idx = gs.indexOf(ui.group);
+  if(idx>=0) gs.splice(idx, 1);
+  else gs.push(ui.group);
+  P.memberGroups[mid] = gs;
+  savePrefs(); memberSheet(); renderAll();
 }
 function addGroupSheet(){
   openSheet('<div class="shhead"><h3>새 그룹 추가</h3><button class="x" data-act="close">✕</button></div>'
@@ -1128,10 +1170,11 @@ function addGroupSheet(){
 function saveNewGroup(){
   var name = ($("#newGrpName").value||"").trim();
   if(!name){ toast("그룹 이름을 넣어 주세요"); return; }
+  ensureLocalGroups();
   var id = "g"+Date.now().toString(36);
-  S.groups.push({id:id, name:name});
-  ui.group = id;
-  touch(); closeSheet(); renderAll(); memberSheet();
+  P.groups.push({id:id, name:name});
+  ui.group = id; P.lastGroup = id;
+  savePrefs(); closeSheet(); renderAll(); memberSheet();
 }
 function renameGroupSheet(){
   openSheet('<div class="shhead"><h3>그룹 이름 변경</h3><button class="x" data-act="close">✕</button></div>'
@@ -1140,15 +1183,17 @@ function renameGroupSheet(){
 }
 function saveRenameGroup(){
   var v = ($("#rnGrpName").value||"").trim(); if(!v) return;
-  var g = (S.groups||[]).filter(function(x){ return x.id===ui.group; })[0];
+  ensureLocalGroups();
+  var g = P.groups.filter(function(x){ return x.id===ui.group; })[0];
   if(g) g.name = v;
-  touch(); closeSheet(); renderAll();
+  savePrefs(); closeSheet(); renderAll();
 }
 function delCurrentGroup(){
-  if((S.groups||[]).length <= 1) return;
-  S.groups = S.groups.filter(function(x){ return x.id!==ui.group; });
-  ui.group = S.groups[0].id;
-  touch(); closeSheet(); renderAll();
+  ensureLocalGroups();
+  if(P.groups.length <= 1) return;
+  P.groups = P.groups.filter(function(x){ return x.id!==ui.group; });
+  ui.group = P.groups[0].id; P.lastGroup = ui.group;
+  savePrefs(); closeSheet(); renderAll();
 }
 function moveMember(mid, dir){
   var ms = members(ui.group);
@@ -1156,10 +1201,12 @@ function moveMember(mid, dir){
   for(var k=0;k<ms.length;k++) if(ms[k].id===mid){ i=k; break; }
   var j = i + dir;
   if(i<0 || j<0 || j>=ms.length) return;
-  var aIdx = S.members.indexOf(ms[i]), bIdx = S.members.indexOf(ms[j]);
+  var ord = orderedMembers().map(function(m){ return m.id; });
+  var aIdx = ord.indexOf(ms[i].id), bIdx = ord.indexOf(ms[j].id);
   if(aIdx<0 || bIdx<0) return;
-  var tmp = S.members[aIdx]; S.members[aIdx] = S.members[bIdx]; S.members[bIdx] = tmp;
-  touch(); memberSheet(); renderAll();
+  var tmp = ord[aIdx]; ord[aIdx] = ord[bIdx]; ord[bIdx] = tmp;
+  P.memberOrder = ord;
+  savePrefs(); memberSheet(); renderAll();
 }
 function addMemberSheet(){
   var others = S.members.filter(function(m){ return !inGroup(m, ui.group); });
@@ -1253,6 +1300,7 @@ document.addEventListener("click", function(e){
   if(act==="subclear"){ clearSub(); return; }
   if(act==="subload"){ loadSub(); return; }
   if(act==="icsapply"){ applyIcs(); return; }
+  if(act==="resetprefs"){ resetPrefs(); ui.group = viewGroups()[0].id; memberSheet(); renderAll(); toast("기본 설정으로 복원됨"); return; }
 });
 
 document.addEventListener("change", function(e){
@@ -1283,6 +1331,7 @@ document.addEventListener("click", function(e){
 $("#groupSeg").addEventListener("click", function(e){
   var b = e.target.closest("button[data-group]"); if(!b) return;
   ui.group = b.dataset.group; ui.heldState=null; ui.wantState=null; ui.cmp=[];
+  P.lastGroup = ui.group; savePrefs();
   renderAll();
 });
 $$(".tab").forEach(function(b){ b.addEventListener("click", function(){ ui.tab = b.dataset.tab; renderAll(); }); });
@@ -1308,6 +1357,8 @@ function gate(){
 }
 function boot(){
   if(S) return;
+  P = loadPrefs();
+  if(P.lastGroup) ui.group = P.lastGroup;
   S = loadLocal() || normalize(SEED);
   defaultSwap();
   renderAll();
