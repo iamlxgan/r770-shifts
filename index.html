@@ -131,6 +131,12 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .av{display:none}
 @keyframes spin360{to{transform:rotate(360deg)}}
 .iconbtn.spin svg{animation:spin360 .7s linear infinite}
+.drag-handle{touch-action:none;cursor:grab;color:var(--sub2);padding:6px 2px 6px 8px;font-size:17px;line-height:1;user-select:none;-webkit-user-select:none;flex-shrink:0;display:inline-flex;align-items:center}
+.drag-handle:active{cursor:grabbing;color:var(--ink)}
+.mrow.dragging{background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.12);border-radius:10px;position:relative;z-index:5;padding-left:6px!important;padding-right:6px!important}
+.mrow.is-hidden-row{opacity:.52}
+.hide-divider{display:flex;align-items:center;gap:8px;padding:10px 0 6px;margin-top:4px;border-top:1px dashed rgba(0,0,0,.14);color:var(--sub);font-size:11.5px;font-weight:600}
+.hide-divider::after{content:"";flex:1;height:1px}
 .mn{font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px}
 .dh.today{border-radius:8px}
 .cell{position:relative;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;
@@ -1327,26 +1333,22 @@ function memberSheet(){
     + '<div style="flex:1"></div>'
     + '<button class="mbtn" style="padding:5px 10px;background:rgba(10,132,255,.12);border:none;border-radius:8px;color:var(--blue);font-size:12.5px;font-weight:600;margin-right:2px;flex-shrink:0" data-act="addgroup">+ 새 그룹</button>'
     + '<button class="x" style="flex-shrink:0" data-act="close">✕</button></div>';
-  html += '<div style="background:var(--bg);border-radius:14px;padding:2px 14px;margin-bottom:16px">';
-  ms.forEach(function(m, idx){
+  html += '<div id="manageList" style="background:var(--bg);border-radius:14px;padding:2px 14px 8px;margin-bottom:16px">';
+  function rowHtml(m, isHid, isLast){
     var isMe = P.me === m.id;
-    html += '<div class="mrow" style="padding:11px 0;'+(idx===ms.length-1?'border-bottom:none':'')+'">'
+    return '<div class="mrow'+(isHid?' is-hidden-row':'')+'" data-mid="'+m.id+'" style="padding:11px 0;'+(isLast?'border-bottom:none':'')+'">'
       + '<span style="width:9px;height:9px;border-radius:50%;background:'+m.color+';flex-shrink:0;margin-right:2px"></span>'
       + '<span class="nm" style="font-weight:600">'+esc(m.name)+'</span>'
       + '<div class="acts" style="gap:6px">'
-      + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 10px;'+(isMe?'background:var(--blue);color:#fff':'background:rgba(118,118,128,.12);color:var(--ink)')+'" data-act="setme" data-mid="'+m.id+'">나</button>'
-      + '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 10px;background:rgba(118,118,128,.12);color:var(--ink)" data-act="hidemember" data-mid="'+m.id+'">숨김</button>'
+      + (!isHid ? '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 10px;'+(isMe?'background:var(--blue);color:#fff':'background:rgba(118,118,128,.12);color:var(--ink)')+'" data-act="setme" data-mid="'+m.id+'">나</button>' : '')
       + '<button class="mbtn danger" style="border:none;border-radius:8px;padding:5px 10px;background:rgba(255,59,48,.1);color:var(--red)" data-act="askremove" data-mid="'+m.id+'">삭제</button>'
+      + '<span class="drag-handle" aria-label="순서 이동">≡</span>'
       + '</div></div>';
-  });
-  html += '</div>';
-  if(hiddenList.length){
-    html += '<div class="sec" style="margin-top:14px">숨긴 멤버 (탭하면 복원)</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">';
-    hiddenList.forEach(function(m){
-      html += '<button class="mbtn" style="padding:7px 12px;border-radius:10px;background:rgba(118,118,128,.12);border:none;font-weight:600;color:var(--ink)" data-act="hidemember" data-mid="'+m.id+'">+ '+esc(m.name)+'</button>';
-    });
-    html += '</div>';
   }
+  ms.forEach(function(m, idx){ html += rowHtml(m, false, idx===ms.length-1); });
+  html += '<div class="hide-divider" data-divider="1"><span>아래로 내리면 숨김</span></div>';
+  hiddenList.forEach(function(m, idx){ html += rowHtml(m, true, idx===hiddenList.length-1); });
+  html += '</div>';
   if(others.length){
     html += '<div class="sec" style="margin-top:14px">다른 멤버 추가</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">';
     others.forEach(function(m){
@@ -1357,6 +1359,76 @@ function memberSheet(){
   html += '<div class="actions" style="display:flex;gap:8px;margin-top:14px"><button class="btn ghost" style="flex:1" data-act="ics">캘린더 가져오기</button><button class="btn blue" style="flex:1" data-act="addmember">팀원 추가</button></div>';
   html += '<div style="text-align:center;margin-top:10px"><button class="lnk" style="font-size:11.5px;color:var(--sub)" data-act="resetprefs">이 기기 설정 기본값으로 복원</button></div>';
   openSheet(html);
+  initManageDrag();
+}
+
+function initManageDrag(){
+  var list = document.getElementById("manageList");
+  if(!list) return;
+  var dragRow = null, startY = 0;
+  list.addEventListener("pointerdown", function(e){
+    var handle = e.target.closest(".drag-handle");
+    if(!handle) return;
+    var row = handle.closest(".mrow");
+    if(!row) return;
+    e.preventDefault();
+    dragRow = row;
+    startY = e.clientY;
+    dragRow.classList.add("dragging");
+    try{ handle.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  list.addEventListener("pointermove", function(e){
+    if(!dragRow) return;
+    e.preventDefault();
+    var dy = e.clientY - startY;
+    dragRow.style.transform = "translateY("+dy+"px)";
+    var items = Array.prototype.slice.call(list.children);
+    var rect = dragRow.getBoundingClientRect();
+    var midY = rect.top + rect.height / 2;
+    for(var i=0;i<items.length;i++){
+      var r = items[i];
+      if(r === dragRow) continue;
+      var rr = r.getBoundingClientRect();
+      var rMid = rr.top + rr.height / 2;
+      if(dy < 0 && midY < rMid && (dragRow.compareDocumentPosition(r) & 2)){
+        list.insertBefore(dragRow, r);
+        startY = e.clientY;
+        dragRow.style.transform = "translateY(0)";
+        break;
+      }else if(dy > 0 && midY > rMid && (dragRow.compareDocumentPosition(r) & 4)){
+        list.insertBefore(dragRow, r.nextSibling);
+        startY = e.clientY;
+        dragRow.style.transform = "translateY(0)";
+        break;
+      }
+    }
+  });
+  function endDrag(){
+    if(!dragRow) return;
+    dragRow.classList.remove("dragging");
+    dragRow.style.transform = "";
+    dragRow = null;
+    var visIds = [], hidIds = [], afterDiv = false;
+    Array.prototype.slice.call(list.children).forEach(function(el){
+      if(el.hasAttribute("data-divider")){ afterDiv = true; return; }
+      var id = el.getAttribute("data-mid");
+      if(!id) return;
+      if(afterDiv) hidIds.push(id); else visIds.push(id);
+    });
+    var hidSet = {};
+    (P.hiddenMembers || []).forEach(function(id){ hidSet[id] = true; });
+    visIds.forEach(function(id){ delete hidSet[id]; });
+    hidIds.forEach(function(id){ hidSet[id] = true; if(P.me === id) P.me = null; });
+    P.hiddenMembers = Object.keys(hidSet);
+    var allNew = visIds.concat(hidIds);
+    var rest = orderedMembers().map(function(m){ return m.id; }).filter(function(id){ return allNew.indexOf(id) < 0; });
+    P.memberOrder = allNew.concat(rest);
+    savePrefs();
+    renderAll();
+    openManage();
+  }
+  list.addEventListener("pointerup", endDrag);
+  list.addEventListener("pointercancel", endDrag);
 }
 function ensureLocalGroups(){
   if(!P.groups || !P.groups.length){
