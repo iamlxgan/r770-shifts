@@ -366,7 +366,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-7";
+var APP_VER = "20261202-8";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -1410,7 +1410,7 @@ function colorSheet(){
       + '<label style="position:relative;display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 8px;border-radius:999px;background:rgba(118,118,128,.12);color:var(--ink);font-size:11px;font-weight:600;cursor:pointer;overflow:hidden">🎨<input type="color" class="custom-color-inp" data-from="color" data-mid="'+m.id+'" value="'+(mc||'#0A84FF')+'" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer"></label>'
       + '</div></div>';
   });
-  html += '</div>';
+  html += '</div><div class="actions" style="margin-top:14px"><button class="btn blue" data-act="close">완료</button></div>';
   openSheet(html);
 }
 
@@ -1462,7 +1462,8 @@ function memberSheet(){
     });
     html += '</div>';
   }
-  html += '<div class="actions" style="display:flex;gap:8px;margin-top:14px"><button class="btn ghost" style="flex:1" data-act="ics">캘린더 가져오기</button><button class="btn blue" style="flex:1" data-act="addmember">팀원 추가</button></div>';
+  html += '<div class="actions" style="display:flex;gap:8px;margin-top:14px"><button class="btn ghost" style="flex:1" data-act="ics">캘린더 가져오기</button><button class="btn ghost" style="flex:1" data-act="addmember">팀원 추가</button></div>';
+  html += '<div class="actions" style="margin-top:8px"><button class="btn blue" data-act="close">완료</button></div>';
   html += '<div style="text-align:center;margin-top:10px"><button class="lnk" style="font-size:11.5px;color:var(--sub)" data-act="resetprefs">이 기기 설정 기본값으로 복원</button></div>';
   openSheet(html);
   initManageDrag();
