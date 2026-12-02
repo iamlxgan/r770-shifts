@@ -366,7 +366,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-10";
+var APP_VER = "20261202-11";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -1453,27 +1453,13 @@ function memberSheet(){
   html += '<div id="manageList" style="background:var(--bg);border-radius:14px;padding:2px 14px 8px;margin-bottom:16px">';
   function rowHtml(m, isHid, isLast){
     var isMe = P.me === m.id;
-    var mc = memberColor(m);
-    var isNone = !mc;
-    var dotSt = isNone
-      ? 'background:transparent;border:1.5px dashed var(--sub)'
-      : 'background:'+mc+';border:1.5px solid rgba(0,0,0,.12)';
-    var pal = ui.colorPickMid===m.id ? '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:6px 0 10px 2px">'
-      + '<button type="button" data-act="setcolor" data-mid="'+m.id+'" data-col="none" style="height:22px;padding:0 8px;border-radius:999px;background:'+(isNone?'var(--ink)':'rgba(118,118,128,.12)')+';color:'+(isNone?'#fff':'var(--sub)')+';border:none;font-size:11px;font-weight:600;cursor:pointer">표시 안함</button>'
-      + PALETTE.map(function(c){
-          var sel = !isNone && c.toLowerCase()===mc.toLowerCase();
-          return '<button type="button" data-act="setcolor" data-mid="'+m.id+'" data-col="'+c+'" style="width:22px;height:22px;border-radius:50%;background:'+c+';border:'+(sel?'2.5px solid var(--ink)':'2px solid transparent')+';padding:0;cursor:pointer" aria-label="색상 선택"></button>';
-        }).join("")
-      + '<label style="position:relative;display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 8px;border-radius:999px;background:rgba(118,118,128,.12);color:var(--ink);font-size:11px;font-weight:600;cursor:pointer;overflow:hidden">🎨 직접<input type="color" class="custom-color-inp" data-mid="'+m.id+'" value="'+(mc||'#0A84FF')+'" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer"></label>'
-      + '</div>' : '';
-    return '<div class="mrow'+(isHid?' is-hidden-row':'')+'" data-mid="'+m.id+'" style="padding:11px 0;'+(isLast&&!pal?'border-bottom:none':'')+'">'
-      + '<button type="button" data-act="togcolorpick" data-mid="'+m.id+'" style="width:15px;height:15px;border-radius:50%;'+dotSt+';padding:0;cursor:pointer;flex-shrink:0;margin-right:3px" aria-label="색상 변경"></button>'
+    return '<div class="mrow'+(isHid?' is-hidden-row':'')+'" data-mid="'+m.id+'" style="padding:11px 0;'+(isLast?'border-bottom:none':'')+'">'
       + '<span class="nm" style="font-weight:600">'+esc(m.name)+'</span>'
       + '<div class="acts" style="gap:6px">'
       + (!isHid ? '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 10px;'+(isMe?'background:var(--blue);color:#fff':'background:rgba(118,118,128,.12);color:var(--ink)')+'" data-act="setme" data-mid="'+m.id+'">나</button>' : '')
       + '<button class="mbtn danger" style="border:none;border-radius:8px;padding:5px 10px;background:rgba(255,59,48,.1);color:var(--red)" data-act="askremove" data-mid="'+m.id+'">삭제</button>'
       + '<span class="drag-handle" aria-label="순서 이동">≡</span>'
-      + '</div></div>' + pal;
+      + '</div></div>';
   }
   ms.forEach(function(m, idx){ html += rowHtml(m, false, idx===ms.length-1); });
   html += '<div class="hide-divider" data-divider="1"><span>아래로 내리면 숨김</span></div>';
