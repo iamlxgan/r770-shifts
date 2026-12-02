@@ -366,7 +366,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-4";
+var APP_VER = "20261202-5";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -377,8 +377,6 @@ var SEED = {"version":1,"updatedAt":0,"members":[{"id":"logan","name":"Logan","g
 
 var WD = ["일","월","화","수","목","금","토"];
 var PALETTE = ["#0A84FF","#FF375F","#FF9F0A","#BF5AF2","#5E5CE6","#30D158","#00C7BE","#AC8E68","#FF453A","#32ADE6","#FFD60A","#A2845E"];
-var TIER_BG = {open:"rgba(10,132,255,.13)", mid:"rgba(52,199,89,.16)", close:"rgba(175,82,222,.16)"};
-var TIER_FG = {open:"#0055CC", mid:"#1B7A34", close:"#7A24A8"};
 var TA = {open:0.13, mid:0.32, close:0.58};
 var TIER = {open:"오픈", mid:"미들", close:"마감"};
 
@@ -403,11 +401,11 @@ function toast(msg){ var t=$("#toast"); t.textContent=msg; t.classList.add("on")
 
 /* ================= state ================= */
 var S = null;
-var P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false};
+var P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}};
 function loadPrefs(){
   try{
     var raw = localStorage.getItem(LS_PREFS);
-    if(!raw) return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false};
+    if(!raw) return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}};
     var p = JSON.parse(raw) || {};
     return {
       groups: Array.isArray(p.groups) && p.groups.length ? p.groups : null,
@@ -416,12 +414,13 @@ function loadPrefs(){
       lastGroup: p.lastGroup || null,
       hiddenMembers: Array.isArray(p.hiddenMembers) ? p.hiddenMembers : [],
       me: p.me || null,
-      editUnlocked: !!p.editUnlocked
+      editUnlocked: !!p.editUnlocked,
+      memberColors: p.memberColors && typeof p.memberColors==="object" ? p.memberColors : {}
     };
-  }catch(e){ return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false}; }
+  }catch(e){ return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}}; }
 }
 function savePrefs(){ try{ localStorage.setItem(LS_PREFS, JSON.stringify(P)); }catch(e){} }
-function resetPrefs(){ P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false}; savePrefs(); }
+function resetPrefs(){ P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}}; savePrefs(); }
 var ui = { group:"family", tab:"week", weekStart:mondayOf(new Date()),
   month:new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   selDay:ymd(new Date()), swapMe:localStorage.getItem("r770_swap_me")||null, held:null, want:null, heldState:null, wantState:null,
@@ -448,7 +447,8 @@ function normalize(st){
 function saveLocal(){ try{ localStorage.setItem(LS_STATE, JSON.stringify(S)); }catch(e){} }
 function loadLocal(){ try{ var raw=localStorage.getItem(LS_STATE); return raw ? normalize(JSON.parse(raw)) : null; }catch(e){ return null; } }
 
-function viewGroups(){ return (P.groups && P.groups.length) ? P.groups : (S.groups||[{id:"all",name:"전체"}]); }
+function viewGroups(){ return (P.groups && P.groups.length) ? P.groups : [{id:"my",name:"내 팀"}]; }
+function memberColor(m){ return (P.memberColors && P.memberColors[m.id]) || m.color; }
 function memberGroupsOf(m){
   if(P.memberGroups && Array.isArray(P.memberGroups[m.id])) return P.memberGroups[m.id];
   return Array.isArray(m.groups) && m.groups.length ? m.groups : [m.group];
@@ -595,9 +595,24 @@ function renderWeek(){
     + (thisWeek ? '' : '<button class="todaybtn" data-act="thisweek" aria-label="오늘로 돌아가기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>')
     + '<button class="navbtn" data-act="wk" data-n="1" aria-label="다음 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>';
 
+function emptyPickerCard(){
+  var pool = visibleMembers();
+  var h = '<div class="card" style="padding:22px 18px;text-align:center;margin-top:8px">'
+    + '<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:5px">보고 싶은 팀원을 골라 주세요</div>'
+    + '<div style="font-size:12.5px;color:var(--sub);margin-bottom:16px">선택한 팀원만 내 화면에 담겨요. 언제든 ⚙️에서 바꿀 수 있어요.</div>';
+  if(pool.length){
+    h += '<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:16px">';
+    pool.forEach(function(m){
+      h += '<button class="mbtn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;background:rgba(118,118,128,.1);border:none;font-size:13px;font-weight:600;color:var(--ink)" data-act="pickmember" data-mid="'+m.id+'">'
+        + '<span style="width:8px;height:8px;border-radius:50%;background:'+memberColor(m)+'"></span>+ '+esc(m.name)+'</button>';
+    });
+    h += '</div>';
+  }
+  h += '<button class="btn blue" data-act="addmember" style="max-width:200px;margin:0 auto">새 팀원 추가 (QR/직접)</button></div>';
+  return h;
+}
   if(!ms.length){
-    html += '<div class="empty" style="padding:32px 20px"><div style="font-weight:600;color:var(--ink);margin-bottom:14px">Ops 팀원이 없습니다</div>'
-      + '<button class="btn blue" data-act="addmember" style="max-width:180px;margin:0 auto">팀원 추가</button></div>';
+    html += emptyPickerCard();
     $("#view-week").innerHTML = html;
     return;
   }
@@ -626,7 +641,7 @@ function renderWeek(){
 
   ms.forEach(function(m){
     html += '<div class="trow" style="margin-top:4px">';
-    html += '<div class="mname"><span class="av" style="background:'+m.color+'">'+esc(initial(m.name))+'</span>'
+    html += '<div class="mname"><span class="av" style="background:'+memberColor(m)+'">'+esc(initial(m.name))+'</span>'
       + '<span class="mn">'+esc(m.name)+'</span></div>';
     days.forEach(function(d){
       var k = ymd(d), r = rec(m.id,k);
@@ -636,8 +651,7 @@ function renderWeek(){
         var isCmpOff = cmp && cmp.off && cmp.off[k];
         var cmpBg = isCmpOff ? ' style="background:rgba(52,199,89,.14);border-color:rgba(52,199,89,.35)"' : '';
         if(r && r.type==="work"){
-        var tr = tierOf(r.start);
-        html += '<button class="cell work'+past+td+'" style="--bgc:'+TIER_BG[tr]+';color:'+TIER_FG[tr]+'"'+attr
+        html += '<button class="cell work'+past+td+'" style="--bgc:'+rgba("#0A84FF",TA[tierOf(r.start)])+'"'+attr
           + ' title="'+esc(hm(r.start)+"–"+hm(r.end))+'"><span class="v">'+esc(hm(r.start))+'</span></button>';
       } else if(r && r.type==="away"){
         html += '<button class="cell away'+past+td+'"'+cmpBg+attr+'><span>Off</span></button>';
@@ -652,9 +666,9 @@ function renderWeek(){
   html += '</div>';
 
   html += '<div class="legend">'
-    + '<span class="lg"><span class="sw" style="background:'+TIER_BG.open+'"></span>오픈</span>'
-    + '<span class="lg"><span class="sw" style="background:'+TIER_BG.mid+'"></span>미들</span>'
-    + '<span class="lg"><span class="sw" style="background:'+TIER_BG.close+'"></span>마감</span>'
+    + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.open)+'"></span>오픈</span>'
+    + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.mid)+'"></span>미들</span>'
+    + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.close)+'"></span>마감</span>'
     + '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
     + '</div>';
 
@@ -706,6 +720,10 @@ function renderMonth(){
   var gridStart = mondayOf(new Date(cur.getFullYear(), cur.getMonth(), 1));
   var lastDay = new Date(cur.getFullYear(), cur.getMonth()+1, 0);
   var today = new Date(), ms = members(ui.group);
+  if(!ms.length){
+    $("#view-month").innerHTML = emptyPickerCard();
+    return;
+  }
 
   var html = '<div class="mnav"><div class="mtitle">'+(cur.getMonth()+1)+'월<small>'+cur.getFullYear()+'</small></div>'
     + '<div style="flex:1"></div>'
@@ -739,7 +757,7 @@ function renderMonth(){
         if(!r) return;
         var isMeDot = P.me && m.id === P.me;
         var meSt = isMeDot ? ';width:7px;height:7px;box-shadow:0 0 0 1.2px rgba(0,0,0,.18)' : '';
-        if(r.type==="work") wDots.push('<span class="dot" style="--dc:'+m.color+meSt+'"></span>');
+        if(r.type==="work") wDots.push('<span class="dot" style="--dc:'+memberColor(m)+meSt+'"></span>');
         else oDots.push('<span class="dot" style="--dc:rgba(120,120,128,.22)"></span>');
       });
       var allOff = isCommonOff(k, ui.group);
@@ -756,12 +774,9 @@ function renderMonth(){
   }
   html += '</div></div>';
 
-  html += '<div class="legend" style="gap:8px 14px">';
-  ms.forEach(function(m){
-    html += '<span class="lg"><span class="sw" style="background:'+m.color+'"></span>'+esc(m.name)+'</span>';
-  });
-  html += '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
-    + '<span class="lg"><span style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759;margin-right:5px"></span>All Off</span>'
+  html += '<div class="legend" style="gap:8px 14px">'
+    + '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
+    + '<span class="lg"><span class="sw" style="display:inline-block;width:12px;height:2.5px;border-radius:2px;background:#34C759;margin-right:5px"></span>All Off</span>'
     + '</div>';
 
   if(ui.recOpen) html += renderMonthRecs(recList);
@@ -849,18 +864,30 @@ function dayPanel(k){
     + '<span class="dw">'+WD[d.getDay()]+'요일</span>'
     + (isCommonOff(k, ui.group) ? '<span class="coc">All Off</span>' : '') + '</div>';
 
-  html += '<div class="sect" style="margin-bottom:2px">출근</div>';
   if(!work.length){
-    html += '<div class="plainline" style="color:var(--sub2)">없음</div>';
+    html += '<div class="sect" style="margin-bottom:2px">출근</div><div class="plainline" style="color:var(--sub2)">없음</div>';
   }else{
-    html += '<div class="workgrid">';
+    var tiers = [
+      {key:"open", label:"오픈", list:[]},
+      {key:"mid", label:"미들", list:[]},
+      {key:"close", label:"마감", list:[]}
+    ];
     work.forEach(function(w){
-      html += '<button class="prow" data-act="edit" data-mid="'+w.m.id+'" data-date="'+k+'">'
-        + '<span style="width:7px;height:7px;border-radius:50%;background:'+w.m.color+';flex-shrink:0"></span>'
-        + '<span class="nm">'+esc(w.m.name)+'</span>'
-        + '<span class="tm num">'+esc(hm(w.r.start))+'</span></button>';
+      var tr = tierOf(w.r.start);
+      tiers.forEach(function(t){ if(t.key===tr) t.list.push(w); });
     });
-    html += '</div>';
+    tiers.forEach(function(t, idx){
+      if(!t.list.length) return;
+      html += '<div class="sect" style="'+(idx>0?'margin-top:8px;':'')+'margin-bottom:4px">'+t.label+'</div>';
+      html += '<div class="workgrid">';
+      t.list.forEach(function(w){
+        html += '<button class="prow" data-act="edit" data-mid="'+w.m.id+'" data-date="'+k+'">'
+          + '<span style="width:7px;height:7px;border-radius:50%;background:'+memberColor(w.m)+';flex-shrink:0"></span>'
+          + '<span class="nm">'+esc(w.m.name)+'</span>'
+          + '<span class="tm num">'+esc(hm(w.r.start))+'</span></button>';
+      });
+      html += '</div>';
+    });
   }
 
   if(away.length || off.length){
@@ -1364,14 +1391,21 @@ function memberSheet(){
   html += '<div id="manageList" style="background:var(--bg);border-radius:14px;padding:2px 14px 8px;margin-bottom:16px">';
   function rowHtml(m, isHid, isLast){
     var isMe = P.me === m.id;
-    return '<div class="mrow'+(isHid?' is-hidden-row':'')+'" data-mid="'+m.id+'" style="padding:11px 0;'+(isLast?'border-bottom:none':'')+'">'
-      + '<span style="width:9px;height:9px;border-radius:50%;background:'+m.color+';flex-shrink:0;margin-right:2px"></span>'
+    var mc = memberColor(m);
+    var pal = ui.colorPickMid===m.id ? '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:6px 0 10px 2px">'
+      + PALETTE.map(function(c){
+          var sel = c.toLowerCase()===mc.toLowerCase();
+          return '<button type="button" data-act="setcolor" data-mid="'+m.id+'" data-col="'+c+'" style="width:22px;height:22px;border-radius:50%;background:'+c+';border:'+(sel?'2.5px solid var(--ink)':'2px solid transparent')+';padding:0;cursor:pointer" aria-label="색상 선택"></button>';
+        }).join("")
+      + '</div>' : '';
+    return '<div class="mrow'+(isHid?' is-hidden-row':'')+'" data-mid="'+m.id+'" style="padding:11px 0;'+(isLast&&!pal?'border-bottom:none':'')+'">'
+      + '<button type="button" data-act="togcolorpick" data-mid="'+m.id+'" style="width:15px;height:15px;border-radius:50%;background:'+mc+';border:1.5px solid rgba(0,0,0,.12);padding:0;cursor:pointer;flex-shrink:0;margin-right:3px" aria-label="색상 변경"></button>'
       + '<span class="nm" style="font-weight:600">'+esc(m.name)+'</span>'
       + '<div class="acts" style="gap:6px">'
       + (!isHid ? '<button class="mbtn" style="border:none;border-radius:8px;padding:5px 10px;'+(isMe?'background:var(--blue);color:#fff':'background:rgba(118,118,128,.12);color:var(--ink)')+'" data-act="setme" data-mid="'+m.id+'">나</button>' : '')
       + '<button class="mbtn danger" style="border:none;border-radius:8px;padding:5px 10px;background:rgba(255,59,48,.1);color:var(--red)" data-act="askremove" data-mid="'+m.id+'">삭제</button>'
       + '<span class="drag-handle" aria-label="순서 이동">≡</span>'
-      + '</div></div>';
+      + '</div></div>' + pal;
   }
   ms.forEach(function(m, idx){ html += rowHtml(m, false, idx===ms.length-1); });
   html += '<div class="hide-divider" data-divider="1"><span>아래로 내리면 숨김</span></div>';
@@ -1694,6 +1728,26 @@ document.addEventListener("click", function(e){
   }
   if(act==="refreshall"){ refreshAllSubs(); return; }
   if(act==="togmembermenu"){ ui.openMemberMenu = (ui.openMemberMenu===t.dataset.mid ? null : t.dataset.mid); memberSheet(); return; }
+  if(act==="togcolorpick"){ ui.colorPickMid = (ui.colorPickMid===t.dataset.mid ? null : t.dataset.mid); memberSheet(); return; }
+  if(act==="setcolor"){
+    if(!P.memberColors) P.memberColors = {};
+    P.memberColors[t.dataset.mid] = t.dataset.col;
+    ui.colorPickMid = null;
+    savePrefs(); memberSheet(); renderAll();
+    return;
+  }
+  if(act==="pickmember"){
+    var pid = t.dataset.mid, pm = member(pid);
+    if(pm){
+      var pgs = memberGroupsOf(pm).slice();
+      if(pgs.indexOf(ui.group)<0) pgs.push(ui.group);
+      P.memberGroups[pid] = pgs;
+      if(!Array.isArray(P.memberOrder)) P.memberOrder = orderedMembers().map(function(x){ return x.id; });
+      if(P.memberOrder.indexOf(pid)<0) P.memberOrder.push(pid);
+      savePrefs(); renderAll();
+    }
+    return;
+  }
 });
 
 document.addEventListener("change", function(e){
