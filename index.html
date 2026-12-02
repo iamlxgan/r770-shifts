@@ -366,7 +366,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-12";
+var APP_VER = "20261202-13";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -401,11 +401,11 @@ function toast(msg){ var t=$("#toast"); t.textContent=msg; t.classList.add("on")
 
 /* ================= state ================= */
 var S = null;
-var P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}};
+var P = {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}, weekColorBar:false};
 function loadPrefs(){
   try{
     var raw = localStorage.getItem(LS_PREFS);
-    if(!raw) return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}};
+    if(!raw) return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}, weekColorBar:false};
     var p = JSON.parse(raw) || {};
     return {
       groups: Array.isArray(p.groups) && p.groups.length ? p.groups : null,
@@ -415,7 +415,8 @@ function loadPrefs(){
       hiddenMembers: Array.isArray(p.hiddenMembers) ? p.hiddenMembers : [],
       me: p.me || null,
       editUnlocked: !!p.editUnlocked,
-      memberColors: p.memberColors && typeof p.memberColors==="object" ? p.memberColors : {}
+      memberColors: p.memberColors && typeof p.memberColors==="object" ? p.memberColors : {},
+      weekColorBar: !!p.weekColorBar
     };
   }catch(e){ return {groups:null, memberGroups:{}, memberOrder:[], lastGroup:null, hiddenMembers:[], me:null, editUnlocked:false, memberColors:{}}; }
 }
@@ -645,8 +646,10 @@ function emptyPickerCard(){
   ms.forEach(function(m){
     html += '<div class="trow" style="margin-top:4px">';
     var mc = memberColor(m);
-    html += '<div class="mname"><span class="av" style="background:'+(mc||'rgba(120,120,128,.22)')+'">'+esc(initial(m.name))+'</span>'
-      + '<span class="mn">'+esc(m.name)+'</span></div>';
+    var bar = (P.weekColorBar && mc)
+      ? '<span style="width:3.5px;height:15px;border-radius:2px;background:'+mc+';flex-shrink:0"></span>'
+      : '';
+    html += '<div class="mname">'+bar+'<span class="mn">'+esc(m.name)+'</span></div>';
     days.forEach(function(d){
       var k = ymd(d), r = rec(m.id,k);
       var past = k < ymd(today) ? " past" : "";
@@ -1473,7 +1476,11 @@ function memberSheet(){
     });
     html += '</div>';
   }
-  html += '<div class="actions" style="display:flex;gap:8px;margin-top:14px"><button class="btn ghost" style="flex:1" data-act="ics">캘린더 가져오기</button><button class="btn ghost" style="flex:1" data-act="addmember">팀원 추가</button></div>';
+  html += '<div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg);border-radius:12px;padding:10px 14px;margin-top:14px">'
+    + '<span style="font-size:13.5px;font-weight:600;color:var(--ink)">주간 이름 색상 표시</span>'
+    + '<button type="button" data-act="togweekcolor" aria-pressed="'+(P.weekColorBar?'true':'false')+'" style="width:46px;height:27px;border-radius:999px;border:none;padding:2px;cursor:pointer;transition:background .15s;background:'+(P.weekColorBar?'#34C759':'rgba(120,120,128,.28)')+';display:flex;align-items:center;justify-content:'+(P.weekColorBar?'flex-end':'flex-start')+'">'
+    + '<span style="width:23px;height:23px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)"></span></button></div>';
+  html += '<div class="actions" style="display:flex;gap:8px;margin-top:12px"><button class="btn ghost" style="flex:1" data-act="ics">캘린더 가져오기</button><button class="btn ghost" style="flex:1" data-act="addmember">팀원 추가</button></div>';
   html += '<div class="actions" style="margin-top:8px"><button class="btn blue" data-act="close">완료</button></div>';
   html += '<div style="text-align:center;margin-top:10px"><button class="lnk" style="font-size:11.5px;color:var(--sub)" data-act="resetprefs">이 기기 설정 기본값으로 복원</button></div>';
   openSheet(html);
@@ -1783,6 +1790,7 @@ document.addEventListener("click", function(e){
   }
   if(act==="refreshall"){ refreshAllSubs(); return; }
   if(act==="togmembermenu"){ ui.openMemberMenu = (ui.openMemberMenu===t.dataset.mid ? null : t.dataset.mid); memberSheet(); return; }
+  if(act==="togweekcolor"){ P.weekColorBar = !P.weekColorBar; savePrefs(); memberSheet(); renderAll(); return; }
   if(act==="pickmembercolor"){ singleColorSheet(t.dataset.mid); return; }
   if(act==="selonecolor"){ singleColorSheet(t.dataset.mid, t.dataset.col); return; }
   if(act==="applyonecolor"){
