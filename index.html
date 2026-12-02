@@ -90,9 +90,10 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 .todaybtn svg{width:15px;height:15px}
 .todaybtn:active{background:rgba(10,132,255,.1)}
 
-.todaybar{display:flex;align-items:center;gap:14px;background:#fff;border-radius:14px;padding:11px 12px 11px 14px;
-  margin-bottom:10px;overflow-x:auto;white-space:nowrap}
-.todaybar .tl{font-size:11.5px;font-weight:700;color:var(--sub2);letter-spacing:.3px;flex:none}
+.todaybar{display:flex;align-items:flex-start;gap:12px;background:#fff;border-radius:14px;padding:11px 12px 11px 14px;
+  margin-bottom:10px}
+.todaybar .tl{font-size:11.5px;font-weight:700;color:var(--sub2);letter-spacing:.3px;flex:none;padding-top:4px}
+.todaybar .titems{display:flex;flex-wrap:wrap;gap:8px 14px;flex:1;min-width:0;align-items:center}
 .todaybar .ti{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;line-height:1.2}
 .todaybar .ti .tn{font-size:11px;font-weight:600;color:var(--sub);letter-spacing:-.2px}
 .todaybar .ti .tv{font-size:13.5px;font-weight:700;color:var(--ink);letter-spacing:0}
@@ -660,7 +661,7 @@ function todayBar(){
   var bits = [];
   work.forEach(function(w){ bits.push('<span class="ti"><span class="tn">'+esc(w.m.name)+'</span><span class="tv num">'+esc(hm(w.r.start))+'</span></span>'); });
   if(!bits.length) bits.push('<span class="ti dim">모두 Off</span>');
-  return '<div class="todaybar"><span class="tl">오늘</span>'+bits.join("")+cmpBtn+'</div>';
+  return '<div class="todaybar"><span class="tl">오늘</span><div class="titems">'+bits.join("")+'</div>'+cmpBtn+'</div>';
 }
 
 function cmpCard(cmp){
