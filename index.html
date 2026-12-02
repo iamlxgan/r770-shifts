@@ -366,7 +366,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.88);
 "use strict";
 
 /* ================= config ================= */
-var APP_VER = "20261202-3";
+var APP_VER = "20261202-4";
 var EP = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12";
 var PROXY_ICS = "https://r770-shifts.netlify.app/.netlify/functions/ics?url=";
 var PIN = "r770";
@@ -376,7 +376,9 @@ var LS_STATE = "r770.state.v1", LS_AUTH = "r770.auth.v1", LS_PREFS = "r770.prefs
 var SEED = {"version":1,"updatedAt":0,"members":[{"id":"logan","name":"Logan","group":"family","color":"#0A84FF"},{"id":"lilly","name":"Lilly","group":"family","color":"#FF375F"},{"id":"boris","name":"Boris","group":"family","color":"#FF9F0A"},{"id":"hanna","name":"Hanna","group":"family","color":"#BF5AF2"}],"shifts":{"logan":{"2026-12-01":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away D 08.00 hrs"},"2026-12-02":{"type":"work","start":"09:00","end":"18:00"},"2026-12-05":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-06":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-07":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-09":{"type":"work","start":"12:00","end":"21:00"},"2026-12-10":{"type":"work","start":"12:00","end":"21:00"},"2026-12-12":{"type":"work","start":"12:00","end":"21:00"},"2026-12-13":{"type":"work","start":"11:00","end":"20:00"},"2026-12-14":{"type":"work","start":"09:45","end":"13:45","note":"TA 4h","awayHours":4.0,"awaySummary":"KOR Time Away A 04.00 hrs"},"2026-12-16":{"type":"work","start":"09:45","end":"18:45"},"2026-12-17":{"type":"work","start":"13:30","end":"22:30"},"2026-12-19":{"type":"work","start":"12:00","end":"21:00"},"2026-12-20":{"type":"work","start":"12:00","end":"21:00"}},"lilly":{"2026-12-01":{"type":"work","start":"08:00","end":"17:00"},"2026-12-02":{"type":"work","start":"08:00","end":"17:00"},"2026-12-05":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-06":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-07":{"type":"away","label":"연차","hours":8.0,"summary":"KOR Time Away A 08.00 hrs"},"2026-12-09":{"type":"work","start":"11:00","end":"20:00"},"2026-12-10":{"type":"work","start":"13:30","end":"22:30"},"2026-12-12":{"type":"work","start":"12:00","end":"21:00"},"2026-12-13":{"type":"work","start":"12:00","end":"21:00"},"2026-12-14":{"type":"work","start":"13:30","end":"22:30"},"2026-12-16":{"type":"work","start":"08:00","end":"17:00"},"2026-12-17":{"type":"work","start":"11:00","end":"20:00"},"2026-12-19":{"type":"work","start":"13:30","end":"22:30"},"2026-12-20":{"type":"work","start":"12:00","end":"21:00"}},"boris":{},"hanna":{}},"meta":{"range":["2026-12-01","2026-12-20"],"source":"device apple-calendar","built":"2026-12-01T08:41:08"},"subs":{}};
 
 var WD = ["일","월","화","수","목","금","토"];
-var PALETTE = ["#0A84FF","#FF375F","#FF9F0A","#BF5AF2","#30B0C7","#34C759","#5E5CE6","#FF6482","#AC8E68","#64D2FF"];
+var PALETTE = ["#0A84FF","#FF375F","#FF9F0A","#BF5AF2","#5E5CE6","#30D158","#00C7BE","#AC8E68","#FF453A","#32ADE6","#FFD60A","#A2845E"];
+var TIER_BG = {open:"rgba(10,132,255,.13)", mid:"rgba(52,199,89,.16)", close:"rgba(175,82,222,.16)"};
+var TIER_FG = {open:"#0055CC", mid:"#1B7A34", close:"#7A24A8"};
 var TA = {open:0.13, mid:0.32, close:0.58};
 var TIER = {open:"오픈", mid:"미들", close:"마감"};
 
@@ -634,7 +636,8 @@ function renderWeek(){
         var isCmpOff = cmp && cmp.off && cmp.off[k];
         var cmpBg = isCmpOff ? ' style="background:rgba(52,199,89,.14);border-color:rgba(52,199,89,.35)"' : '';
         if(r && r.type==="work"){
-        html += '<button class="cell work'+past+td+'" style="--bgc:'+rgba("#0A84FF",TA[tierOf(r.start)])+'"'+attr
+        var tr = tierOf(r.start);
+        html += '<button class="cell work'+past+td+'" style="--bgc:'+TIER_BG[tr]+';color:'+TIER_FG[tr]+'"'+attr
           + ' title="'+esc(hm(r.start)+"–"+hm(r.end))+'"><span class="v">'+esc(hm(r.start))+'</span></button>';
       } else if(r && r.type==="away"){
         html += '<button class="cell away'+past+td+'"'+cmpBg+attr+'><span>Off</span></button>';
@@ -649,9 +652,9 @@ function renderWeek(){
   html += '</div>';
 
   html += '<div class="legend">'
-    + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.open)+'"></span>오픈</span>'
-    + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.mid)+'"></span>미들</span>'
-    + '<span class="lg"><span class="sw" style="background:'+rgba("#0A84FF",TA.close)+'"></span>마감</span>'
+    + '<span class="lg"><span class="sw" style="background:'+TIER_BG.open+'"></span>오픈</span>'
+    + '<span class="lg"><span class="sw" style="background:'+TIER_BG.mid+'"></span>미들</span>'
+    + '<span class="lg"><span class="sw" style="background:'+TIER_BG.close+'"></span>마감</span>'
     + '<span class="lg"><span class="sw" style="background:rgba(120,120,128,.22)"></span>Off</span>'
     + '</div>';
 
@@ -1569,7 +1572,9 @@ function saveNewMember(){
   if(!name){ toast("이름을 넣어 주세요"); return; }
   var sub = ($("#newSubUrl") ? $("#newSubUrl").value : "").trim().replace(/^webcal:\/\//i,"https://");
   var id = "u"+Date.now().toString(36);
-  S.members.push({id:id, name:name, group:ui.group, groups:[ui.group], color:PALETTE[S.members.length % PALETTE.length]});
+  var used={}; S.members.forEach(function(x){ if(x.color) used[x.color]=true; });
+  var nextCol = PALETTE.find(function(c){ return !used[c]; }) || PALETTE[S.members.length % PALETTE.length];
+  S.members.push({id:id, name:name, group:ui.group, groups:[ui.group], color:nextCol});
   S.shifts[id] = {};
   if(sub){ S.subs[id] = sub; }
   touch(); closeSheet(); renderAll();
