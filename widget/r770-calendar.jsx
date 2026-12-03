@@ -256,16 +256,16 @@ export const render = ({ output, error }) => {
           const shiftLines = [];
           if (loganTxt && lillyTxt) {
             if (lMin <= rMin) {
-              shiftLines.push({ time: loganTxt, color: "#60B5FF" });
-              shiftLines.push({ time: lillyTxt, color: "#FF6B81" });
+              shiftLines.push({ time: loganTxt, color: "#70BEFF" });
+              shiftLines.push({ time: lillyTxt, color: "#FF7A8E" });
             } else {
-              shiftLines.push({ time: lillyTxt, color: "#FF6B81" });
-              shiftLines.push({ time: loganTxt, color: "#60B5FF" });
+              shiftLines.push({ time: lillyTxt, color: "#FF7A8E" });
+              shiftLines.push({ time: loganTxt, color: "#70BEFF" });
             }
           } else if (loganTxt) {
-            shiftLines.push({ time: loganTxt, color: "#60B5FF" });
+            shiftLines.push({ time: loganTxt, color: "#70BEFF" });
           } else if (lillyTxt) {
-            shiftLines.push({ time: lillyTxt, color: "#FF6B81" });
+            shiftLines.push({ time: lillyTxt, color: "#FF7A8E" });
           }
 
           const fam = familyByDay[key];
@@ -297,7 +297,8 @@ export const render = ({ output, error }) => {
               style={{
                 ...styles.cell,
                 ...(rowIdx > 0 ? styles.cellRowBorder : {}),
-                ...(isPast ? { opacity: 0.42 } : {}),
+                ...(isToday ? styles.todayCellBg : {}),
+                ...(isPast ? { opacity: 0.55 } : {}),
               }}
             >
               <div style={{ ...styles.dayWrap, ...highlightWrapStyle }}>
@@ -373,15 +374,15 @@ const styles = {
     position: "relative",
     overflow: "hidden",
     borderRadius: "24px",
-    padding: "16px 20px 14px",
+    padding: "16px 20px 12px",
     background:
-      "linear-gradient(155deg, rgba(28, 34, 46, 0.42) 0%, rgba(20, 24, 34, 0.36) 100%)",
+      "linear-gradient(155deg, rgba(28, 34, 46, 0.46) 0%, rgba(20, 24, 34, 0.40) 100%)",
     backdropFilter: "blur(44px) saturate(190%)",
     WebkitBackdropFilter: "blur(44px) saturate(190%)",
     border: "1px solid rgba(255, 255, 255, 0.34)",
     boxShadow:
       "0 20px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.46)",
-    textShadow: "0 1px 2px rgba(0, 0, 0, 0.32)",
+    textShadow: "0 1px 3px rgba(0, 0, 0, 0.45)",
   },
   specular: {
     position: "absolute",
@@ -495,6 +496,10 @@ const styles = {
   cellRowBorder: {
     borderTop: "1px solid rgba(255, 255, 255, 0.07)",
   },
+  todayCellBg: {
+    background: "rgba(255, 255, 255, 0.07)",
+    borderRadius: "8px",
+  },
   dayWrap: {
     height: "19px",
     width: "100%",
@@ -512,9 +517,9 @@ const styles = {
     flexShrink: 0,
   },
   dayNum: {
-    fontSize: "11.5px",
-    fontWeight: 500,
-    color: "rgba(255, 255, 255, 0.94)",
+    fontSize: "12px",
+    fontWeight: 600,
+    color: "#ffffff",
     lineHeight: "18px",
   },
   todayCircle: {
@@ -538,9 +543,9 @@ const styles = {
     gap: "1px",
   },
   shiftLineText: {
-    fontSize: "9.5px",
+    fontSize: "10px",
     fontWeight: 600,
-    lineHeight: "10px",
+    lineHeight: "10.5px",
     letterSpacing: "-0.2px",
   },
   familySlot: {
@@ -550,11 +555,11 @@ const styles = {
     alignItems: "center",
   },
   footerSection: {
-    marginTop: "10px",
-    paddingTop: "8px",
+    marginTop: "8px",
+    paddingTop: "11px",
     borderTop: "1px solid rgba(255, 255, 255, 0.16)",
     display: "flex",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: "10px",
     paddingLeft: "4px",
     paddingRight: "4px",
@@ -564,17 +569,16 @@ const styles = {
     paddingTop: "7px",
     borderTop: "1px solid rgba(255, 255, 255, 0.10)",
     display: "flex",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: "10px",
     paddingLeft: "4px",
     paddingRight: "4px",
   },
   sectionBadge: {
-    fontSize: "10px",
+    fontSize: "10.5px",
     fontWeight: 700,
     color: "#FFD280",
-    minWidth: "32px",
-    paddingTop: "1.5px",
+    minWidth: "28px",
     flexShrink: 0,
   },
   footerItems: {
