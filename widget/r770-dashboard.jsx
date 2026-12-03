@@ -97,9 +97,35 @@ PING=$(ping -c 1 -W 800 8.8.8.8 2>/dev/null | awk -F'time=' '/time=/{print $2}' 
 [ -z "$PING" ] && PING="--"
 NOW_CLK=$(date "+%m/%d %a %H:%M KST")
 TS=$(date "+%H:%M:%S")
-HIST=$(tail -n 6 "$HOME/.zsh_history" 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | python3 -c 'import sys,json; print(json.dumps([l.strip() for l in sys.stdin if l.strip()][-5:]))' 2>/dev/null || echo "[]")
-SOCKS=$(lsof -iTCP -sTCP:ESTABLISHED -n -P 2>/dev/null | awk 'NR>1 {print $1 " " $9}' | head -n 4 | python3 -c 'import sys,json; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))' 2>/dev/null || echo "[]")
-TOPS=$(ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | python3 -c 'import sys,json; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))' 2>/dev/null || echo "[]")
+HIST=$(tail -n 6 "$HOME/.zsh_history" 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | tail -n 5 | osascript -l JavaScript -e '
+ObjC.import("Foundation");
+var fh = $.NSFileHandle.fileHandleWithStandardInput;
+var d = fh.readDataToEndOfFile;
+var s = $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
+JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean));
+' 2>/dev/null || echo "[]")
+SOCKS=$(lsof -iTCP -sTCP:ESTABLISHED -n -P 2>/dev/null | awk 'NR>1 {print $1 " " $9}' | head -n 4 | osascript -l JavaScript -e '
+ObjC.import("Foundation");
+var fh = $.NSFileHandle.fileHandleWithStandardInput;
+var d = fh.readDataToEndOfFile;
+var s = $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
+JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean));
+' 2>/dev/null || echo "[]")
+TOPS=$(ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | osascript -l JavaScript -e '
+ObjC.import("Foundation");
+var fh = $.NSFileHandle.fileHandleWithStandardInput;
+var d = fh.readDataToEndOfFile;
+var s = $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
+JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean));
+' 2>/dev/null || echo "[]")
+
+[ -z "$SLOW_JSON" ] && SLOW_JSON="{}"
+[ -z "$F_LOCAL" ] && F_LOCAL="{}"
+[ -z "$OFF" ] && OFF="0"
+[ -z "$REM_JSON" ] && REM_JSON='{"total":0,"items":[]}'
+[ -z "$HIST" ] && HIST="[]"
+[ -z "$SOCKS" ] && SOCKS="[]"
+[ -z "$TOPS" ] && TOPS="[]"
 
 printf '{"slow":%s,"localFam":%s,"off":%s,"rem":%s,"sys":{"cpu":"%s","gpu":"%s","mem":"%s","disk":"%s","batt":"%s","chrg":"%s","load":"%s","lip":"%s","ping":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s}' \
   "$SLOW_JSON" "$F_LOCAL" "$OFF" "$REM_JSON" \
@@ -112,8 +138,8 @@ export const refreshFrequency = 5000;
 export const className = `
   top: 28px;
   left: 16px;
-  right: 16px;
-  bottom: 84px;
+  width: calc(100vw - 32px);
+  height: calc(100vh - 112px);
   font-family: "SF Mono", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace;
   color: #c9d1d9;
   user-select: none;
