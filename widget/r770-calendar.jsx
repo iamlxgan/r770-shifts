@@ -399,7 +399,6 @@ export const render = ({ output, error }) => {
               const isBlogEv = ev.type === "blog";
               return (
                 <div key={i} style={styles.footerRow}>
-                  {isBlogEv && <span style={styles.blogOrangeDot} />}
                   <span
                     style={{
                       ...styles.footerDate,
