@@ -20,6 +20,123 @@ function pad(n) {
 const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
+// 5x7 dot-matrix font for 0-9
+const DIGITS = {
+  "0": [
+    "01110",
+    "10001",
+    "10011",
+    "10101",
+    "11001",
+    "10001",
+    "01110",
+  ],
+  "1": [
+    "00100",
+    "01100",
+    "00100",
+    "00100",
+    "00100",
+    "00100",
+    "01110",
+  ],
+  "2": [
+    "01110",
+    "10001",
+    "00001",
+    "00110",
+    "01000",
+    "10000",
+    "11111",
+  ],
+  "3": [
+    "01110",
+    "10001",
+    "00001",
+    "00110",
+    "00001",
+    "10001",
+    "01110",
+  ],
+  "4": [
+    "00010",
+    "00110",
+    "01010",
+    "10010",
+    "11111",
+    "00010",
+    "00010",
+  ],
+  "5": [
+    "11111",
+    "10000",
+    "11110",
+    "00001",
+    "00001",
+    "10001",
+    "01110",
+  ],
+  "6": [
+    "00110",
+    "01000",
+    "10000",
+    "11110",
+    "10001",
+    "10001",
+    "01110",
+  ],
+  "7": [
+    "11111",
+    "00001",
+    "00010",
+    "00100",
+    "01000",
+    "01000",
+    "01000",
+  ],
+  "8": [
+    "01110",
+    "10001",
+    "10001",
+    "01110",
+    "10001",
+    "10001",
+    "01110",
+  ],
+  "9": [
+    "01110",
+    "10001",
+    "10001",
+    "01111",
+    "00001",
+    "00010",
+    "01100",
+  ],
+};
+
+function DotDigit({ ch }) {
+  const mat = DIGITS[ch] || DIGITS["0"];
+  return (
+    <div style={styles.digitGrid}>
+      {mat.map((row, r) => (
+        <div key={r} style={styles.digitRow}>
+          {row.split("").map((bit, c) => (
+            <span
+              key={c}
+              style={{
+                ...styles.led,
+                background: bit === "1" ? "#3fb950" : "rgba(63, 185, 80, 0.11)",
+                boxShadow:
+                  bit === "1" ? "0 0 5px rgba(63, 185, 80, 0.55)" : "none",
+              }}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export const render = () => {
   const now = new Date();
   const hh = pad(now.getHours());
@@ -56,8 +173,15 @@ export const render = () => {
 
       <div style={styles.dateRow}>{dateLine}</div>
 
-      <div style={styles.clockWrap}>
-        <span style={styles.clock}>{hh}:{mm}</span>
+      <div style={styles.matrixWrap}>
+        <DotDigit ch={hh[0]} />
+        <DotDigit ch={hh[1]} />
+        <div style={styles.colonCol}>
+          <span style={styles.colonLed} />
+          <span style={styles.colonLed} />
+        </div>
+        <DotDigit ch={mm[0]} />
+        <DotDigit ch={mm[1]} />
       </div>
 
       <div style={styles.footer}>
@@ -127,23 +251,44 @@ const styles = {
     borderRadius: "4px",
   },
   dateRow: {
-    fontSize: "10.5px",
+    fontSize: "10px",
     fontWeight: 600,
     color: "#8b949e",
     letterSpacing: "0.4px",
   },
-  clockWrap: {
+  matrixWrap: {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
+    gap: "7px",
+    padding: "4px 0",
   },
-  clock: {
-    fontSize: "44px",
-    fontWeight: 700,
-    lineHeight: 1,
-    letterSpacing: "-1.5px",
-    fontVariantNumeric: "tabular-nums",
-    color: "#e6edf3",
+  digitGrid: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+  },
+  digitRow: {
+    display: "flex",
+    gap: "2px",
+  },
+  led: {
+    width: "4.8px",
+    height: "4.8px",
+    borderRadius: "50%",
+  },
+  colonCol: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "9px",
+    padding: "0 1px",
+  },
+  colonLed: {
+    width: "4.8px",
+    height: "4.8px",
+    borderRadius: "50%",
+    background: "#3fb950",
+    boxShadow: "0 0 5px rgba(63, 185, 80, 0.55)",
   },
   footer: {
     display: "flex",
