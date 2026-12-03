@@ -168,12 +168,6 @@ export const render = ({ output, error }) => {
         </div>
       </div>
 
-      <div style={styles.nextRow}>
-        <span style={{ ...styles.nextBar, background: nextColor }} />
-        {nextDday && <span style={styles.nextDday}>{nextDday}</span>}
-        <span style={styles.nextTitle}>{nextLabel}</span>
-      </div>
-
       {error && <div style={styles.error}>{String(error)}</div>}
     </div>
   );
@@ -239,37 +233,37 @@ const styles = {
     alignItems: "center",
     justifyContent: "space-between",
     gap: "12px",
-    padding: "2px 0 6px",
+    flex: 1,
+    padding: "4px 2px 2px",
   },
   bigBox: {
     display: "flex",
     alignItems: "baseline",
-    gap: "3px",
-    paddingLeft: "2px",
+    gap: "4px",
   },
   bigNum: {
-    fontSize: "40px",
+    fontSize: "48px",
     fontWeight: 700,
     lineHeight: 1,
-    letterSpacing: "-1.5px",
+    letterSpacing: "-2px",
     color: "#ffffff",
   },
   bigUnit: {
-    fontSize: "12px",
+    fontSize: "13px",
     fontWeight: 600,
     color: "rgba(255, 255, 255, 0.65)",
   },
   catCol: {
     display: "flex",
     flexDirection: "column",
-    gap: "3px",
-    minWidth: "82px",
+    gap: "5px",
+    minWidth: "84px",
   },
   catRow: {
     display: "flex",
     alignItems: "center",
     gap: "6px",
-    fontSize: "10.5px",
+    fontSize: "11px",
   },
   catDot: {
     width: "6.5px",
