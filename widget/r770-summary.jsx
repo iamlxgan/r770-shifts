@@ -245,10 +245,6 @@ const styles = {
     fontWeight: 600,
     color: "#e6edf3",
   },
-    marginLeft: "4px",
-    fontSize: "10px",
-    color: "#8b949e",
-  },
   tzBadge: {
     fontSize: "9px",
     fontWeight: 700,
