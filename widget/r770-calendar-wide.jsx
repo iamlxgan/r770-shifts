@@ -2,16 +2,17 @@ import { run } from "uebersicht";
 
 export const command = `sh -c '
 S=$(curl -sf -m 4 "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12" || echo "{}")
+F_REMOTE=$(curl -sf -m 4 "https://textdb.dev/api/data/3fb19d8e-6756-4655-9827-39c0c27c7da9" || echo "{}")
 LOCAL_F="$HOME/Library/Application Support/Übersicht/family.json"
 if [ -f "$LOCAL_F" ]; then
-  F=$(cat "$LOCAL_F")
+  F_LOCAL=$(cat "$LOCAL_F")
 else
-  F=$(curl -sf -m 4 "https://textdb.dev/api/data/3fb19d8e-6756-4655-9827-39c0c27c7da9" || echo "{}")
+  F_LOCAL="{}"
 fi
 W=$(curl -sf -m 3 "https://wttr.in/Hanam?m&format=%t|%C" 2>/dev/null || echo "")
 W_ESC=$(printf "%s" "$W" | sed "s/\\\"/\\\\\\\"/g")
 OFF=$(cat /tmp/r770-cal-offset 2>/dev/null || echo "0")
-printf "{\\"shiftsData\\":%s,\\"familyData\\":%s,\\"weather\\":\\"%s\\",\\"monthOffset\\":%s}" "$S" "$F" "$W_ESC" "$OFF"
+printf "{\\"shiftsData\\":%s,\\"familyData\\":%s,\\"localFamilyData\\":%s,\\"weather\\":\\"%s\\",\\"monthOffset\\":%s}" "$S" "$F_REMOTE" "$F_LOCAL" "$W_ESC" "$OFF"
 '`;
 
 export const refreshFrequency = 1800000;
@@ -90,7 +91,17 @@ export const render = ({ output, error }) => {
   try {
     const parsed = JSON.parse(output || "{}");
     shifts = (parsed && parsed.shiftsData && parsed.shiftsData.shifts) || {};
-    familyEvents = (parsed && parsed.familyData && parsed.familyData.events) || [];
+    const remoteEvs = (parsed && parsed.familyData && parsed.familyData.events) || [];
+    const localEvs = (parsed && parsed.localFamilyData && parsed.localFamilyData.events) || [];
+    const seen = {};
+    familyEvents = [];
+    remoteEvs.concat(localEvs).forEach((ev) => {
+      if (!ev || !ev.start || !ev.title) return;
+      const k = `${ev.start}|${ev.title}`;
+      if (seen[k]) return;
+      seen[k] = true;
+      familyEvents.push(ev);
+    });
     weatherRaw = (parsed && parsed.weather) || "";
     monthOffset = Number(parsed && parsed.monthOffset) || 0;
   } catch (e) {}
@@ -228,9 +239,9 @@ export const render = ({ output, error }) => {
           )}
           <span
             style={styles.refreshBtn}
-            title="Refresh & return to current month"
+            title="Sync local Calendar & refresh"
             onClick={() =>
-              run('echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"')
+              run('shortcuts run "SyncWidgetCal" >/dev/null 2>&1; echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"')
             }
           >
             ↻
