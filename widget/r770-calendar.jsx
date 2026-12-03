@@ -104,10 +104,12 @@ export const render = ({ output, error }) => {
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(null);
 
+  // 2일 이상(연박) 일정만 달력 하이라이트 띠 대상
   const familyByDay = {};
   familyEvents.forEach((ev) => {
     if (!ev.start) return;
     const endStr = ev.end || ev.start;
+    if (endStr <= ev.start) return; // 1일 일정은 달력 띠 제외
     const s = new Date(ev.start + "T00:00:00");
     const e = new Date(endStr + "T00:00:00");
     for (let cur = new Date(s); cur <= e; cur.setDate(cur.getDate() + 1)) {
@@ -267,22 +269,25 @@ export const render = ({ output, error }) => {
           }
 
           const fam = familyByDay[key];
-          let spanStyle = null;
+          let highlightWrapStyle = {};
           if (fam) {
             const st = fam.spanType;
             const roundLeft = st === "single" || st === "start" || colIdx === 0;
             const roundRight = st === "single" || st === "end" || colIdx === 6;
-            spanStyle = {
-              height: "3.5px",
-              background: "#FFD60A",
-              boxShadow: "0 0 6px rgba(255, 214, 10, 0.55)",
-              marginLeft: roundLeft ? "4px" : "0px",
-              marginRight: roundRight ? "4px" : "0px",
-              borderTopLeftRadius: roundLeft ? "2px" : "0px",
-              borderBottomLeftRadius: roundLeft ? "2px" : "0px",
-              borderTopRightRadius: roundRight ? "2px" : "0px",
-              borderBottomRightRadius: roundRight ? "2px" : "0px",
-              width: roundLeft && roundRight ? "calc(100% - 8px)" : (roundLeft || roundRight ? "calc(100% - 4px)" : "100%"),
+            highlightWrapStyle = {
+              background: "rgba(255, 204, 60, 0.24)",
+              marginLeft: roundLeft ? "8px" : "0px",
+              marginRight: roundRight ? "8px" : "0px",
+              borderTopLeftRadius: roundLeft ? "9px" : "0px",
+              borderBottomLeftRadius: roundLeft ? "9px" : "0px",
+              borderTopRightRadius: roundRight ? "9px" : "0px",
+              borderBottomRightRadius: roundRight ? "9px" : "0px",
+              width:
+                roundLeft && roundRight
+                  ? "calc(100% - 16px)"
+                  : roundLeft || roundRight
+                  ? "calc(100% - 8px)"
+                  : "100%",
             };
           }
 
@@ -295,7 +300,7 @@ export const render = ({ output, error }) => {
                 ...(isPast ? { opacity: 0.42 } : {}),
               }}
             >
-              <div style={styles.dayWrap}>
+              <div style={{ ...styles.dayWrap, ...highlightWrapStyle }}>
                 <span
                   style={{
                     ...styles.dayNum,
@@ -326,10 +331,6 @@ export const render = ({ output, error }) => {
                     {line.time}
                   </div>
                 ))}
-              </div>
-
-              <div style={styles.familySlot}>
-                {spanStyle && <div style={spanStyle} />}
               </div>
             </div>
           );
@@ -480,13 +481,14 @@ const styles = {
     columnGap: "0px",
   },
   cell: {
-    height: "50px",
+    height: "46px",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-start",
+    gap: "3px",
     paddingTop: "4px",
-    paddingBottom: "2px",
+    paddingBottom: "3px",
     boxSizing: "border-box",
     overflow: "hidden",
   },
@@ -494,11 +496,13 @@ const styles = {
     borderTop: "1px solid rgba(255, 255, 255, 0.07)",
   },
   dayWrap: {
-    height: "18px",
+    height: "19px",
+    width: "100%",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     gap: "3px",
+    boxSizing: "border-box",
   },
   diffGreenDot: {
     width: "4px",
