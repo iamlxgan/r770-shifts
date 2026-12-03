@@ -344,8 +344,12 @@ export const render = ({ output, error }) => {
         {/* 오른쪽: 디데이 / 날짜 / 일정 순 리스트 */}
         <div
           style={{ ...styles.rightCol, cursor: "pointer" }}
-          title="클릭하여 맥 캘린더 앱 열기"
-          onClick={() => run('open -a Calendar')}
+          title="클릭하여 캘린더 새 일정 추가"
+          onClick={() =>
+            run(
+              'open -a Calendar && sleep 0.3 && osascript -e \'tell application "System Events" to keystroke "n" using command down\''
+            )
+          }
         >
           <div style={styles.rightSectionTitle}>일정</div>
           {upcomingEvents.length === 0 ? (
