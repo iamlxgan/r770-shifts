@@ -181,6 +181,8 @@ function openCalDate(y, m, d) {
   run(`open "calshow:${sec}"`);
 }
 
+let lastGoodRoot = null;
+
 export const render = ({ output, error }) => {
   if (error) {
     return (
@@ -190,7 +192,19 @@ export const render = ({ output, error }) => {
     );
   }
   let root = {};
-  try { root = JSON.parse(output || "{}"); } catch (e) {}
+  try {
+    const parsed = JSON.parse(output || "{}");
+    if (parsed && parsed.slow && parsed.slow.shifts && parsed.slow.shifts.shifts) {
+      lastGoodRoot = parsed;
+      root = parsed;
+    } else if (lastGoodRoot) {
+      root = { ...lastGoodRoot, ...parsed, slow: (parsed && parsed.slow && parsed.slow.shifts) ? parsed.slow : lastGoodRoot.slow };
+    } else {
+      root = parsed || {};
+    }
+  } catch (e) {
+    root = lastGoodRoot || {};
+  }
 
   const slow = root.slow || {};
   const shiftsData = slow.shifts || {};
@@ -342,15 +356,20 @@ export const render = ({ output, error }) => {
                       const rS = lillyShifts[k];
                       const lT = lS && lS.type === "work" ? lS.start.replace(":", "") : "";
                       const rT = rS && rS.type === "work" ? rS.start.replace(":", "") : "";
+                      const sRows = [];
+                      if (lT && rT) {
+                        if (lT <= rT) { sRows.push({ t: lT, c: "#58a6ff" }); sRows.push({ t: rT, c: "#ff7b72" }); }
+                        else { sRows.push({ t: rT, c: "#ff7b72" }); sRows.push({ t: lT, c: "#58a6ff" }); }
+                      } else if (lT) sRows.push({ t: lT, c: "#58a6ff" });
+                      else if (rT) sRows.push({ t: rT, c: "#ff7b72" });
                       return (
                         <div key={c} style={S.dayCell} onClick={() => openCalDate(year, month, day)}>
                           <div style={{ ...S.dayNumWrap, ...(fam ? S.famBg : {}), ...(isToday ? S.todayBg : {}) }}>
-                            <span style={{ ...S.dayNum, color: isToday ? "#0b1116" : c === 5 ? "#58a6ff" : c === 6 ? "#ff7b72" : "#e6edf3" }}>{day}</span>
+                            <span style={{ ...S.dayNum, color: isToday ? "#0b1116" : "#e6edf3" }}>{day}</span>
                             {(dt.per || dt.wrk || dt.fam || dt.blg) && <span style={S.miniDot} />}
                           </div>
                           <div style={S.shiftBox}>
-                            {lT && <span style={{ color: "#58a6ff" }}>{lT}</span>}
-                            {rT && <span style={{ color: "#ff7b72" }}>{rT}</span>}
+                            {sRows.map((sr, si) => <span key={si} style={{ color: sr.c }}>{sr.t}</span>)}
                           </div>
                         </div>
                       );
@@ -632,7 +651,7 @@ const S = {
   todayBg: { background: "#3fb950" },
   dayNum: { fontSize: "10px", fontWeight: 700 },
   miniDot: { width: "4px", height: "4px", borderRadius: "50%", background: "#3fb950" },
-  shiftBox: { display: "flex", gap: "3px", fontSize: "8px", lineHeight: 1, marginTop: "1px" },
+  shiftBox: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1px", fontSize: "8px", lineHeight: 1.1, marginTop: "2px" },
   agendaCol: { flex: 1, borderLeft: "1px solid rgba(255,255,255,0.08)", paddingLeft: "8px", display: "flex", flexDirection: "column", gap: "3px", overflow: "hidden" },
   secLabel: { fontSize: "9px", fontWeight: 700, color: "#3fb950", marginBottom: "2px" },
   evDone: { fontSize: "9px", color: "#6e7681", textDecoration: "line-through", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
