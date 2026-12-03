@@ -14,42 +14,62 @@ if [ -f "$SLOW_CACHE" ]; then
 fi
 
 if [ "$NEED_SLOW" -eq 1 ]; then
-  (osascript -l JavaScript -e '
-  ObjC.import("Foundation");
-  function fetchStr(url) {
-    try {
-      var nsUrl = $.NSURL.URLWithString(url);
-      var data = $.NSData.dataWithContentsOfURL(nsUrl);
-      if (!data) return "";
-      return $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
-    } catch (e) { return ""; }
-  }
-  function fetchJson(url, fb) {
-    try { var s = fetchStr(url); return s ? JSON.parse(s) : fb; } catch (e) { return fb; }
-  }
-  var shifts = fetchJson("https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12", {});
-  var prefs = fetchJson("https://textdb.dev/api/data/86c4483f-52fc-4b2e-9254-b4c665ac32d0", {});
-  var fam = fetchJson("https://textdb.dev/api/data/3fb19d8e-6756-4655-9827-39c0c27c7da9", {});
-  var fast = fetchJson("https://textdb.dev/api/data/4ccae21c-6cb1-453f-aa64-637a3b1152e6", {});
-  var wttr = fetchJson("https://wttr.in/Hanam?format=j1", null);
-  var aq = fetchJson("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=37.5393&longitude=127.2148&current=pm2_5", null);
-  var tickers = [
-    ["AAPL", "AAPL", "$"],
-    ["TSLA", "TSLA", "$"],
-    ["NVDA", "NVDA", "$"],
-    ["005930.KS", "삼성전자", "₩"],
-    ["000660.KS", "하이닉스", "₩"],
-    ["KRW=X", "USD/KRW", "₩"]
-  ];
-  var markets = [];
-  tickers.forEach(function(tk) {
-    try {
-      var req = $.NSMutableURLRequest.requestWithURL($.NSURL.URLWithString("https://query1.finance.yahoo.com/v8/finance/chart/" + tk[0] + "?interval=1d&range=2d"));
-      req.setValueForHTTPHeaderField("Mozilla/5.0", "User-Agent");
-      var data = $.NSURLConnection.sendSynchronousRequestReturningResponseError(req, null, null);
-      if (data) {
-        var str = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
-        var j = JSON.parse(str);
+  (
+    MKT_DIR="/tmp/r770-mkt"
+    mkdir -p "$MKT_DIR"
+    for sym in AAPL TSLA NVDA 005930.KS 000660.KS KRW=X; do
+      curl -sf -m 4 -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v8/finance/chart/$sym?interval=1d&range=2d" > "$MKT_DIR/$sym.json" 2>/dev/null &
+    done
+    wait
+
+    osascript -l JavaScript -e '
+    ObjC.import("Foundation");
+    function readLocal(p) {
+      try {
+        var d = $.NSData.dataWithContentsOfFile(p);
+        if (!d) return "";
+        return $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
+      } catch (e) { return ""; }
+    }
+    function fetchStr(url) {
+      try {
+        var nsUrl = $.NSURL.URLWithString(url);
+        var data = $.NSData.dataWithContentsOfURL(nsUrl);
+        if (!data) return "";
+        return $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
+      } catch (e) { return ""; }
+    }
+    function fetchJson(url, fb) {
+      try { var s = fetchStr(url); return s ? JSON.parse(s) : fb; } catch (e) { return fb; }
+    }
+    function decodeHtml(s) {
+      return String(s || "")
+        .replace(/&#039;|&#39;|&apos;/g, "\\x27")
+        .replace(/&quot;/g, "\\"")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">");
+    }
+    var shifts = fetchJson("https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12", {});
+    var prefs = fetchJson("https://textdb.dev/api/data/86c4483f-52fc-4b2e-9254-b4c665ac32d0", {});
+    var fam = fetchJson("https://textdb.dev/api/data/3fb19d8e-6756-4655-9827-39c0c27c7da9", {});
+    var fast = fetchJson("https://textdb.dev/api/data/4ccae21c-6cb1-453f-aa64-637a3b1152e6", {});
+    var wttr = fetchJson("https://wttr.in/Hanam?format=j1", null);
+    var aq = fetchJson("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=37.5393&longitude=127.2148&current=pm2_5", null);
+    var tickers = [
+      ["AAPL", "AAPL", "$"],
+      ["TSLA", "TSLA", "$"],
+      ["NVDA", "NVDA", "$"],
+      ["005930.KS", "삼성전자", "₩"],
+      ["000660.KS", "하이닉스", "₩"],
+      ["KRW=X", "USD/KRW", "₩"]
+    ];
+    var markets = [];
+    tickers.forEach(function(tk) {
+      try {
+        var raw = readLocal("/tmp/r770-mkt/" + tk[0] + ".json");
+        if (!raw) return;
+        var j = JSON.parse(raw);
         var m = j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
         if (m && m.regularMarketPrice) {
           var p = Number(m.regularMarketPrice);
@@ -57,28 +77,37 @@ if [ "$NEED_SLOW" -eq 1 ]; then
           var chg = prev ? ((p - prev) / prev) * 100 : 0;
           markets.push({ sym: tk[0], name: tk[1], cur: tk[2], price: p, chg: chg });
         }
-      }
+      } catch (e) {}
+    });
+    var feed = [];
+    try {
+      var rss = fetchStr("https://feeds.macrumors.com/MacRumors-All");
+      rss.split("<item>").slice(1, 4).forEach(function(it) {
+        var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
+        var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
+        t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
+        if (t) feed.push({ tag: "APPLE", title: t, url: l.trim() });
+      });
     } catch (e) {}
-  });
-  var feed = [];
-  try {
-    var rss = fetchStr("https://feeds.macrumors.com/MacRumors-All");
-    rss.split("<item>").slice(1, 3).forEach(function(it) {
-      var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
-      var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
-      t = t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim();
-      if (t) feed.push({ tag: "APPLE", title: t, url: l.trim() });
-    });
-  } catch (e) {}
-  try {
-    var ids = fetchJson("https://hacker-news.firebaseio.com/v0/topstories.json", []).slice(0, 3);
-    ids.forEach(function(id) {
-      var obj = fetchJson("https://hacker-news.firebaseio.com/v0/item/" + id + ".json", null);
-      if (obj && obj.title) feed.push({ tag: "HN " + (obj.score ? "▲" + obj.score : ""), title: obj.title, url: obj.url || ("https://news.ycombinator.com/item?id=" + id) });
-    });
-  } catch (e) {}
-  JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, fast: fast, wttr: wttr, aq: aq, markets: markets, feed: feed });
-  ' > "$SLOW_TMP" 2>/dev/null && mv "$SLOW_TMP" "$SLOW_CACHE") >/dev/null 2>&1 &
+    try {
+      var ids = fetchJson("https://hacker-news.firebaseio.com/v0/topstories.json", []).slice(0, 3);
+      ids.forEach(function(id) {
+        var obj = fetchJson("https://hacker-news.firebaseio.com/v0/item/" + id + ".json", null);
+        if (obj && obj.title) feed.push({ tag: "HN " + (obj.score ? "▲" + obj.score : ""), title: decodeHtml(obj.title), url: obj.url || ("https://news.ycombinator.com/item?id=" + id) });
+      });
+    } catch (e) {}
+    try {
+      var yna = fetchStr("https://www.yna.co.kr/rss/news.xml");
+      yna.split("<item>").slice(1, 4).forEach(function(it) {
+        var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
+        var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
+        t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
+        if (t) feed.push({ tag: "KR", title: t, url: l.trim() });
+      });
+    } catch (e) {}
+    JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, fast: fast, wttr: wttr, aq: aq, markets: markets, feed: feed });
+    ' > "$SLOW_TMP" 2>/dev/null && mv "$SLOW_TMP" "$SLOW_CACHE"
+  ) >/dev/null 2>&1 &
 fi
 
 SLOW_JSON=$(cat "$SLOW_CACHE" 2>/dev/null || echo "{}")
@@ -112,11 +141,16 @@ JSON.stringify({ total: out.length, items: out.slice(0, 5) });
 CORES=$(sysctl -n hw.ncpu 2>/dev/null || echo 8)
 CPU=$(ps -A -o %cpu= 2>/dev/null | awk -v c="$CORES" '{s+=$1} END {printf "%.0f", s/c}')
 GPU=$(ioreg -r -d 1 -w 0 -c "IOAccelerator" 2>/dev/null | tr ',' '\n' | grep '"Device Utilization %"' | head -n1 | awk -F= '{print $2}' | tr -d ' ')
+[ -z "$GPU" ] && GPU="0"
 TOTAL_MEM=$(sysctl -n hw.memsize 2>/dev/null)
-MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" '/page size of/{ps=$8} /Pages active/{gsub(/\./,"",$3);a=$3} /Pages wired down/{gsub(/\./,"",$4);w=$4} /Pages occupied by compressor/{gsub(/\./,"",$5);c=$5} END{used=(a+w+c)*ps/1073741824; tot=total/1073741824; pct=(tot>0)?(used/tot*100):0; printf "%.1f/%.0fG|%.0f", used, tot, pct}')
-DISK_INFO=$(df -H / 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); printf "%s/%s|%s", $3, $2, $5}')
+MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" '/page size of/{ps=$(NF-1)} /Pages active:/{gsub(/\./,"",$NF);a=$NF} /Pages wired down:/{gsub(/\./,"",$NF);w=$NF} /Pages occupied by compressor:/{gsub(/\./,"",$NF);c=$NF} END{used=(a+w+c)*ps/1073741824; tot=total/1073741824; pct=(tot>0)?(used/tot*100):0; printf "%.1f/%.0fG|%.0f", used, tot, pct}')
+DISK_INFO=$(df -H /System/Volumes/Data 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); printf "%s/%s|%s", $3, $2, $5}')
+[ -z "$DISK_INFO" ] && DISK_INFO=$(df -H / 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); printf "%s/%s|%s", $3, $2, $5}')
+SWAP=$(sysctl -n vm.swapusage 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="used") print $(i+2)}')
 BATT=$(pmset -g batt 2>/dev/null | grep -Eo '[0-9]+%' | head -n1 | tr -d '%')
 CHRG=$(pmset -g batt 2>/dev/null | grep -q 'AC Power' && echo 1 || echo 0)
+CYCLES=$(ioreg -r -c AppleSmartBattery 2>/dev/null | awk '/"CycleCount" =/{print $3; exit}')
+UP=$(uptime 2>/dev/null | sed -E 's/.*up ([^,]+).*/\\1/' | xargs)
 LOAD=$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')
 IFACE=$(route -n get default 2>/dev/null | awk '/interface:/{print $2; exit}')
 [ -z "$IFACE" ] && IFACE="en0"
@@ -125,21 +159,28 @@ PING=$(ping -c 1 -W 800 8.8.8.8 2>/dev/null | awk -F'time=' '/time=/{print $2}' 
 [ -z "$PING" ] && PING="--"
 NOW_CLK=$(date "+%m/%d %a %H:%M KST")
 TS=$(date "+%H:%M:%S")
-HIST=$(tail -n 6 "$HOME/.zsh_history" 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | tail -n 5 | osascript -l JavaScript -e '
+HIST=$(tail -n 8 "$HOME/.zsh_history" 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | tail -n 4 | osascript -l JavaScript -e '
 ObjC.import("Foundation");
 var fh = $.NSFileHandle.fileHandleWithStandardInput;
 var d = fh.readDataToEndOfFile;
 var s = $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
 JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean));
 ' 2>/dev/null || echo "[]")
-SOCKS=$(lsof -iTCP -sTCP:ESTABLISHED -n -P 2>/dev/null | awk 'NR>1 {print $1 " " $9}' | head -n 4 | osascript -l JavaScript -e '
+SOCKS=$(lsof -iTCP -sTCP:ESTABLISHED -n -P 2>/dev/null | awk 'NR>1 && $1!="identitys" && $1!="mDNSResponder" {print $1 " " $9}' | head -n 7 | osascript -l JavaScript -e '
 ObjC.import("Foundation");
 var fh = $.NSFileHandle.fileHandleWithStandardInput;
 var d = fh.readDataToEndOfFile;
 var s = $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
 JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean));
 ' 2>/dev/null || echo "[]")
-TOPS=$(ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | osascript -l JavaScript -e '
+BGPROCS=$(ps -Arco pid=,pcpu=,comm= -r 2>/dev/null | sed -n '5,9p' | osascript -l JavaScript -e '
+ObjC.import("Foundation");
+var fh = $.NSFileHandle.fileHandleWithStandardInput;
+var d = fh.readDataToEndOfFile;
+var s = $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
+JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean));
+' 2>/dev/null || echo "[]")
+TOPS=$(ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 4 | osascript -l JavaScript -e '
 ObjC.import("Foundation");
 var fh = $.NSFileHandle.fileHandleWithStandardInput;
 var d = fh.readDataToEndOfFile;
@@ -154,12 +195,12 @@ JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean)
 [ -z "$HIST" ] && HIST="[]"
 [ -z "$SOCKS" ] && SOCKS="[]"
 [ -z "$TOPS" ] && TOPS="[]"
+[ -z "$BGPROCS" ] && BGPROCS="[]"
 
-[ -z "$GPU" ] && GPU="0"
-printf '{"slow":%s,"localFam":%s,"off":%s,"rem":%s,"sys":{"cpu":"%s","gpu":"%s","mem":"%s","disk":"%s","batt":"%s","chrg":"%s","load":"%s","lip":"%s","ping":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s}' \
+printf '{"slow":%s,"localFam":%s,"off":%s,"rem":%s,"sys":{"cpu":"%s","gpu":"%s","mem":"%s","disk":"%s","swap":"%s","batt":"%s","chrg":"%s","cycles":"%s","up":"%s","load":"%s","lip":"%s","ping":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s,"bg":%s}' \
   "$SLOW_JSON" "$F_LOCAL" "$OFF" "$REM_JSON" \
-  "$CPU" "$GPU" "$MEM_INFO" "$DISK_INFO" "$BATT" "$CHRG" "$LOAD" "$LIP" "$PING" "$NOW_CLK" "$TS" \
-  "$HIST" "$SOCKS" "$TOPS"
+  "$CPU" "$GPU" "$MEM_INFO" "$DISK_INFO" "$SWAP" "$BATT" "$CHRG" "$CYCLES" "$UP" "$LOAD" "$LIP" "$PING" "$NOW_CLK" "$TS" \
+  "$HIST" "$SOCKS" "$TOPS" "$BGPROCS"
 `;
 
 export const refreshFrequency = 5000;
@@ -183,6 +224,15 @@ const DOW_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function pad(n) { return String(n).padStart(2, "0"); }
 function fmtKey(y, m, d) { return `${y}-${pad(m + 1)}-${pad(d)}`; }
 function fmtD(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+
+function dDayStr(todayKey, targetKey) {
+  const t0 = new Date(todayKey + "T00:00:00").getTime();
+  const t1 = new Date(targetKey + "T00:00:00").getTime();
+  const diff = Math.round((t1 - t0) / 86400000);
+  if (diff === 0) return "D-DAY";
+  if (diff > 0) return `D-${diff}`;
+  return "";
+}
 
 function asciiBar(pct, len = 14) {
   const c = Math.min(100, Math.max(0, Math.round(Number(pct) || 0)));
@@ -250,6 +300,7 @@ export const render = ({ output, error }) => {
   const hist = root.hist || [];
   const socks = root.socks || [];
   const tops = root.tops || [];
+  const bg = root.bg || [];
   const monthOffset = Number(root.off) || 0;
 
   // --- Calendar & Shifts ---
@@ -309,8 +360,8 @@ export const render = ({ output, error }) => {
   const monthEvs = events
     .filter((ev) => (ev.end || ev.start) >= monthPrefix && ev.start <= `${monthPrefix}31`)
     .sort((a, b) => a.start.localeCompare(b.start));
-  const doneEvs = monthEvs.filter((ev) => (ev.end || ev.start) < todayKey).slice(-2);
-  const upEvs = monthEvs.filter((ev) => (ev.end || ev.start) >= todayKey).slice(0, 6);
+  const doneEvs = monthEvs.filter((ev) => (ev.end || ev.start) < todayKey).slice(-3);
+  const upEvs = monthEvs.filter((ev) => (ev.end || ev.start) >= todayKey).slice(0, 10);
 
   // --- 7-day Team Shifts ---
   const members = shiftsData.members || [];
@@ -412,12 +463,16 @@ export const render = ({ output, error }) => {
                 {doneEvs.map((ev, i) => (
                   <div key={`d-${i}`} style={S.evDone}>✓ {ev.start.slice(5)} {ev.title}</div>
                 ))}
-                {upEvs.map((ev, i) => (
-                  <div key={`u-${i}`} style={S.evRow}>
-                    <span style={S.evDate}>{ev.start.slice(5)}</span>
-                    <span style={S.evTitle}>{ev.title}</span>
-                  </div>
-                ))}
+                {upEvs.map((ev, i) => {
+                  const dd = dDayStr(todayKey, ev.start);
+                  return (
+                    <div key={`u-${i}`} style={S.evRow}>
+                      <span style={S.evDate}>{ev.start.slice(5)}</span>
+                      <span style={S.evTitle}>{ev.title}</span>
+                      {dd && <span style={S.dBadge}>{dd}</span>}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -440,7 +495,7 @@ export const render = ({ output, error }) => {
                     <span style={{ color: "#e6edf3", fontWeight: 700 }}>{sd.dateNum}</span>
                   </div>
                   <div style={S.sList}>
-                    {sd.list.slice(0, 7).map((item, j) => (
+                    {sd.list.slice(0, 8).map((item, j) => (
                       <div key={j} style={S.sItem}>
                         <span style={{ color: "#6e7681" }}>{item.time.replace(":", "")}</span>
                         <span style={{ color: "#c9d1d9", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
@@ -456,7 +511,7 @@ export const render = ({ output, error }) => {
         {/* CENTER COL */}
         <div style={S.col}>
           {/* [02] FASTING */}
-          <div style={{ ...S.panel, flex: "0 0 92px" }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
+          <div style={{ ...S.panel, flex: "0 0 112px" }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>[02]</span>
@@ -465,25 +520,25 @@ export const render = ({ output, error }) => {
               <span style={S.badge}>{isEating ? "EATING" : "FASTING"}</span>
             </div>
             <div style={S.fastRow}>
-              <span style={{ color: isEating ? "#58a6ff" : "#3fb950", fontWeight: 700, fontSize: "12.5px" }}>
+              <span style={{ color: isEating ? "#58a6ff" : "#3fb950", fontWeight: 700, fontSize: "14px" }}>
                 {remH}h {pad(remM)}m left
               </span>
-              <span style={S.muted}>KCAL {loganKcal}</span>
+              <span style={S.muted}>WINDOW 12:00~19:00 · {loganKcal} kcal</span>
             </div>
             <div style={S.monoBar}>
-              <span style={{ color: isEating ? "#58a6ff" : "#3fb950" }}>{asciiBar(fastPct, 22)}</span>
+              <span style={{ color: isEating ? "#58a6ff" : "#3fb950" }}>{asciiBar(fastPct, 26)}</span>
               <span style={S.muted}> {Math.round(fastPct)}%</span>
             </div>
           </div>
 
           {/* [03] MARKETS */}
-          <div style={{ ...S.panel, flex: "0 0 138px" }}>
+          <div style={{ ...S.panel, flex: "0 0 182px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>[03]</span>
                 <span style={S.pTitle}>markets</span>
               </div>
-              <span style={S.badge}>{fx ? `₩${Math.round(fx.price).toLocaleString()}` : "FX --"}</span>
+              <span style={S.badge}>{fx ? `USD ₩${Math.round(fx.price).toLocaleString()}` : "FX --"}</span>
             </div>
             <div style={S.listBody}>
               {stocks.length === 0 ? (
@@ -495,9 +550,9 @@ export const render = ({ output, error }) => {
                   const cStr = `${up ? "+" : ""}${st.chg.toFixed(2)}%`;
                   return (
                     <div key={i} style={S.lineRow} onClick={() => run(`open "https://finance.yahoo.com/quote/${st.sym}"`)}>
-                      <span style={{ color: "#e6edf3", fontWeight: 600, width: "62px", flexShrink: 0 }}>{st.name}</span>
+                      <span style={{ color: "#e6edf3", fontWeight: 600, width: "68px", flexShrink: 0 }}>{st.name}</span>
                       <span style={{ color: "#c9d1d9", flex: 1, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{pStr}</span>
-                      <span style={{ color: up ? "#3fb950" : "#ff7b72", fontWeight: 700, width: "54px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cStr}</span>
+                      <span style={{ color: up ? "#3fb950" : "#ff7b72", fontWeight: 700, width: "64px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cStr}</span>
                     </div>
                   );
                 })
@@ -506,7 +561,7 @@ export const render = ({ output, error }) => {
           </div>
 
           {/* [04] REMINDERS */}
-          <div style={{ ...S.panel, flex: 1 }}>
+          <div style={{ ...S.panel, flex: "0 0 162px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>[04]</span>
@@ -529,7 +584,7 @@ export const render = ({ output, error }) => {
           </div>
 
           {/* [05] TECH.LOG */}
-          <div style={{ ...S.panel, flex: 0.9 }}>
+          <div style={{ ...S.panel, flex: 1 }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>[05]</span>
@@ -538,9 +593,9 @@ export const render = ({ output, error }) => {
               <span style={S.badge}>200 OK</span>
             </div>
             <div style={S.listBody}>
-              {feed.slice(0, 5).map((f, i) => (
+              {feed.slice(0, 8).map((f, i) => (
                 <div key={i} style={S.lineRow} onClick={() => f.url && run(`open "${f.url.replace(/"/g, '\\"')}"`)}>
-                  <span style={{ color: f.tag === "APPLE" ? "#58a6ff" : "#3fb950", fontWeight: 700, flexShrink: 0 }}>[{f.tag}]</span>
+                  <span style={{ color: f.tag === "APPLE" ? "#58a6ff" : f.tag === "KR" ? "#d29922" : "#3fb950", fontWeight: 700, flexShrink: 0 }}>[{f.tag}]</span>
                   <span style={S.lineTxt}>{f.title}</span>
                 </div>
               ))}
@@ -551,7 +606,7 @@ export const render = ({ output, error }) => {
         {/* RIGHT COL */}
         <div style={S.col}>
           {/* [06] WEATHER */}
-          <div style={{ ...S.panel, flex: "0 0 148px" }} onClick={() => run('open "https://weather.naver.com/"')}>
+          <div style={{ ...S.panel, flex: "0 0 172px" }} onClick={() => run('open "https://weather.naver.com/"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>[06]</span>
@@ -560,20 +615,20 @@ export const render = ({ output, error }) => {
               <span style={S.badge}>HANAM</span>
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: "10px" }}>
-              <span style={{ fontSize: "24px", fontWeight: 700, color: "#e6edf3" }}>{curW.temp_C || "--"}°</span>
+              <span style={{ fontSize: "26px", fontWeight: 700, color: "#e6edf3" }}>{curW.temp_C || "--"}°</span>
               <span style={S.muted}>체감 {curW.FeelsLikeC || "--"}° · 습도 {curW.humidity || "--"}%</span>
             </div>
             <div style={S.listBody}>
               {wDays.slice(0, 3).map((wd, i) => (
                 <div key={i} style={S.lineRow}>
-                  <span style={S.muted}>{["오늘", "내일", "모레"][i]}</span>
+                  <span style={{ ...S.muted, width: "36px" }}>{["오늘", "내일", "모레"][i]}</span>
                   <span style={{ color: "#c9d1d9", flex: 1 }}>{wd.mintempC}° / {wd.maxtempC}°</span>
                 </div>
               ))}
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9.5px" }}>
+            <div style={S.footLine}>
               <span style={S.muted}>PM2.5 {pm25 !== null ? pm25 : "--"}</span>
-              <span style={{ color: pmColor, fontWeight: 700 }}>{pm25 === null ? "--" : pm25 <= 15 ? "좋음" : pm25 <= 35 ? "보통" : "나쁨"}</span>
+              <span style={{ color: pmColor, fontWeight: 700, fontSize: "10.5px" }}>{pm25 === null ? "--" : pm25 <= 15 ? "좋음" : pm25 <= 35 ? "보통" : "나쁨"}</span>
             </div>
           </div>
 
@@ -587,15 +642,19 @@ export const render = ({ output, error }) => {
               <span style={S.muted}>{sys.lip || "-"}</span>
             </div>
             <div style={S.listBody}>
-              <div style={S.lineRow}><span style={S.muted}>CPU</span><span style={S.idx}>{asciiBar(sys.cpu, 14)}</span><span>{sys.cpu || 0}%</span></div>
-              <div style={S.lineRow}><span style={S.muted}>GPU</span><span style={{ color: "#58a6ff" }}>{asciiBar(sys.gpu, 14)}</span><span>{sys.gpu || 0}%</span></div>
-              <div style={S.lineRow}><span style={S.muted}>RAM</span><span style={{ color: "#c9d1d9" }}>{asciiBar(memParts[1], 14)}</span><span>{memParts[0]}</span></div>
-              <div style={S.lineRow}><span style={S.muted}>SSD</span><span style={{ color: "#8b949e" }}>{asciiBar(diskParts[1], 14)}</span><span>{diskParts[0]}</span></div>
-              {tops.slice(0, 2).map((t, i) => (
+              <div style={S.lineRow}><span style={S.muted}>CPU</span><span style={S.idx}>{asciiBar(sys.cpu, 15)}</span><span>{sys.cpu || 0}%</span></div>
+              <div style={S.lineRow}><span style={S.muted}>GPU</span><span style={{ color: "#58a6ff" }}>{asciiBar(sys.gpu, 15)}</span><span>{sys.gpu || 0}%</span></div>
+              <div style={S.lineRow}><span style={S.muted}>RAM</span><span style={{ color: "#c9d1d9" }}>{asciiBar(memParts[1], 15)}</span><span>{memParts[0]}</span></div>
+              <div style={S.lineRow}><span style={S.muted}>SSD</span><span style={{ color: "#8b949e" }}>{asciiBar(diskParts[1], 15)}</span><span>{diskParts[0]}</span></div>
+              <div style={S.secMini}>── top.proc</div>
+              {tops.slice(0, 4).map((t, i) => (
                 <div key={i} style={S.lineRow}><span style={S.muted}>PROC</span><span style={S.lineTxt}>{t}</span></div>
               ))}
+              <div style={S.secMini}>── sys.meta</div>
+              <div style={S.lineRow}><span style={S.muted}>SWAP</span><span style={S.lineTxt}>{sys.swap || "0M"}</span><span style={S.muted}>UP {sys.up || "-"}</span></div>
+              <div style={S.lineRow}><span style={S.muted}>BATT</span><span style={S.lineTxt}>{sys.chrg === "1" ? "⚡" : ""}{sys.batt || "--"}% ({sys.cycles || "-"}cy)</span></div>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9.5px" }}>
+            <div style={S.footLine}>
               <span style={S.muted}>PING 8.8.8.8</span>
               <span style={S.idx}>{sys.ping !== "--" ? `${sys.ping}ms` : "DOWN"}</span>
             </div>
@@ -611,14 +670,17 @@ export const render = ({ output, error }) => {
               <span style={S.badge}>● LIVE</span>
             </div>
             <div style={S.listBody}>
-              {hist.slice(-5).map((h, i) => (
+              {hist.slice(-4).map((h, i) => (
                 <div key={`h-${i}`} style={S.lineRow}><span style={S.idx}>$</span><span style={S.lineTxt}>{h}</span></div>
               ))}
-              {socks.slice(0, 4).map((s, i) => (
+              {bg.slice(0, 4).map((p, i) => (
+                <div key={`p-${i}`} style={S.lineRow}><span style={S.muted}>[SYS]</span><span style={S.lineTxt}>{p}</span></div>
+              ))}
+              {socks.slice(0, 6).map((s, i) => (
                 <div key={`s-${i}`} style={S.lineRow}><span style={{ color: "#58a6ff" }}>[TCP]</span><span style={S.lineTxt}>{s}</span></div>
               ))}
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9.5px" }}>
+            <div style={S.footLine}>
               <span style={S.muted}>LOAD {sys.load || "0.00"}</span>
               <span style={S.idx}>{sys.ts || "--:--:--"}</span>
             </div>
@@ -633,17 +695,19 @@ export const render = ({ output, error }) => {
               ["0:cal*", 'open -a "Calendar"'],
               ["1:shifts", 'open "https://iamlxgan.github.io/r770-shifts/?my=logan"'],
               ["2:fasting", 'open "https://iamlxgan.github.io/24-7/"'],
-              ["3:todo", 'open -a "Reminders"'],
-              ["4:techlog", 'open -a "Terminal"'],
-              ["5:weather", 'open "https://weather.naver.com/"'],
-              ["6:btop", 'open -a "Activity Monitor"'],
-              ["7:finder", 'open -a "Finder"'],
-              ["8:settings", 'open -a "System Settings"'],
+              ["3:markets", 'open "https://finance.yahoo.com/"'],
+              ["4:todo", 'open -a "Reminders"'],
+              ["5:techlog", 'open -a "Terminal"'],
+              ["6:weather", 'open "https://weather.naver.com/"'],
+              ["7:btop", 'open -a "Activity Monitor"'],
+              ["8:tty0", 'open -a "Terminal"'],
+              ["9:finder", 'open -a "Finder"'],
+              ["10:settings", 'open -a "System Settings"'],
             ].map(([label, cmd], i) => (
               <span key={label} style={i === 0 ? S.tActive : S.tIdle} onClick={() => run(cmd)}>{label}</span>
             ))}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "10px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "10.5px" }}>
             <span style={S.muted}>LOAD {sys.load || "0.00"}</span>
             <span style={S.muted}>│</span>
             <span style={S.muted}>BAT {sys.chrg === "1" ? "⚡" : ""}{sys.batt || "--"}%</span>
@@ -661,17 +725,17 @@ const S = {
   grid: {
     display: "grid",
     gridTemplateColumns: "44fr 30fr 26fr",
-    gridTemplateRows: "1fr 28px",
-    gap: "6px",
+    gridTemplateRows: "1fr 30px",
+    gap: "8px",
     width: "100%",
     height: "100%",
   },
-  col: { display: "flex", flexDirection: "column", gap: "6px", minHeight: 0, minWidth: 0 },
+  col: { display: "flex", flexDirection: "column", gap: "8px", minHeight: 0, minWidth: 0 },
   panel: {
     background: "rgba(10, 14, 20, 0.88)",
-    border: "1px solid rgba(255, 255, 255, 0.16)",
-    borderRadius: "6px",
-    padding: "8px 11px",
+    border: "1px solid rgba(255, 255, 255, 0.18)",
+    borderRadius: "8px",
+    padding: "10px 13px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
@@ -683,65 +747,68 @@ const S = {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingBottom: "5px",
-    marginBottom: "4px",
+    paddingBottom: "6px",
+    marginBottom: "6px",
     borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
     flexShrink: 0,
   },
   pLeft: { display: "flex", alignItems: "center", gap: "6px" },
-  idx: { fontSize: "10px", fontWeight: 700, color: "#3fb950" },
-  pTitle: { fontSize: "10.5px", fontWeight: 700, color: "#e6edf3", cursor: "pointer" },
+  idx: { fontSize: "11px", fontWeight: 700, color: "#3fb950" },
+  pTitle: { fontSize: "11px", fontWeight: 700, color: "#e6edf3", cursor: "pointer" },
   badge: {
-    fontSize: "9px", fontWeight: 700, color: "#3fb950",
+    fontSize: "9.5px", fontWeight: 700, color: "#3fb950",
     background: "rgba(63, 185, 80, 0.12)", border: "1px solid rgba(63, 185, 80, 0.32)",
-    padding: "0px 5px", borderRadius: "3px",
+    padding: "1px 6px", borderRadius: "4px",
   },
-  btn: { fontSize: "10.5px", color: "#8b949e", cursor: "pointer", padding: "0 4px" },
-  nav: { fontSize: "12px", color: "#8b949e", cursor: "pointer", padding: "0 3px" },
-  monthTxt: { fontSize: "10.5px", fontWeight: 700, color: "#e6edf3" },
-  calSplit: { display: "flex", gap: "10px", flex: 1, minHeight: 0 },
+  btn: { fontSize: "11px", color: "#8b949e", cursor: "pointer", padding: "0 4px" },
+  nav: { fontSize: "13px", color: "#8b949e", cursor: "pointer", padding: "0 4px" },
+  monthTxt: { fontSize: "11px", fontWeight: 700, color: "#e6edf3" },
+  calSplit: { display: "flex", gap: "12px", flex: 1, minHeight: 0 },
   calGridWrap: { flex: 1.5, display: "flex", flexDirection: "column", justifyContent: "space-between" },
-  dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", textAlign: "center", fontSize: "8.5px", color: "#6e7681", paddingBottom: "2px" },
+  dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", textAlign: "center", fontSize: "9.5px", color: "#6e7681", paddingBottom: "4px" },
   dowCell: { fontWeight: 600 },
-  wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", flex: 1, borderTop: "1px solid rgba(255,255,255,0.05)" },
-  dayCell: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", cursor: "pointer", padding: "3px 0 1px" },
-  dayNumWrap: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "2px", padding: "1px 5px", borderRadius: "3px" },
+  wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", flex: 1, borderTop: "1px solid rgba(255,255,255,0.06)" },
+  dayCell: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", cursor: "pointer", padding: "4px 0 2px" },
+  dayNumWrap: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "2px", padding: "1px 6px", borderRadius: "4px" },
   famBg: { background: "rgba(63, 185, 80, 0.25)" },
   todayBg: { background: "#3fb950" },
-  dayNum: { fontSize: "10px", fontWeight: 700 },
+  dayNum: { fontSize: "11px", fontWeight: 700 },
   miniDot: { width: "4px", height: "4px", borderRadius: "50%", background: "#3fb950" },
-  shiftBox: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1px", fontSize: "8px", lineHeight: 1.1, marginTop: "2px", minHeight: "18px" },
-  agendaCol: { flex: 1, borderLeft: "1px solid rgba(255,255,255,0.08)", paddingLeft: "8px", display: "flex", flexDirection: "column", gap: "3px", overflow: "hidden" },
-  secLabel: { fontSize: "9px", fontWeight: 700, color: "#3fb950", marginBottom: "2px" },
-  evDone: { fontSize: "9px", color: "#6e7681", textDecoration: "line-through", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
-  evRow: { display: "flex", gap: "5px", fontSize: "9.5px", whiteSpace: "nowrap", overflow: "hidden" },
+  shiftBox: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1px", fontSize: "9px", lineHeight: 1.15, marginTop: "3px", minHeight: "20px" },
+  agendaCol: { flex: 1, borderLeft: "1px solid rgba(255,255,255,0.08)", paddingLeft: "10px", display: "flex", flexDirection: "column", gap: "5px", overflow: "hidden" },
+  secLabel: { fontSize: "9.5px", fontWeight: 700, color: "#3fb950", marginBottom: "2px" },
+  evDone: { fontSize: "10px", color: "#6e7681", textDecoration: "line-through", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  evRow: { display: "flex", alignItems: "center", gap: "6px", fontSize: "10.5px", whiteSpace: "nowrap", overflow: "hidden" },
   evDate: { color: "#3fb950", fontWeight: 600, flexShrink: 0 },
-  evTitle: { color: "#e6edf3", overflow: "hidden", textOverflow: "ellipsis" },
-  shiftGrid: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "4px", flex: 1, minHeight: 0 },
-  sCol: { background: "rgba(255,255,255,0.03)", borderRadius: "4px", padding: "4px 5px", display: "flex", flexDirection: "column", gap: "3px", overflow: "hidden" },
+  evTitle: { color: "#e6edf3", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
+  dBadge: { fontSize: "9px", color: "#8b949e", background: "rgba(255,255,255,0.06)", padding: "0 4px", borderRadius: "3px", flexShrink: 0 },
+  shiftGrid: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "5px", flex: 1, minHeight: 0 },
+  sCol: { background: "rgba(255,255,255,0.03)", borderRadius: "5px", padding: "5px 6px", display: "flex", flexDirection: "column", gap: "4px", overflow: "hidden" },
   sColToday: { border: "1px solid rgba(63, 185, 80, 0.35)", background: "rgba(63, 185, 80, 0.06)" },
-  sHead: { display: "flex", justifyContent: "space-between", fontSize: "9px", borderBottom: "1px solid rgba(255,255,255,0.06)", paddingBottom: "2px" },
-  sList: { display: "flex", flexDirection: "column", gap: "2px" },
-  sItem: { display: "flex", gap: "4px", fontSize: "9px", whiteSpace: "nowrap", overflow: "hidden" },
+  sHead: { display: "flex", justifyContent: "space-between", fontSize: "10px", borderBottom: "1px solid rgba(255,255,255,0.06)", paddingBottom: "3px" },
+  sList: { display: "flex", flexDirection: "column", gap: "3px" },
+  sItem: { display: "flex", gap: "4px", fontSize: "10px", whiteSpace: "nowrap", overflow: "hidden" },
   fastRow: { display: "flex", justifyContent: "space-between", alignItems: "baseline" },
-  monoBar: { fontSize: "10px", letterSpacing: "-0.3px" },
-  listBody: { flex: 1, display: "flex", flexDirection: "column", gap: "3px", overflow: "hidden" },
-  lineRow: { display: "flex", alignItems: "center", gap: "6px", fontSize: "9.5px", whiteSpace: "nowrap", overflow: "hidden", cursor: "pointer" },
+  monoBar: { fontSize: "11px", letterSpacing: "-0.3px" },
+  listBody: { flex: 1, display: "flex", flexDirection: "column", gap: "5px", overflow: "hidden" },
+  lineRow: { display: "flex", alignItems: "center", gap: "7px", fontSize: "10.5px", whiteSpace: "nowrap", overflow: "hidden", cursor: "pointer" },
   lineTxt: { color: "#e6edf3", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
-  muted: { color: "#6e7681", fontSize: "9.5px", flexShrink: 0 },
-  promptFoot: { fontSize: "9.5px", color: "#8b949e", cursor: "pointer", paddingTop: "3px" },
+  muted: { color: "#6e7681", fontSize: "10px", flexShrink: 0 },
+  secMini: { fontSize: "9.5px", color: "#6e7681", marginTop: "3px" },
+  footLine: { display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "5px", borderTop: "1px solid rgba(255,255,255,0.07)", fontSize: "10px" },
+  promptFoot: { fontSize: "10.5px", color: "#8b949e", cursor: "pointer", paddingTop: "4px" },
   tmuxBar: {
     gridColumn: "1 / -1",
     background: "rgba(10, 14, 20, 0.92)",
-    border: "1px solid rgba(255, 255, 255, 0.16)",
-    borderRadius: "6px",
-    padding: "0 10px 0 0",
+    border: "1px solid rgba(255, 255, 255, 0.18)",
+    borderRadius: "8px",
+    padding: "0 12px 0 0",
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
     overflow: "hidden",
   },
-  tmuxSess: { background: "#3fb950", color: "#0b1116", fontWeight: 700, fontSize: "10px", padding: "0 10px", height: "28px", display: "inline-flex", alignItems: "center", cursor: "pointer" },
-  tActive: { color: "#e6edf3", fontWeight: 700, fontSize: "10px", cursor: "pointer" },
-  tIdle: { color: "#6e7681", fontSize: "10px", cursor: "pointer" },
+  tmuxSess: { background: "#3fb950", color: "#0b1116", fontWeight: 700, fontSize: "10.5px", padding: "0 12px", height: "30px", display: "inline-flex", alignItems: "center", cursor: "pointer" },
+  tActive: { color: "#e6edf3", fontWeight: 700, fontSize: "10.5px", cursor: "pointer" },
+  tIdle: { color: "#6e7681", fontSize: "10.5px", cursor: "pointer" },
 };
