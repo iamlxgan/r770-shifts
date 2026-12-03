@@ -13,7 +13,7 @@ W_ESC=$(printf "%s" "$W" | sed "s/\\\"/\\\\\\\"/g")
 printf "{\\"shiftsData\\":%s,\\"familyData\\":%s,\\"weather\\":\\"%s\\"}" "$S" "$F" "$W_ESC"
 '`;
 
-export const refreshFrequency = 1800000; // 30분마다 갱신
+export const refreshFrequency = 1800000;
 
 export const className = `
   top: 24px;
@@ -127,32 +127,51 @@ export const render = ({ output, error }) => {
     .sort((a, b) => a.start.localeCompare(b.start))
     .slice(0, 3);
 
-  // 25일 이후 다음 달 첫 주 미리보기
-  let nextMonthPreview = "";
-  if (todayDate >= 25) {
-    const nm = month === 11 ? 0 : month + 1;
-    const ny = month === 11 ? year + 1 : year;
-    const items = [];
-    for (let d = 1; d <= 7; d++) {
-      const k = fmtKey(ny, nm, d);
-      const fam = familyByDay[k];
-      const l = workTimeOnly(loganShifts[k]);
-      const r = workTimeOnly(lillyShifts[k]);
-      if (fam && fam.spanType !== "mid") {
-        items.push(`${nm + 1}/${d} ${fam.ev.title}`);
-      } else if (l || r) {
-        items.push(`${nm + 1}/${d} ${l || "휴"}/${r || "휴"}`);
+  // 오늘 이후 이번 달 근무 시간이 서로 다른 날들 모으기 (이른 시간순)
+  const diffShiftDays = [];
+  for (let d = todayDate; d <= daysInMonth; d++) {
+    const k = fmtKey(year, month, d);
+    const lEntry = loganShifts[k];
+    const rEntry = lillyShifts[k];
+    const lTxt = workTimeOnly(lEntry);
+    const rTxt = workTimeOnly(rEntry);
+    if (!lTxt && !rTxt) continue;
+    if (lTxt === rTxt) continue;
+
+    const lMin = toMinutes(lEntry);
+    const rMin = toMinutes(rEntry);
+    const dt = new Date(k + "T00:00:00");
+    const dow = WEEK_FULL[dt.getDay()];
+
+    let first, second;
+    if (lMin !== null && rMin !== null) {
+      if (lMin <= rMin) {
+        first = { who: "로건", time: lTxt, color: "#60B5FF" };
+        second = { who: "릴리", time: rTxt, color: "#FF6B81" };
+      } else {
+        first = { who: "릴리", time: rTxt, color: "#FF6B81" };
+        second = { who: "로건", time: lTxt, color: "#60B5FF" };
       }
-      if (items.length >= 2) break;
+    } else if (lTxt) {
+      first = { who: "로건", time: lTxt, color: "#60B5FF" };
+      second = { who: "릴리", time: "휴무", color: "rgba(255,255,255,0.45)" };
+    } else {
+      first = { who: "릴리", time: rTxt, color: "#FF6B81" };
+      second = { who: "로건", time: "휴무", color: "rgba(255,255,255,0.45)" };
     }
-    if (items.length > 0) {
-      nextMonthPreview = `${nm + 1}월 첫 주: ${items.join(" · ")}`;
-    }
+
+    const gap = lMin !== null && rMin !== null ? Math.abs(lMin - rMin) : 0;
+    diffShiftDays.push({
+      key: k,
+      label: `${month + 1}/${d}(${dow})`,
+      first,
+      second,
+      bigGap: gap >= 120,
+    });
   }
 
   return (
     <div style={styles.glass}>
-      {/* 유리 반사광 하이라이트 */}
       <div style={styles.specular} />
 
       {/* 헤더 */}
@@ -212,7 +231,7 @@ export const render = ({ output, error }) => {
         ))}
       </div>
 
-      {/* 날짜 그리드 */}
+      {/* 날짜 그리드 — 근무 두 줄 시간순 배치 */}
       <div style={styles.grid}>
         {cells.map((day, idx) => {
           if (!day) return <div key={`e-${idx}`} style={styles.cell} />;
@@ -222,18 +241,31 @@ export const render = ({ output, error }) => {
           const isPast = key < todayKey;
           const colIdx = idx % 7;
 
-          const loganTxt = workTimeOnly(loganShifts[key]);
-          const lillyTxt = workTimeOnly(lillyShifts[key]);
-          const fam = familyByDay[key];
-
-          // 둘 다 출근도 가족 일정도 없는 날 = 공동 휴무
-          const isJointOff = !loganTxt && !lillyTxt && !fam;
-
-          // 출근 시간 2시간(120분) 이상 차이
-          const lMin = toMinutes(loganShifts[key]);
-          const rMin = toMinutes(lillyShifts[key]);
+          const lEntry = loganShifts[key];
+          const rEntry = lillyShifts[key];
+          const loganTxt = workTimeOnly(lEntry);
+          const lillyTxt = workTimeOnly(rEntry);
+          const lMin = toMinutes(lEntry);
+          const rMin = toMinutes(rEntry);
           const bigGap = lMin !== null && rMin !== null && Math.abs(lMin - rMin) >= 120;
 
+          // 출근 시간순 정렬 (이른 사람 위, 늦은 사람 아래; 같으면 로건 위)
+          const shiftLines = [];
+          if (loganTxt && lillyTxt) {
+            if (lMin <= rMin) {
+              shiftLines.push({ time: loganTxt, color: "#60B5FF" });
+              shiftLines.push({ time: lillyTxt, color: "#FF6B81" });
+            } else {
+              shiftLines.push({ time: lillyTxt, color: "#FF6B81" });
+              shiftLines.push({ time: loganTxt, color: "#60B5FF" });
+            }
+          } else if (loganTxt) {
+            shiftLines.push({ time: loganTxt, color: "#60B5FF" });
+          } else if (lillyTxt) {
+            shiftLines.push({ time: lillyTxt, color: "#FF6B81" });
+          }
+
+          const fam = familyByDay[key];
           let spanStyle = null;
           if (fam) {
             const st = fam.spanType;
@@ -277,33 +309,20 @@ export const render = ({ output, error }) => {
                 </span>
               </div>
 
+              {/* 근무 두 줄 (이른 시간 위 -> 늦은 시간 아래) */}
               <div style={styles.shiftSlot}>
-                {(loganTxt || lillyTxt) && (
-                  <div style={styles.shiftLine}>
-                    {loganTxt && (
-                      <span
-                        style={{
-                          ...styles.shiftItem,
-                          color: "#60B5FF",
-                          ...(bigGap ? { textDecoration: "underline", textUnderlineOffset: "2px" } : {}),
-                        }}
-                      >
-                        {loganTxt}
-                      </span>
-                    )}
-                    {lillyTxt && (
-                      <span
-                        style={{
-                          ...styles.shiftItem,
-                          color: "#FF6B81",
-                          ...(bigGap ? { textDecoration: "underline", textUnderlineOffset: "2px" } : {}),
-                        }}
-                      >
-                        {lillyTxt}
-                      </span>
-                    )}
+                {shiftLines.map((line, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      ...styles.shiftLineText,
+                      color: line.color,
+                      ...(bigGap ? { textDecoration: "underline", textUnderlineOffset: "1.5px" } : {}),
+                    }}
+                  >
+                    {line.time}
                   </div>
-                )}
+                ))}
               </div>
 
               <div style={styles.familySlot}>
@@ -314,30 +333,58 @@ export const render = ({ output, error }) => {
         })}
       </div>
 
-      {/* 하단 가족 일정 + D-Day + 다음 달 예고 */}
-      {(upcomingFamily.length > 0 || nextMonthPreview) && (
-        <div style={styles.footer}>
-          {upcomingFamily.map((ev, i) => {
-            const s = ev.start.split("-");
-            const e = (ev.end || ev.start).split("-");
-            const range =
-              ev.start === ev.end || !ev.end
-                ? `${Number(s[1])}/${Number(s[2])}`
-                : `${Number(s[1])}/${Number(s[2])}–${Number(e[2])}`;
-            const dLeft = diffDays(todayKey, ev.start);
-            const dLabel = dLeft > 0 ? `D-${dLeft}` : dLeft === 0 ? "D-Day" : "진행중";
-            return (
-              <div key={i} style={styles.footerRow}>
-                <span style={styles.footerBar} />
-                <span style={styles.footerDate}>{range}</span>
-                <span style={styles.footerTitle}>{ev.title}</span>
-                <span style={styles.dDay}>{dLabel}</span>
-              </div>
-            );
-          })}
-          {nextMonthPreview && (
-            <div style={styles.nextMonthNote}>{nextMonthPreview}</div>
-          )}
+      {/* 하단 1: 가족 일정 */}
+      {upcomingFamily.length > 0 && (
+        <div style={styles.footerSection}>
+          <span style={styles.sectionBadge}>가족</span>
+          <div style={styles.footerItems}>
+            {upcomingFamily.map((ev, i) => {
+              const s = ev.start.split("-");
+              const e = (ev.end || ev.start).split("-");
+              const range =
+                ev.start === ev.end || !ev.end
+                  ? `${Number(s[1])}/${Number(s[2])}`
+                  : `${Number(s[1])}/${Number(s[2])}–${Number(e[2])}`;
+              const dLeft = diffDays(todayKey, ev.start);
+              const dLabel = dLeft > 0 ? `D-${dLeft}` : dLeft === 0 ? "D-Day" : "진행중";
+              return (
+                <div key={i} style={styles.footerRow}>
+                  <span style={styles.footerDate}>{range}</span>
+                  <span style={styles.footerTitle}>{ev.title}</span>
+                  <span style={styles.dDay}>{dLabel}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 하단 2: 근무 시간 다른 날 구분 */}
+      {diffShiftDays.length > 0 && (
+        <div style={styles.diffSection}>
+          <span style={{ ...styles.sectionBadge, color: "rgba(255, 255, 255, 0.65)" }}>
+            시간차
+          </span>
+          <div style={styles.diffItems}>
+            {diffShiftDays.map((item) => (
+              <span
+                key={item.key}
+                style={{
+                  ...styles.diffChip,
+                  ...(item.bigGap ? styles.diffChipBig : {}),
+                }}
+              >
+                <span style={styles.diffDate}>{item.label}</span>
+                <span style={{ color: item.first.color, fontWeight: 600 }}>
+                  {item.first.time}
+                </span>
+                <span style={styles.diffSep}>·</span>
+                <span style={{ color: item.second.color, fontWeight: 600 }}>
+                  {item.second.time}
+                </span>
+              </span>
+            ))}
+          </div>
         </div>
       )}
 
@@ -452,11 +499,11 @@ const styles = {
   grid: {
     display: "grid",
     gridTemplateColumns: "repeat(7, 1fr)",
-    rowGap: "2px",
+    rowGap: "3px",
     columnGap: "0px",
   },
   cell: {
-    height: "38px",
+    height: "48px",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -491,33 +538,18 @@ const styles = {
     fontWeight: 700,
   },
   shiftSlot: {
-    height: "11px",
+    height: "21px",
     display: "flex",
+    flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
+    gap: "1px",
   },
-  shiftLine: {
-    display: "flex",
-    alignItems: "center",
-    gap: "4px",
-    whiteSpace: "nowrap",
-  },
-  shiftItem: {
+  shiftLineText: {
     fontSize: "9.5px",
     fontWeight: 600,
-    letterSpacing: "-0.3px",
-  },
-  sDot: {
-    width: "4px",
-    height: "4px",
-    borderRadius: "50%",
-    flexShrink: 0,
-  },
-  offDot: {
-    width: "4px",
-    height: "4px",
-    borderRadius: "50%",
-    background: "rgba(48, 209, 88, 0.85)",
+    lineHeight: "10px",
+    letterSpacing: "-0.2px",
   },
   familySlot: {
     height: "4px",
@@ -525,29 +557,45 @@ const styles = {
     display: "flex",
     alignItems: "center",
   },
-  footer: {
+  footerSection: {
     marginTop: "10px",
     paddingTop: "8px",
     borderTop: "1px solid rgba(255, 255, 255, 0.16)",
     display: "flex",
+    alignItems: "flex-start",
+    gap: "10px",
+    paddingLeft: "4px",
+    paddingRight: "4px",
+  },
+  diffSection: {
+    marginTop: "7px",
+    paddingTop: "7px",
+    borderTop: "1px solid rgba(255, 255, 255, 0.10)",
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "10px",
+    paddingLeft: "4px",
+    paddingRight: "4px",
+  },
+  sectionBadge: {
+    fontSize: "10px",
+    fontWeight: 700,
+    color: "#FFD280",
+    minWidth: "32px",
+    paddingTop: "1.5px",
+    flexShrink: 0,
+  },
+  footerItems: {
+    display: "flex",
     alignItems: "center",
     flexWrap: "wrap",
     gap: "12px",
-    paddingLeft: "4px",
-    paddingRight: "4px",
   },
   footerRow: {
     display: "inline-flex",
     alignItems: "center",
     gap: "5px",
     fontSize: "11px",
-  },
-  footerBar: {
-    width: "8px",
-    height: "3px",
-    borderRadius: "2px",
-    background: "#FFB340",
-    flexShrink: 0,
   },
   footerDate: {
     color: "#FFD280",
@@ -566,10 +614,29 @@ const styles = {
     borderRadius: "999px",
     textShadow: "none",
   },
-  nextMonthNote: {
-    width: "100%",
+  diffItems: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "8px",
+  },
+  diffChip: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "3px",
     fontSize: "10px",
-    color: "rgba(255, 255, 255, 0.68)",
+  },
+  diffChipBig: {
+    background: "rgba(255, 210, 128, 0.14)",
+    padding: "1px 5px",
+    borderRadius: "6px",
+  },
+  diffDate: {
+    color: "rgba(255, 255, 255, 0.72)",
+    fontWeight: 500,
+  },
+  diffSep: {
+    color: "rgba(255, 255, 255, 0.30)",
   },
   error: {
     marginTop: "6px",
