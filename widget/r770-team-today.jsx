@@ -9,9 +9,9 @@ printf "{\\"shiftsData\\":%s,\\"prefsData\\":%s}" "$S" "$P"
 export const refreshFrequency = 1800000;
 
 export const className = `
-  top: 416px;
+  top: 400px;
   left: 24px;
-  width: 440px;
+  width: 368px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
   color: #ffffff;
   user-select: none;
@@ -239,7 +239,7 @@ const styles = {
   cols: {
     display: "flex",
     alignItems: "stretch",
-    gap: "14px",
+    gap: "12px",
   },
   col: {
     flex: 1,
