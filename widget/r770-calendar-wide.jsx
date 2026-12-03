@@ -18,7 +18,7 @@ export const refreshFrequency = 1800000;
 export const className = `
   top: 24px;
   left: 24px;
-  width: 740px;
+  width: 748px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
   color: #ffffff;
   user-select: none;
@@ -507,9 +507,9 @@ const styles = {
   },
   eventRow: {
     display: "grid",
-    gridTemplateColumns: "3px 38px 42px 1px 1fr",
+    gridTemplateColumns: "3px 38px 48px 1px 1fr",
     alignItems: "center",
-    gap: "6px",
+    gap: "7px",
     fontSize: "11px",
   },
   eventSep: {
@@ -546,6 +546,7 @@ const styles = {
   eventTitle: {
     color: "rgba(255, 255, 255, 0.94)",
     fontWeight: 500,
+    paddingLeft: "2px",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
