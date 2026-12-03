@@ -4,7 +4,7 @@ export const command = `
 LOAD=$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')
 BATT=$(pmset -g batt 2>/dev/null | grep -Eo '[0-9]+%' | head -n1)
 CHRG=$(pmset -g batt 2>/dev/null | grep -q 'AC Power' && echo "⚡" || echo "")
-NOW=$(date "+%H:%M KST")
+NOW=$(date "+%m/%d %a %H:%M KST")
 echo "$LOAD|$CHRG$BATT|$NOW"
 `;
 
