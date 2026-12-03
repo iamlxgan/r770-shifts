@@ -58,16 +58,20 @@ export const render = ({ output, error }) => {
     memberMap[m.id] = m;
   });
 
+  const hidden = new Set(Array.isArray(prefs.hiddenMembers) ? prefs.hiddenMembers : []);
   const visibleIds = [];
-  if (Array.isArray(prefs.groups) && prefs.groups.length > 0) {
-    prefs.groups.forEach((g) => {
-      (g.members || []).forEach((id) => {
-        if (memberMap[id] && visibleIds.indexOf(id) === -1) visibleIds.push(id);
-      });
+  if (Array.isArray(prefs.memberOrder) && prefs.memberOrder.length > 0) {
+    prefs.memberOrder.forEach((id) => {
+      if (memberMap[id] && !hidden.has(id) && visibleIds.indexOf(id) === -1) {
+        visibleIds.push(id);
+      }
     });
-  } else {
-    members.forEach((m) => visibleIds.push(m.id));
   }
+  members.forEach((m) => {
+    if (!hidden.has(m.id) && visibleIds.indexOf(m.id) === -1) {
+      visibleIds.push(m.id);
+    }
+  });
 
   const customColors = prefs.memberColors || {};
 
