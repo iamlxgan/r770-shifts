@@ -11,7 +11,6 @@ BATT=$(pmset -g batt 2>/dev/null | grep -Eo '[0-9]+%' | head -n1 | tr -d '%')
 CHRG=$(pmset -g batt 2>/dev/null | grep -q 'AC Power' && echo 1 || echo 0)
 CYCLES=$(ioreg -r -c AppleSmartBattery 2>/dev/null | awk '/"CycleCount" =/{print $3; exit}')
 UP=$(uptime 2>/dev/null | sed -E 's/.*up ([^,]+).*/\\1/' | xargs)
-CHIP=$(sysctl -n machdep.cpu.brand_string 2>/dev/null)
 echo "CPU=$CPU"
 echo "GPU=$GPU"
 echo "MEM=$MEM_INFO"
@@ -21,7 +20,6 @@ echo "BATT=$BATT"
 echo "CHRG=$CHRG"
 echo "CYCLES=$CYCLES"
 echo "UP=$UP"
-echo "CHIP=$CHIP"
 ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | while read -r pct name; do
   echo "TOP=$pct|$name"
 done
@@ -33,16 +31,25 @@ export const className = `
   top: 232px;
   right: 24px;
   width: 218px;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
-  color: #ffffff;
+  font-family: "SF Mono", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace;
+  color: #c9d1d9;
   user-select: none;
   -webkit-font-smoothing: antialiased;
 `;
 
+function asciiBar(pct, len = 18) {
+  const clamped = Math.min(100, Math.max(0, Math.round(pct)));
+  const filled = Math.round((clamped / 100) * len);
+  return {
+    on: "|".repeat(filled),
+    off: ".".repeat(Math.max(0, len - filled)),
+  };
+}
+
 function barColor(pct) {
-  if (pct >= 80) return "#FF5E6C";
-  if (pct >= 55) return "#FFD280";
-  return "#60B5FF";
+  if (pct >= 80) return "#ff7b72";
+  if (pct >= 55) return "#d29922";
+  return "#3fb950";
 }
 
 export const render = ({ output, error }) => {
@@ -59,7 +66,6 @@ export const render = ({ output, error }) => {
   let charging = false;
   let cycles = "";
   let up = "";
-  let chip = "Mac";
   const tops = [];
 
   (output || "").split("\n").forEach((line) => {
@@ -84,7 +90,6 @@ export const render = ({ output, error }) => {
     else if (k === "CHRG") charging = v === "1";
     else if (k === "CYCLES") cycles = v;
     else if (k === "UP") up = v;
-    else if (k === "CHIP" && v) chip = v.replace("Apple ", "");
     else if (k === "TOP" && v) {
       const bar = v.indexOf("|");
       if (bar >= 0) {
@@ -97,64 +102,76 @@ export const render = ({ output, error }) => {
   });
 
   const metrics = [
-    { label: "CPU", val: `${cpu}%`, pct: cpu },
-    { label: "GPU", val: `${gpu}%`, pct: gpu },
+    { label: "CPU", val: `${cpu}%`, pct: cpu, color: barColor(cpu) },
+    { label: "GPU", val: `${gpu}%`, pct: gpu, color: "#58a6ff" },
     {
       label: "RAM",
       val: `${memUsed}/${memTotal}G`,
       pct: memPct,
+      color: barColor(memPct),
     },
     {
       label: "SSD",
       val: `${diskUsed}/${diskTotal}`,
       pct: diskPct,
+      color: "#bc8cff",
     },
   ];
 
   return (
     <div
-      style={styles.glass}
+      style={styles.terminal}
       title="Open Activity Monitor"
       onClick={() => run('open -a "Activity Monitor"')}
     >
-      <div style={styles.specular} />
+      <div style={styles.scanlines} />
 
-      <div style={styles.header}>
-        <span style={styles.title}>Macintosh</span>
+      <div style={styles.titleBar}>
+        <div style={styles.dots}>
+          <span style={{ ...styles.dot, background: "#FF5F56" }} />
+          <span style={{ ...styles.dot, background: "#FFBD2E" }} />
+          <span style={{ ...styles.dot, background: "#27C93F" }} />
+          <span style={styles.titleText}>btop — zsh</span>
+        </div>
         <span
           style={styles.refreshBtn}
           title="Refresh stats"
           onClick={(e) => {
             e.stopPropagation();
-            run('touch "$HOME/Library/Application Support/Übersicht/widgets/r770-mac-stats.jsx"');
+            run(
+              'touch "$HOME/Library/Application Support/Übersicht/widgets/r770-mac-stats.jsx"'
+            );
           }}
         >
           ↻
         </span>
       </div>
 
+      <div style={styles.secTag}>── sys.metrics</div>
+
       <div style={styles.metrics}>
-        {metrics.map((m) => (
-          <div key={m.label} style={styles.metricRow}>
-            <div style={styles.labelLine}>
-              <span style={styles.label}>{m.label}</span>
-              <span style={styles.val}>{m.val}</span>
+        {metrics.map((m) => {
+          const b = asciiBar(m.pct, 17);
+          return (
+            <div key={m.label} style={styles.metricRow}>
+              <div style={styles.labelLine}>
+                <span style={styles.label}>{m.label}</span>
+                <span style={styles.val}>{m.val}</span>
+              </div>
+              <div style={styles.asciiLine}>
+                <span style={styles.bracket}>[</span>
+                <span style={{ color: m.color }}>{b.on}</span>
+                <span style={styles.barOff}>{b.off}</span>
+                <span style={styles.bracket}>]</span>
+              </div>
             </div>
-            <div style={styles.track}>
-              <div
-                style={{
-                  ...styles.fill,
-                  width: `${Math.min(100, Math.max(2, m.pct))}%`,
-                }}
-              />
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {tops.length > 0 && (
         <div style={styles.section}>
-          <div style={styles.subTitle}>Top Apps</div>
+          <div style={styles.secTag}>── top.proc</div>
           <div style={styles.topList}>
             {tops.map((t, i) => (
               <div key={i} style={styles.topRow}>
@@ -168,18 +185,18 @@ export const render = ({ output, error }) => {
 
       <div style={styles.footer}>
         <div style={styles.footLine}>
-          <span style={styles.footKey}>Swap</span>
+          <span style={styles.footKey}>SWAP</span>
           <span style={styles.footVal}>{swap}</span>
         </div>
         <div style={styles.footLine}>
-          <span style={styles.footKey}>Battery</span>
+          <span style={styles.footKey}>BATT</span>
           <span style={styles.footVal}>
-            {charging ? "⚡ " : ""}
+            {charging ? "⚡" : ""}
             {batt}%{cycles ? ` · ${cycles}cy` : ""}
           </span>
         </div>
         <div style={styles.footLine}>
-          <span style={styles.footKey}>Uptime</span>
+          <span style={styles.footKey}>UP</span>
           <span style={styles.footVal}>{up}</span>
         </div>
       </div>
@@ -190,157 +207,161 @@ export const render = ({ output, error }) => {
 };
 
 const styles = {
-  glass: {
+  terminal: {
     position: "relative",
     overflow: "hidden",
-    borderRadius: "24px",
-    padding: "16px 16px 14px",
+    borderRadius: "20px",
+    padding: "12px 14px 12px",
     minHeight: "328px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
     background:
-      "linear-gradient(155deg, rgba(28, 34, 46, 0.46) 0%, rgba(20, 24, 34, 0.40) 100%)",
-    backdropFilter: "blur(20px) saturate(160%)",
-    WebkitBackdropFilter: "blur(20px) saturate(160%)",
-    border: "1px solid rgba(255, 255, 255, 0.34)",
+      "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
+    backdropFilter: "blur(20px) saturate(140%)",
+    WebkitBackdropFilter: "blur(20px) saturate(140%)",
+    border: "1px solid rgba(63, 185, 80, 0.28)",
     boxShadow:
-      "0 20px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.46)",
-    textShadow: "0 1px 3px rgba(0, 0, 0, 0.45)",
+      "0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16)",
     cursor: "pointer",
   },
-  specular: {
+  scanlines: {
     position: "absolute",
-    top: 0,
-    left: "18px",
-    right: "55%",
-    height: "1.5px",
+    inset: 0,
     background:
-      "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.72) 50%, rgba(255,255,255,0) 100%)",
+      "repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px)",
     pointerEvents: "none",
   },
-  header: {
+  titleBar: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: "10px",
+    paddingBottom: "8px",
+    marginBottom: "8px",
+    borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
   },
-  title: {
-    fontSize: "13.5px",
-    fontWeight: 700,
-    letterSpacing: "-0.2px",
-    color: "#ffffff",
+  dots: {
+    display: "flex",
+    alignItems: "center",
+    gap: "5px",
+  },
+  dot: {
+    width: "7px",
+    height: "7px",
+    borderRadius: "50%",
+  },
+  titleText: {
+    marginLeft: "4px",
+    fontSize: "10px",
+    color: "#8b949e",
   },
   refreshBtn: {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    width: "18px",
-    height: "18px",
-    borderRadius: "50%",
-    background: "rgba(255, 255, 255, 0.12)",
-    color: "rgba(255, 255, 255, 0.86)",
-    fontSize: "11px",
-    fontWeight: 700,
+    width: "17px",
+    height: "17px",
+    borderRadius: "4px",
+    background: "rgba(255, 255, 255, 0.08)",
+    color: "#8b949e",
+    fontSize: "10.5px",
     cursor: "pointer",
+  },
+  secTag: {
+    fontSize: "9.5px",
+    fontWeight: 600,
+    color: "#6e7681",
+    marginBottom: "6px",
   },
   metrics: {
     display: "flex",
     flexDirection: "column",
-    gap: "9px",
+    gap: "7px",
   },
   metricRow: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: "2px",
   },
   labelLine: {
     display: "flex",
     alignItems: "baseline",
     justifyContent: "space-between",
+    fontSize: "10px",
   },
   label: {
-    fontSize: "10.5px",
-    fontWeight: 600,
-    color: "rgba(255, 255, 255, 0.72)",
+    fontWeight: 700,
+    color: "#8b949e",
   },
   val: {
+    fontWeight: 600,
+    color: "#e6edf3",
+  },
+  asciiLine: {
     fontSize: "10.5px",
-    fontWeight: 700,
-    color: "#ffffff",
+    lineHeight: 1.1,
+    letterSpacing: "0.4px",
+    whiteSpace: "nowrap",
   },
-  track: {
-    height: "5px",
-    borderRadius: "3px",
-    background: "rgba(255, 255, 255, 0.14)",
-    overflow: "hidden",
+  bracket: {
+    color: "#6e7681",
   },
-  fill: {
-    height: "100%",
-    borderRadius: "3px",
-    background: "rgba(255, 255, 255, 0.68)",
+  barOff: {
+    color: "rgba(255, 255, 255, 0.16)",
   },
   section: {
-    marginTop: "12px",
-    paddingTop: "10px",
-    borderTop: "1px solid rgba(255, 255, 255, 0.12)",
-  },
-  subTitle: {
-    fontSize: "9.5px",
-    fontWeight: 600,
-    color: "rgba(255, 255, 255, 0.55)",
-    marginBottom: "6px",
-    letterSpacing: "0.2px",
+    marginTop: "10px",
+    paddingTop: "8px",
+    borderTop: "1px solid rgba(255, 255, 255, 0.08)",
   },
   topList: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: "3px",
   },
   topRow: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    fontSize: "10.5px",
+    fontSize: "10px",
     gap: "6px",
   },
   topName: {
-    color: "rgba(255, 255, 255, 0.90)",
-    fontWeight: 500,
+    color: "#c9d1d9",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
   topPct: {
-    color: "rgba(255, 255, 255, 0.72)",
+    color: "#3fb950",
     fontWeight: 600,
     flexShrink: 0,
   },
   footer: {
     marginTop: "10px",
-    paddingTop: "9px",
-    borderTop: "1px solid rgba(255, 255, 255, 0.12)",
+    paddingTop: "8px",
+    borderTop: "1px solid rgba(255, 255, 255, 0.08)",
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: "3px",
   },
   footLine: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    fontSize: "10px",
+    fontSize: "9.5px",
   },
   footKey: {
-    color: "rgba(255, 255, 255, 0.58)",
-    fontWeight: 500,
+    color: "#6e7681",
+    fontWeight: 600,
   },
   footVal: {
-    color: "rgba(255, 255, 255, 0.90)",
+    color: "#c9d1d9",
     fontWeight: 600,
   },
   error: {
-    marginTop: "6px",
+    marginTop: "4px",
     fontSize: "9px",
-    color: "#ff8a80",
+    color: "#ff7b72",
   },
 };
