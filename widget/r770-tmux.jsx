@@ -11,7 +11,7 @@ echo "$LOAD|$CHRG$BATT|$NOW"
 export const refreshFrequency = 30000;
 
 export const className = `
-  bottom: 12px;
+  bottom: 84px;
   left: 24px;
   right: 24px;
   font-family: "SF Mono", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace;
