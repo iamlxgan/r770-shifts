@@ -30,8 +30,8 @@ done
 export const refreshFrequency = 300000;
 
 export const className = `
-  top: 24px;
-  left: 786px;
+  top: 232px;
+  right: 24px;
   width: 218px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
   color: #ffffff;

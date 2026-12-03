@@ -4,8 +4,8 @@ export const command = "";
 export const refreshFrequency = 15000;
 
 export const className = `
-  top: 400px;
-  left: 786px;
+  top: 24px;
+  right: 24px;
   width: 218px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
   color: #ffffff;
