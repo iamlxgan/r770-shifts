@@ -161,10 +161,12 @@ export const render = ({ output, error }) => {
 
   const monthPrefix = `${year}-${pad(month + 1)}-`;
   const monthEndKey = fmtKey(year, month, daysInMonth);
-  const upcomingEvents = familyEvents
+  const monthEvents = familyEvents
     .filter((ev) => (ev.end || ev.start) >= monthPrefix && ev.start <= monthEndKey)
-    .sort((a, b) => a.start.localeCompare(b.start))
-    .slice(0, 10);
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const pastEvents = monthEvents.filter((ev) => (ev.end || ev.start) < todayKey).slice(-3);
+  const futureEvents = monthEvents.filter((ev) => (ev.end || ev.start) >= todayKey).slice(0, 8);
+  const upcomingEvents = pastEvents.concat(futureEvents);
 
   const allWorkKeys = Object.keys(loganShifts)
     .concat(Object.keys(lillyShifts))
