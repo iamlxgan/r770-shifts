@@ -33,6 +33,33 @@ if [ "$NEED_SLOW" -eq 1 ]; then
   var fast = fetchJson("https://textdb.dev/api/data/4ccae21c-6cb1-453f-aa64-637a3b1152e6", {});
   var wttr = fetchJson("https://wttr.in/Hanam?format=j1", null);
   var aq = fetchJson("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=37.5393&longitude=127.2148&current=pm2_5", null);
+  var tickers = [
+    ["AAPL", "AAPL", "$"],
+    ["TSLA", "TSLA", "$"],
+    ["NVDA", "NVDA", "$"],
+    ["005930.KS", "삼성전자", "₩"],
+    ["000660.KS", "하이닉스", "₩"],
+    ["KRW=X", "USD/KRW", "₩"]
+  ];
+  var markets = [];
+  tickers.forEach(function(tk) {
+    try {
+      var req = $.NSMutableURLRequest.requestWithURL($.NSURL.URLWithString("https://query1.finance.yahoo.com/v8/finance/chart/" + tk[0] + "?interval=1d&range=2d"));
+      req.setValueForHTTPHeaderField("Mozilla/5.0", "User-Agent");
+      var data = $.NSURLConnection.sendSynchronousRequestReturningResponseError(req, null, null);
+      if (data) {
+        var str = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
+        var j = JSON.parse(str);
+        var m = j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
+        if (m && m.regularMarketPrice) {
+          var p = Number(m.regularMarketPrice);
+          var prev = Number(m.chartPreviousClose || p);
+          var chg = prev ? ((p - prev) / prev) * 100 : 0;
+          markets.push({ sym: tk[0], name: tk[1], cur: tk[2], price: p, chg: chg });
+        }
+      }
+    } catch (e) {}
+  });
   var feed = [];
   try {
     var rss = fetchStr("https://feeds.macrumors.com/MacRumors-All");
@@ -50,7 +77,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
       if (obj && obj.title) feed.push({ tag: "HN " + (obj.score ? "▲" + obj.score : ""), title: obj.title, url: obj.url || ("https://news.ycombinator.com/item?id=" + id) });
     });
   } catch (e) {}
-  JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, fast: fast, wttr: wttr, aq: aq, feed: feed });
+  JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, fast: fast, wttr: wttr, aq: aq, markets: markets, feed: feed });
   ' > "$SLOW_TMP" 2>/dev/null && mv "$SLOW_TMP" "$SLOW_CACHE") >/dev/null 2>&1 &
 fi
 
@@ -214,6 +241,9 @@ export const render = ({ output, error }) => {
   const fastData = slow.fast || {};
   const wttr = slow.wttr || null;
   const aq = slow.aq || null;
+  const markets = slow.markets || [];
+  const fx = markets.find((m) => m.sym === "KRW=X");
+  const stocks = markets.filter((m) => m.sym !== "KRW=X");
   const feed = slow.feed || [];
   const rem = root.rem || { total: 0, items: [] };
   const sys = root.sys || {};
@@ -426,7 +456,7 @@ export const render = ({ output, error }) => {
         {/* CENTER COL */}
         <div style={S.col}>
           {/* [02] FASTING */}
-          <div style={{ ...S.panel, flex: "0 0 108px" }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
+          <div style={{ ...S.panel, flex: "0 0 92px" }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>[02]</span>
@@ -435,7 +465,7 @@ export const render = ({ output, error }) => {
               <span style={S.badge}>{isEating ? "EATING" : "FASTING"}</span>
             </div>
             <div style={S.fastRow}>
-              <span style={{ color: isEating ? "#58a6ff" : "#3fb950", fontWeight: 700, fontSize: "13px" }}>
+              <span style={{ color: isEating ? "#58a6ff" : "#3fb950", fontWeight: 700, fontSize: "12.5px" }}>
                 {remH}h {pad(remM)}m left
               </span>
               <span style={S.muted}>KCAL {loganKcal}</span>
@@ -446,11 +476,40 @@ export const render = ({ output, error }) => {
             </div>
           </div>
 
-          {/* [03] REMINDERS */}
-          <div style={{ ...S.panel, flex: 1 }}>
+          {/* [03] MARKETS */}
+          <div style={{ ...S.panel, flex: "0 0 138px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>[03]</span>
+                <span style={S.pTitle}>markets</span>
+              </div>
+              <span style={S.badge}>{fx ? `₩${Math.round(fx.price).toLocaleString()}` : "FX --"}</span>
+            </div>
+            <div style={S.listBody}>
+              {stocks.length === 0 ? (
+                <div style={S.lineRow}><span style={S.muted}>loading tickers...</span></div>
+              ) : (
+                stocks.map((st, i) => {
+                  const up = st.chg >= 0;
+                  const pStr = st.cur === "₩" ? `${Math.round(st.price).toLocaleString()}원` : `$${st.price.toFixed(2)}`;
+                  const cStr = `${up ? "+" : ""}${st.chg.toFixed(2)}%`;
+                  return (
+                    <div key={i} style={S.lineRow} onClick={() => run(`open "https://finance.yahoo.com/quote/${st.sym}"`)}>
+                      <span style={{ color: "#e6edf3", fontWeight: 600, width: "62px", flexShrink: 0 }}>{st.name}</span>
+                      <span style={{ color: "#c9d1d9", flex: 1, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{pStr}</span>
+                      <span style={{ color: up ? "#3fb950" : "#ff7b72", fontWeight: 700, width: "54px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cStr}</span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* [04] REMINDERS */}
+          <div style={{ ...S.panel, flex: 1 }}>
+            <div style={S.pHead}>
+              <div style={S.pLeft}>
+                <span style={S.idx}>[04]</span>
                 <span style={S.pTitle} onClick={() => run('open -a "Reminders"')}>reminders</span>
               </div>
               <span style={S.badge}>{rem.total} OPEN</span>
@@ -469,11 +528,11 @@ export const render = ({ output, error }) => {
             </div>
           </div>
 
-          {/* [04] TECH.LOG */}
-          <div style={{ ...S.panel, flex: 1 }}>
+          {/* [05] TECH.LOG */}
+          <div style={{ ...S.panel, flex: 0.9 }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[04]</span>
+                <span style={S.idx}>[05]</span>
                 <span style={S.pTitle}>tech.log</span>
               </div>
               <span style={S.badge}>200 OK</span>
@@ -491,11 +550,11 @@ export const render = ({ output, error }) => {
 
         {/* RIGHT COL */}
         <div style={S.col}>
-          {/* [05] WEATHER */}
+          {/* [06] WEATHER */}
           <div style={{ ...S.panel, flex: "0 0 148px" }} onClick={() => run('open "https://weather.naver.com/"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[05]</span>
+                <span style={S.idx}>[06]</span>
                 <span style={S.pTitle}>weather</span>
               </div>
               <span style={S.badge}>HANAM</span>
@@ -518,11 +577,11 @@ export const render = ({ output, error }) => {
             </div>
           </div>
 
-          {/* [06] BTOP + NET */}
+          {/* [07] BTOP + NET */}
           <div style={{ ...S.panel, flex: 1.25 }} onClick={() => run('open -a "Activity Monitor"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[06]</span>
+                <span style={S.idx}>[07]</span>
                 <span style={S.pTitle}>btop · net</span>
               </div>
               <span style={S.muted}>{sys.lip || "-"}</span>
@@ -542,20 +601,20 @@ export const render = ({ output, error }) => {
             </div>
           </div>
 
-          {/* [07] TTY0 */}
+          {/* [08] TTY0 */}
           <div style={{ ...S.panel, flex: 1 }} onClick={() => run('open -a "Terminal"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[07]</span>
+                <span style={S.idx}>[08]</span>
                 <span style={S.pTitle}>tty0</span>
               </div>
               <span style={S.badge}>● LIVE</span>
             </div>
             <div style={S.listBody}>
-              {hist.slice(-3).map((h, i) => (
+              {hist.slice(-5).map((h, i) => (
                 <div key={`h-${i}`} style={S.lineRow}><span style={S.idx}>$</span><span style={S.lineTxt}>{h}</span></div>
               ))}
-              {socks.slice(0, 3).map((s, i) => (
+              {socks.slice(0, 4).map((s, i) => (
                 <div key={`s-${i}`} style={S.lineRow}><span style={{ color: "#58a6ff" }}>[TCP]</span><span style={S.lineTxt}>{s}</span></div>
               ))}
             </div>
