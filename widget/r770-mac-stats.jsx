@@ -25,7 +25,7 @@ ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | while read -r pct name; do
 done
 `;
 
-export const refreshFrequency = 300000;
+export const refreshFrequency = 5000;
 
 export const className = `
   top: 232px;
