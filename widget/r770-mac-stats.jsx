@@ -1,7 +1,7 @@
 import { run } from "uebersicht";
 
 export const command = `
-CPU=$(top -l 1 -n 0 2>/dev/null | grep "CPU usage" | awk '{print $3+$5}')
+CPU=$(ps -A -o %cpu= 2>/dev/null | awk '{s+=$1} END {printf "%.0f", s/8}')
 GPU=$(ioreg -r -d 1 -w 0 -c "IOAccelerator" 2>/dev/null | tr ',' '\n' | grep '"Device Utilization %"' | head -n1 | awk -F= '{print $2}')
 TOTAL_MEM=$(sysctl -n hw.memsize 2>/dev/null)
 MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" '/page size of/{ps=$8} /Pages active/{gsub(/\./,"",$3);a=$3} /Pages wired down/{gsub(/\./,"",$4);w=$4} /Pages occupied by compressor/{gsub(/\./,"",$5);c=$5} END{used=(a+w+c)*ps/1073741824; tot=total/1073741824; pct=(tot>0)?(used/tot*100):0; printf "%.1f|%.0f|%.0f", used, tot, pct}')
@@ -27,7 +27,7 @@ ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | while read -r pct name; do
 done
 `;
 
-export const refreshFrequency = 15000;
+export const refreshFrequency = 60000;
 
 export const className = `
   top: 24px;
@@ -97,19 +97,17 @@ export const render = ({ output, error }) => {
   });
 
   const metrics = [
-    { label: "CPU", val: `${cpu}%`, pct: cpu, color: barColor(cpu) },
-    { label: "GPU", val: `${gpu}%`, pct: gpu, color: "#65D882" },
+    { label: "CPU", val: `${cpu}%`, pct: cpu },
+    { label: "GPU", val: `${gpu}%`, pct: gpu },
     {
       label: "RAM",
       val: `${memUsed}/${memTotal}G`,
       pct: memPct,
-      color: barColor(memPct),
     },
     {
       label: "SSD",
       val: `${diskUsed}/${diskTotal}`,
       pct: diskPct,
-      color: "#C98BFF",
     },
   ];
 
@@ -122,7 +120,7 @@ export const render = ({ output, error }) => {
       <div style={styles.specular} />
 
       <div style={styles.header}>
-        <span style={styles.title}>{chip}</span>
+        <span style={styles.title}>Macintosh</span>
         <span style={styles.liveDot} />
       </div>
 
@@ -138,7 +136,6 @@ export const render = ({ output, error }) => {
                 style={{
                   ...styles.fill,
                   width: `${Math.min(100, Math.max(2, m.pct))}%`,
-                  background: m.color,
                 }}
               />
             </div>
@@ -266,6 +263,7 @@ const styles = {
   fill: {
     height: "100%",
     borderRadius: "3px",
+    background: "rgba(255, 255, 255, 0.68)",
   },
   section: {
     marginTop: "12px",
