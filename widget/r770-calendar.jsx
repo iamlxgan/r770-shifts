@@ -7,9 +7,9 @@ printf "{\\"shiftsData\\":%s,\\"familyData\\":%s}" "$S" "$F"
 export const refreshFrequency = 1800000; // 30분마다 갱신
 
 export const className = `
-  top: 28px;
-  left: 28px;
-  width: 568px;
+  top: 24px;
+  left: 24px;
+  width: 424px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Apple SD Gothic Neo", sans-serif;
   color: #ffffff;
   user-select: none;
@@ -54,13 +54,12 @@ export const render = ({ output, error }) => {
 
   const now = new Date();
   const year = now.getFullYear();
-  const month = now.getMonth(); // 0-indexed
+  const month = now.getMonth();
   const todayDate = now.getDate();
   const todayKey = fmtKey(year, month, todayDate);
 
   const firstDay = new Date(year, month, 1);
-  // 월요일=0 ... 일요일=6
-  const startOffset = (firstDay.getDay() + 6) % 7;
+  const startOffset = (firstDay.getDay() + 6) % 7; // 월~일
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
   const cells = [];
@@ -74,7 +73,6 @@ export const render = ({ output, error }) => {
     cells.push(null);
   }
 
-  // 날짜별 가족 일정 매핑
   const familyByDay = {};
   familyEvents.forEach((ev) => {
     if (!ev.start) return;
@@ -87,7 +85,6 @@ export const render = ({ output, error }) => {
     }
   });
 
-  // 오늘 이후 다가오는 가족 일정 최대 2개
   const upcomingFamily = familyEvents
     .filter((ev) => (ev.end || ev.start) >= todayKey)
     .sort((a, b) => a.start.localeCompare(b.start))
@@ -95,7 +92,6 @@ export const render = ({ output, error }) => {
 
   return (
     <div style={styles.glass}>
-      {/* 상단 유리 광택 하이라이트 */}
       <div style={styles.specular} />
 
       {/* 헤더 */}
@@ -130,10 +126,10 @@ export const render = ({ output, error }) => {
               ...styles.weekDay,
               color:
                 idx === 5
-                  ? "rgba(130, 195, 255, 0.85)"
+                  ? "rgba(130, 195, 255, 0.90)"
                   : idx === 6
-                  ? "rgba(255, 145, 155, 0.85)"
-                  : "rgba(255, 255, 255, 0.62)",
+                  ? "rgba(255, 145, 155, 0.90)"
+                  : "rgba(255, 255, 255, 0.70)",
             }}
           >
             {day}
@@ -150,6 +146,7 @@ export const render = ({ output, error }) => {
 
           const key = fmtKey(year, month, day);
           const isToday = key === todayKey;
+          const isPast = key < todayKey;
           const colIdx = idx % 7;
 
           const loganTxt = shortShift(loganShifts[key]);
@@ -164,6 +161,7 @@ export const render = ({ output, error }) => {
                 ...styles.cell,
                 ...(isToday ? styles.todayCell : {}),
                 ...(hasFamily && !isToday ? styles.familyCell : {}),
+                ...(isPast ? { opacity: 0.46 } : {}),
               }}
             >
               <div style={styles.cellTop}>
@@ -172,35 +170,36 @@ export const render = ({ output, error }) => {
                     ...styles.dayNum,
                     ...(isToday ? styles.todayNum : {}),
                     ...(!isToday && colIdx === 5
-                      ? { color: "rgba(155, 210, 255, 0.92)" }
+                      ? { color: "rgba(155, 210, 255, 0.95)" }
                       : {}),
                     ...(!isToday && colIdx === 6
-                      ? { color: "rgba(255, 160, 170, 0.92)" }
+                      ? { color: "rgba(255, 160, 170, 0.95)" }
                       : {}),
                   }}
                 >
                   {day}
                 </span>
-                {hasFamily && <span style={styles.familyCornerDot} />}
+                {hasFamily && (
+                  <span style={styles.familyTag}>
+                    {fams[0].title.split(" ")[0]}
+                  </span>
+                )}
               </div>
 
-              <div style={styles.pills}>
-                {loganTxt && (
-                  <div style={{ ...styles.pill, ...styles.loganPill }}>
-                    <span style={styles.pillText}>{loganTxt}</span>
-                  </div>
-                )}
-                {lillyTxt && (
-                  <div style={{ ...styles.pill, ...styles.lillyPill }}>
-                    <span style={styles.pillText}>{lillyTxt}</span>
-                  </div>
-                )}
-                {hasFamily && (
-                  <div style={{ ...styles.pill, ...styles.familyPill }}>
-                    <span style={styles.pillText}>{fams[0].title}</span>
-                  </div>
-                )}
-              </div>
+              {(loganTxt || lillyTxt) && (
+                <div style={styles.shiftRow}>
+                  {loganTxt && (
+                    <span style={{ ...styles.pill, ...styles.loganPill }}>
+                      {loganTxt}
+                    </span>
+                  )}
+                  {lillyTxt && (
+                    <span style={{ ...styles.pill, ...styles.lillyPill }}>
+                      {lillyTxt}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
@@ -209,7 +208,7 @@ export const render = ({ output, error }) => {
       {/* 하단 다가오는 가족 일정 */}
       {upcomingFamily.length > 0 && (
         <div style={styles.footer}>
-          <span style={styles.footerLabel}>가족 일정</span>
+          <span style={styles.footerLabel}>가족</span>
           <div style={styles.footerItems}>
             {upcomingFamily.map((ev, i) => {
               const sParts = ev.start.split("-");
@@ -240,206 +239,198 @@ const styles = {
   glass: {
     position: "relative",
     overflow: "hidden",
-    borderRadius: "28px",
-    padding: "22px 22px 18px",
+    borderRadius: "22px",
+    padding: "14px 15px 12px",
     background:
-      "linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.09) 55%, rgba(255, 255, 255, 0.14) 100%)",
-    backdropFilter: "blur(36px) saturate(185%)",
-    WebkitBackdropFilter: "blur(36px) saturate(185%)",
-    border: "1px solid rgba(255, 255, 255, 0.34)",
+      "linear-gradient(155deg, rgba(18, 22, 32, 0.64) 0%, rgba(14, 18, 26, 0.50) 55%, rgba(20, 24, 34, 0.58) 100%)",
+    backdropFilter: "blur(36px) saturate(180%)",
+    WebkitBackdropFilter: "blur(36px) saturate(180%)",
+    border: "1px solid rgba(255, 255, 255, 0.24)",
     boxShadow:
-      "0 24px 60px rgba(0, 0, 0, 0.28), inset 0 1px 1px rgba(255, 255, 255, 0.48), inset 0 -1px 1px rgba(255, 255, 255, 0.10)",
+      "0 20px 48px rgba(0, 0, 0, 0.34), inset 0 1px 1px rgba(255, 255, 255, 0.32), inset 0 -1px 1px rgba(255, 255, 255, 0.08)",
   },
   specular: {
     position: "absolute",
     top: 0,
-    left: "24px",
-    right: "24px",
+    left: "20px",
+    right: "20px",
     height: "1px",
     background:
-      "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%)",
+      "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.48) 50%, rgba(255,255,255,0) 100%)",
     pointerEvents: "none",
   },
   header: {
     display: "flex",
     alignItems: "baseline",
     justifyContent: "space-between",
-    marginBottom: "16px",
-    padding: "0 4px",
+    marginBottom: "10px",
+    padding: "0 3px",
   },
   titleWrap: {
     display: "flex",
     alignItems: "baseline",
-    gap: "8px",
+    gap: "6px",
   },
   yearText: {
-    fontSize: "15px",
+    fontSize: "12px",
     fontWeight: 500,
-    color: "rgba(255, 255, 255, 0.68)",
+    color: "rgba(255, 255, 255, 0.65)",
     letterSpacing: "-0.2px",
   },
   monthText: {
-    fontSize: "26px",
+    fontSize: "19px",
     fontWeight: 700,
     color: "#ffffff",
-    letterSpacing: "-0.6px",
+    letterSpacing: "-0.5px",
   },
   legend: {
     display: "flex",
     alignItems: "center",
-    gap: "12px",
+    gap: "10px",
   },
   legendItem: {
     display: "flex",
     alignItems: "center",
-    gap: "5px",
-    fontSize: "11.5px",
+    gap: "4px",
+    fontSize: "10px",
     fontWeight: 500,
-    color: "rgba(255, 255, 255, 0.80)",
+    color: "rgba(255, 255, 255, 0.85)",
   },
   dot: {
-    width: "7px",
-    height: "7px",
+    width: "6px",
+    height: "6px",
     borderRadius: "50%",
     display: "inline-block",
   },
   weekRow: {
     display: "grid",
     gridTemplateColumns: "repeat(7, 1fr)",
-    gap: "6px",
-    marginBottom: "8px",
+    gap: "4px",
+    marginBottom: "5px",
   },
   weekDay: {
     textAlign: "center",
-    fontSize: "11.5px",
+    fontSize: "10px",
     fontWeight: 600,
-    letterSpacing: "0.2px",
   },
   grid: {
     display: "grid",
     gridTemplateColumns: "repeat(7, 1fr)",
-    gap: "6px",
+    gap: "4px",
   },
   emptyCell: {
-    minHeight: "74px",
+    minHeight: "38px",
   },
   cell: {
-    minHeight: "74px",
-    borderRadius: "14px",
-    padding: "6px 5px",
+    minHeight: "38px",
+    borderRadius: "9px",
+    padding: "4px 3.5px",
     background: "rgba(255, 255, 255, 0.06)",
     border: "1px solid rgba(255, 255, 255, 0.10)",
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    justifyContent: "space-between",
+    gap: "3px",
     boxSizing: "border-box",
     overflow: "hidden",
   },
   todayCell: {
     background:
-      "linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.14) 100%)",
-    border: "1px solid rgba(255, 255, 255, 0.55)",
-    boxShadow: "0 6px 18px rgba(0, 0, 0, 0.18)",
+      "linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%)",
+    border: "1px solid rgba(255, 255, 255, 0.58)",
+    boxShadow: "0 4px 12px rgba(0, 0, 0, 0.22)",
   },
   familyCell: {
-    background: "rgba(255, 184, 77, 0.09)",
-    border: "1px solid rgba(255, 184, 77, 0.25)",
+    background: "rgba(255, 168, 38, 0.14)",
+    border: "1px solid rgba(255, 190, 75, 0.36)",
   },
   cellTop: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: "0 2px",
+    gap: "2px",
+    padding: "0 1px",
   },
   dayNum: {
-    fontSize: "12.5px",
+    fontSize: "10.5px",
     fontWeight: 600,
-    color: "rgba(255, 255, 255, 0.90)",
-    lineHeight: "18px",
+    color: "rgba(255, 255, 255, 0.92)",
+    lineHeight: "15px",
   },
   todayNum: {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    width: "20px",
-    height: "20px",
+    width: "16px",
+    height: "16px",
     borderRadius: "50%",
     background: "#ffffff",
     color: "#111111",
-    fontSize: "11.5px",
+    fontSize: "10px",
     fontWeight: 700,
   },
-  familyCornerDot: {
-    width: "5px",
-    height: "5px",
-    borderRadius: "50%",
-    background: "#FFB84D",
-  },
-  pills: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "2.5px",
-    minWidth: 0,
-  },
-  pill: {
-    borderRadius: "6px",
-    padding: "1.5px 4px",
-    fontSize: "10px",
-    fontWeight: 600,
-    lineHeight: "13px",
+  familyTag: {
+    fontSize: "8.5px",
+    fontWeight: 700,
+    color: "#FFD280",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
-    letterSpacing: "-0.2px",
+    maxWidth: "28px",
   },
-  pillText: {
-    display: "block",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
+  shiftRow: {
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    gap: "2px",
+  },
+  pill: {
+    borderRadius: "4px",
+    padding: "1px 1px",
+    fontSize: "8.5px",
+    fontWeight: 600,
+    lineHeight: "11px",
+    textAlign: "center",
+    whiteSpace: "nowrap",
+    letterSpacing: "-0.3px",
   },
   loganPill: {
-    background: "rgba(10, 132, 255, 0.34)",
-    border: "1px solid rgba(100, 180, 255, 0.35)",
-    color: "#EAF4FF",
+    background: "rgba(10, 132, 255, 0.45)",
+    border: "1px solid rgba(110, 185, 255, 0.38)",
+    color: "#F0F7FF",
   },
   lillyPill: {
-    background: "rgba(255, 55, 95, 0.34)",
-    border: "1px solid rgba(255, 130, 155, 0.35)",
-    color: "#FFEBF0",
-  },
-  familyPill: {
-    background: "rgba(255, 159, 10, 0.32)",
-    border: "1px solid rgba(255, 200, 95, 0.38)",
-    color: "#FFF4DF",
+    background: "rgba(255, 55, 95, 0.45)",
+    border: "1px solid rgba(255, 135, 160, 0.38)",
+    color: "#FFF0F3",
   },
   footer: {
-    marginTop: "14px",
-    paddingTop: "12px",
-    borderTop: "1px solid rgba(255, 255, 255, 0.16)",
+    marginTop: "10px",
+    paddingTop: "8px",
+    borderTop: "1px solid rgba(255, 255, 255, 0.14)",
     display: "flex",
     alignItems: "center",
-    gap: "12px",
-    paddingLeft: "4px",
-    paddingRight: "4px",
+    gap: "8px",
+    paddingLeft: "3px",
+    paddingRight: "3px",
   },
   footerLabel: {
-    fontSize: "11px",
+    fontSize: "10px",
     fontWeight: 600,
-    color: "rgba(255, 255, 255, 0.58)",
+    color: "#FFD280",
     flexShrink: 0,
   },
   footerItems: {
     display: "flex",
     alignItems: "center",
-    gap: "14px",
+    gap: "10px",
     overflow: "hidden",
     flexWrap: "wrap",
   },
   footerItem: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "5px",
-    fontSize: "11.5px",
+    gap: "4px",
+    fontSize: "10.5px",
   },
   footerDate: {
     fontWeight: 700,
@@ -447,11 +438,11 @@ const styles = {
   },
   footerTitle: {
     fontWeight: 500,
-    color: "rgba(255, 255, 255, 0.90)",
+    color: "rgba(255, 255, 255, 0.92)",
   },
   error: {
-    marginTop: "8px",
-    fontSize: "10px",
+    marginTop: "6px",
+    fontSize: "9px",
     color: "#ff8a80",
   },
 };
