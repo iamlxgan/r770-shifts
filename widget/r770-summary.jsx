@@ -1,7 +1,7 @@
 import { run } from "uebersicht";
 
-export const command = "";
-export const refreshFrequency = 15000;
+export const command = 'date "+%H:%M"';
+export const refreshFrequency = 10000;
 
 export const className = `
   top: 24px;
