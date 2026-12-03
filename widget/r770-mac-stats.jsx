@@ -1,7 +1,8 @@
 import { run } from "uebersicht";
 
 export const command = `
-CPU=$(ps -A -o %cpu= 2>/dev/null | awk '{s+=$1} END {printf "%.0f", s/8}')
+CORES=$(sysctl -n hw.ncpu 2>/dev/null || echo 8)
+CPU=$(ps -A -o %cpu= 2>/dev/null | awk -v c="$CORES" '{s+=$1} END {printf "%.0f", s/c}')
 GPU=$(ioreg -r -d 1 -w 0 -c "IOAccelerator" 2>/dev/null | tr ',' '\n' | grep '"Device Utilization %"' | head -n1 | awk -F= '{print $2}')
 TOTAL_MEM=$(sysctl -n hw.memsize 2>/dev/null)
 MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" '/page size of/{ps=$8} /Pages active/{gsub(/\./,"",$3);a=$3} /Pages wired down/{gsub(/\./,"",$4);w=$4} /Pages occupied by compressor/{gsub(/\./,"",$5);c=$5} END{used=(a+w+c)*ps/1073741824; tot=total/1073741824; pct=(tot>0)?(used/tot*100):0; printf "%.1f|%.0f|%.0f", used, tot, pct}')
@@ -219,7 +220,7 @@ const styles = {
       "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
     backdropFilter: "blur(20px) saturate(140%)",
     WebkitBackdropFilter: "blur(20px) saturate(140%)",
-    border: "1px solid rgba(255, 255, 255, 0.14)",
+    border: "1px solid rgba(255, 255, 255, 0.18)",
     boxShadow:
       "0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16)",
     cursor: "pointer",

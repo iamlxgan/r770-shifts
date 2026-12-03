@@ -35,15 +35,16 @@ export const render = ({ output }) => {
     },
     { id: "2:techlog", active: false, cmd: 'open -a "Terminal"' },
     { id: "3:todo", active: false, cmd: 'open -a "Reminders"' },
-    { id: "4:clock", active: false, cmd: 'open -a "Clock"' },
+    { id: "4:weather", active: false, cmd: 'open "https://weather.naver.com/"' },
     { id: "5:btop", active: false, cmd: 'open -a "Activity Monitor"' },
     {
       id: "6:netstat",
       active: false,
       cmd: 'open "x-apple.systempreferences:com.apple.Network-Settings.extension"',
     },
-    { id: "7:finder", active: false, cmd: 'open -a "Finder"' },
-    { id: "8:settings", active: false, cmd: 'open -a "System Settings"' },
+    { id: "7:tty0", active: false, cmd: 'open -a "Terminal"' },
+    { id: "8:finder", active: false, cmd: 'open -a "Finder"' },
+    { id: "9:settings", active: false, cmd: 'open -a "System Settings"' },
   ];
 
   return (
@@ -92,7 +93,7 @@ const styles = {
     background: "rgba(10, 14, 20, 0.86)",
     backdropFilter: "blur(16px)",
     WebkitBackdropFilter: "blur(16px)",
-    border: "1px solid rgba(255, 255, 255, 0.14)",
+    border: "1px solid rgba(255, 255, 255, 0.18)",
     boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
     fontSize: "10.5px",
     overflow: "hidden",

@@ -3,13 +3,20 @@ import { run } from "uebersicht";
 export const command = `
 osascript -l JavaScript -e '
 ObjC.import("Foundation");
+function fetchJson(url) {
+  var nsUrl = $.NSURL.URLWithString(url);
+  var data = $.NSData.dataWithContentsOfURL(nsUrl);
+  if (!data) return null;
+  var str = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
+  return JSON.parse(str);
+}
 var out = { ok: false };
 try {
-  var nsUrl = $.NSURL.URLWithString("https://wttr.in/Hanam?format=j1");
-  var data = $.NSData.dataWithContentsOfURL(nsUrl);
-  if (data) {
-    var str = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
-    var j = JSON.parse(str);
+  var j = fetchJson("https://wttr.in/Hanam?format=j1");
+  var aq = null;
+  try { aq = fetchJson("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=37.5393&longitude=127.2148&current=pm2_5"); } catch (e) {}
+  var pm25 = (aq && aq.current && aq.current.pm2_5 !== undefined) ? Math.round(Number(aq.current.pm2_5)) : null;
+  if (j) {
     var cur = (j.current_condition && j.current_condition[0]) || {};
     var w = j.weather || [];
     var days = [];
@@ -42,6 +49,7 @@ try {
       feels: cur.FeelsLikeC || "--",
       hum: cur.humidity || "--",
       desc: (cur.weatherDesc && cur.weatherDesc[0] && cur.weatherDesc[0].value) || "Clear",
+      pm25: pm25,
       days: days
     };
   }
@@ -71,8 +79,16 @@ function shortDesc(raw) {
   return "Clear";
 }
 
+function pmStatus(pm) {
+  if (pm === null || pm === undefined) return { label: "--", color: "#6e7681" };
+  if (pm <= 15) return { label: "좋음", color: "#3fb950" };
+  if (pm <= 35) return { label: "보통", color: "#58a6ff" };
+  if (pm <= 75) return { label: "나쁨", color: "#d29922" };
+  return { label: "매우나쁨", color: "#ff7b72" };
+}
+
 export const render = ({ output, error }) => {
-  let d = { ok: false, temp: "--", feels: "--", hum: "--", desc: "Clear", days: [] };
+  let d = { ok: false, temp: "--", feels: "--", hum: "--", desc: "Clear", pm25: null, days: [] };
   try {
     d = JSON.parse((output || "").trim() || '{"ok":false}');
   } catch (e) {}
@@ -80,6 +96,7 @@ export const render = ({ output, error }) => {
   const days = d.days || [];
   const today = days[0] || { min: "--", max: "--", rain: 0 };
   const curCond = shortDesc(d.desc);
+  const pm = pmStatus(d.pm25);
 
   return (
     <div
@@ -127,8 +144,8 @@ export const render = ({ output, error }) => {
       </div>
 
       <div style={styles.footer}>
-        <span style={styles.footKey}>HUMIDITY</span>
-        <span style={styles.footVal}>{d.hum}%</span>
+        <span style={styles.footKey}>PM2.5 {d.pm25 !== null ? d.pm25 : "--"}</span>
+        <span style={{ ...styles.footVal, color: pm.color }}>{pm.label} · 습도 {d.hum}%</span>
       </div>
 
       {error && <div style={styles.error}>{String(error)}</div>}
@@ -151,7 +168,7 @@ const styles = {
       "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
     backdropFilter: "blur(20px) saturate(140%)",
     WebkitBackdropFilter: "blur(20px) saturate(140%)",
-    border: "1px solid rgba(255, 255, 255, 0.14)",
+    border: "1px solid rgba(255, 255, 255, 0.18)",
     boxShadow:
       "0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16)",
     cursor: "pointer",
@@ -266,10 +283,9 @@ const styles = {
     fontSize: "9.5px",
   },
   footKey: {
-    color: "#6e7681",
+    color: "#8b949e",
   },
   footVal: {
-    color: "#3fb950",
     fontWeight: 700,
   },
   error: {
