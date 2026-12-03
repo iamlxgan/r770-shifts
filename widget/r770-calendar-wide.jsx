@@ -313,16 +313,16 @@ export const render = ({ output, error }) => {
               const shiftLines = [];
               if (loganTxt && lillyTxt) {
                 if (lMin <= rMin) {
-                  shiftLines.push({ time: loganTxt, color: "#70BEFF" });
-                  shiftLines.push({ time: lillyTxt, color: "#FF7A8E" });
+                  shiftLines.push({ time: loganTxt, color: "#58a6ff" });
+                  shiftLines.push({ time: lillyTxt, color: "#ff7b72" });
                 } else {
-                  shiftLines.push({ time: lillyTxt, color: "#FF7A8E" });
-                  shiftLines.push({ time: loganTxt, color: "#70BEFF" });
+                  shiftLines.push({ time: lillyTxt, color: "#ff7b72" });
+                  shiftLines.push({ time: loganTxt, color: "#58a6ff" });
                 }
               } else if (loganTxt) {
-                shiftLines.push({ time: loganTxt, color: "#70BEFF" });
+                shiftLines.push({ time: loganTxt, color: "#58a6ff" });
               } else if (lillyTxt) {
-                shiftLines.push({ time: lillyTxt, color: "#FF7A8E" });
+                shiftLines.push({ time: lillyTxt, color: "#ff7b72" });
               }
 
               const fam = familyByDay[key];
@@ -454,9 +454,9 @@ export const render = ({ output, error }) => {
                   evType === "blog"
                     ? "#FF9500"
                     : evType === "personal"
-                    ? "#FF3B30"
+                    ? "#ff7b72"
                     : evType === "work"
-                    ? "#0A84FF"
+                    ? "#58a6ff"
                     : "#3fb950";
 
                 return (
@@ -501,7 +501,7 @@ const styles = {
       "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
     backdropFilter: "blur(20px) saturate(140%)",
     WebkitBackdropFilter: "blur(20px) saturate(140%)",
-    border: "1.5px solid rgba(63, 185, 80, 0.45)",
+    border: "1px solid rgba(63, 185, 80, 0.28)",
     boxShadow:
       "0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16)",
   },
