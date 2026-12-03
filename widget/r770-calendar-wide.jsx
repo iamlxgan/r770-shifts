@@ -567,7 +567,7 @@ const styles = {
     fontSize: "15px",
     fontWeight: 700,
     letterSpacing: "-0.3px",
-    color: "#e6edf3",
+    color: "#3fb950",
     cursor: "pointer",
   },
   yearSub: {
@@ -628,7 +628,7 @@ const styles = {
   rightSectionTitle: {
     fontSize: "10.5px",
     fontWeight: 700,
-    color: "#FFD280",
+    color: "#3fb950",
     letterSpacing: "0.2px",
   },
   eventList: {
