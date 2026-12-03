@@ -245,6 +245,7 @@ const styles = {
     display: "flex",
     flexDirection: "column",
     gap: "4px",
+    flex: 1,
   },
   logRow: {
     display: "flex",
@@ -289,7 +290,8 @@ const styles = {
     display: "flex",
     alignItems: "center",
     gap: "2px",
-    marginTop: "3px",
+    marginTop: "auto",
+    paddingTop: "4px",
     fontSize: "10.5px",
     cursor: "pointer",
   },
