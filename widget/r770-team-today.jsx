@@ -101,7 +101,6 @@ export const render = ({ output, error }) => {
         time: entry.start.replace(":", ""),
         startMins,
         color,
-        tColor: tierColor(startMins),
         onShift,
       });
     });
@@ -192,9 +191,7 @@ export const render = ({ output, error }) => {
                   {day.list.map((item) => (
                     <div key={item.id} style={styles.row}>
                       <span style={{ ...styles.bar, background: item.color }} />
-                      <span style={{ ...styles.time, color: item.tColor }}>
-                        {item.time}
-                      </span>
+                      <span style={styles.time}>{item.time}</span>
                       <span style={styles.name}>{item.name}</span>
                       {item.onShift && <span style={styles.onDot} />}
                     </div>
@@ -327,7 +324,8 @@ const styles = {
   },
   time: {
     fontSize: "9.5px",
-    fontWeight: 700,
+    fontWeight: 600,
+    color: "rgba(255, 255, 255, 0.72)",
     letterSpacing: "-0.2px",
     flexShrink: 0,
   },
