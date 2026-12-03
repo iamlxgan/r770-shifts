@@ -337,7 +337,7 @@ export const render = ({ output, error }) => {
                 const padLeft = roundLeft || colIdx === 0;
                 const padRight = roundRight || colIdx === 6;
                 highlightWrapStyle = {
-                  background: "rgba(255, 210, 50, 0.34)",
+                  background: "rgba(63, 185, 80, 0.30)",
                   marginLeft: padLeft ? "5px" : "0px",
                   marginRight: padRight ? "5px" : "0px",
                   borderTopLeftRadius: roundLeft ? "4px" : "0px",
@@ -457,7 +457,7 @@ export const render = ({ output, error }) => {
                     ? "#FF3B30"
                     : evType === "work"
                     ? "#0A84FF"
-                    : "#FFD60A";
+                    : "#3fb950";
 
                 return (
                   <div
@@ -501,7 +501,7 @@ const styles = {
       "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
     backdropFilter: "blur(20px) saturate(140%)",
     WebkitBackdropFilter: "blur(20px) saturate(140%)",
-    border: "1px solid rgba(63, 185, 80, 0.28)",
+    border: "1.5px solid rgba(63, 185, 80, 0.45)",
     boxShadow:
       "0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16)",
   },
@@ -743,7 +743,7 @@ const styles = {
     borderTop: "1px solid rgba(255, 255, 255, 0.07)",
   },
   todayCellBg: {
-    background: "rgba(255, 255, 255, 0.07)",
+    background: "rgba(63, 185, 80, 0.08)",
     borderRadius: "8px",
   },
   dayWrap: {
@@ -768,8 +768,8 @@ const styles = {
     width: "18px",
     height: "18px",
     borderRadius: "50%",
-    background: "#FF3B30",
-    color: "#ffffff",
+    background: "#3fb950",
+    color: "#0b1116",
     fontSize: "10.5px",
     fontWeight: 700,
   },

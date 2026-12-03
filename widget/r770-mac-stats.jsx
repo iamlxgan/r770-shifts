@@ -102,19 +102,19 @@ export const render = ({ output, error }) => {
   });
 
   const metrics = [
-    { label: "CPU", val: `${cpu}%`, pct: cpu, color: barColor(cpu) },
-    { label: "GPU", val: `${gpu}%`, pct: gpu, color: "#58a6ff" },
+    { label: "CPU", val: `${cpu}%`, pct: cpu, color: "#3fb950" },
+    { label: "GPU", val: `${gpu}%`, pct: gpu, color: "#3fb950" },
     {
       label: "RAM",
       val: `${memUsed}/${memTotal}G`,
       pct: memPct,
-      color: barColor(memPct),
+      color: "#3fb950",
     },
     {
       label: "SSD",
       val: `${diskUsed}/${diskTotal}`,
       pct: diskPct,
-      color: "#bc8cff",
+      color: "#3fb950",
     },
   ];
 
@@ -220,7 +220,7 @@ const styles = {
       "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
     backdropFilter: "blur(20px) saturate(140%)",
     WebkitBackdropFilter: "blur(20px) saturate(140%)",
-    border: "1px solid rgba(63, 185, 80, 0.28)",
+    border: "1.5px solid rgba(63, 185, 80, 0.45)",
     boxShadow:
       "0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16)",
     cursor: "pointer",
@@ -295,7 +295,7 @@ const styles = {
   },
   val: {
     fontWeight: 600,
-    color: "#e6edf3",
+    color: "#3fb950",
   },
   asciiLine: {
     fontSize: "10.5px",
