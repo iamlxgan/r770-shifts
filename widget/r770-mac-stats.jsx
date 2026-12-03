@@ -15,11 +15,15 @@ MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" "
     pct=(tot>0)?(used/tot*100):0;
     printf \\"%.1f|%.0f|%.0f\\", used, tot, pct
   }")
+SWAP=$(sysctl -n vm.swapusage 2>/dev/null | awk "{for(i=1;i<=NF;i++) if(\\$i==\\"used\\") print \\$(i+2)}")
+DISK_INFO=$(df -H / 2>/dev/null | awk "NR==2 {gsub(/%/,\\"\\",\\$5); printf \\"%s|%s|%s\\", \\$3, \\$2, \\$5}")
 BATT=$(pmset -g batt 2>/dev/null | grep -Eo "[0-9]+%" | head -n1 | tr -d "%")
 CHRG=$(pmset -g batt 2>/dev/null | grep -q "AC Power" && echo "1" || echo "0")
-DISK=$(df -H / 2>/dev/null | awk "NR==2 {print \\$4}")
+CYCLES=$(ioreg -r -c AppleSmartBattery 2>/dev/null | awk "/\\"CycleCount\\" =/ {print \\$3; exit}")
+UP=$(uptime 2>/dev/null | sed -E "s/.*up ([^,]+).*/\\1/" | xargs)
 CHIP=$(sysctl -n machdep.cpu.brand_string 2>/dev/null)
-printf "{\\"cpu\\":\\"%s\\",\\"gpu\\":\\"%s\\",\\"mem\\":\\"%s\\",\\"batt\\":\\"%s\\",\\"charging\\":\\"%s\\",\\"disk\\":\\"%s\\",\\"chip\\":\\"%s\\"}" "$CPU" "$GPU" "$MEM_INFO" "$BATT" "$CHRG" "$DISK" "$CHIP"
+TOPS=$(ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | awk "{c=\\$1; \\$1=\\"\\"; sub(/^ /,\\"...\\",\\$0); name=\\$0; sub(/^\\.\\.\\./,\\"\\",name); printf \\"%s:%.0f|\\", name, c}")
+printf "{\\"cpu\\":\\"%s\\",\\"gpu\\":\\"%s\\",\\"mem\\":\\"%s\\",\\"swap\\":\\"%s\\",\\"disk\\":\\"%s\\",\\"batt\\":\\"%s\\",\\"charging\\":\\"%s\\",\\"cycles\\":\\"%s\\",\\"up\\":\\"%s\\",\\"chip\\":\\"%s\\",\\"tops\\":\\"%s\\"}" "$CPU" "$GPU" "$MEM_INFO" "$SWAP" "$DISK_INFO" "$BATT" "$CHRG" "$CYCLES" "$UP" "$CHIP" "$TOPS"
 '`;
 
 export const refreshFrequency = 5000;
@@ -46,10 +50,16 @@ export const render = ({ output, error }) => {
   let memUsed = "0.0";
   let memTotal = "0";
   let memPct = 0;
+  let swap = "0M";
+  let diskUsed = "0";
+  let diskTotal = "0";
+  let diskPct = 0;
   let batt = "";
   let charging = false;
-  let disk = "";
+  let cycles = "";
+  let up = "";
   let chip = "Mac";
+  let tops = [];
 
   try {
     const d = JSON.parse(output || "{}");
@@ -59,10 +69,28 @@ export const render = ({ output, error }) => {
     memUsed = mParts[0] || "0.0";
     memTotal = mParts[1] || "0";
     memPct = Number(mParts[2]) || 0;
+    swap = d.swap || "0.00M";
+    const dkParts = (d.disk || "").split("|");
+    diskUsed = dkParts[0] || "0";
+    diskTotal = dkParts[1] || "0";
+    diskPct = Number(dkParts[2]) || 0;
     batt = d.batt || "";
     charging = d.charging === "1";
-    disk = d.disk || "";
+    cycles = d.cycles || "";
+    up = d.up || "";
     if (d.chip) chip = d.chip.replace("Apple ", "");
+    if (d.tops) {
+      tops = d.tops
+        .split("|")
+        .filter(Boolean)
+        .map((row) => {
+          const idx = row.lastIndexOf(":");
+          return {
+            name: row.slice(0, idx),
+            pct: row.slice(idx + 1),
+          };
+        });
+    }
   } catch (e) {}
 
   const metrics = [
@@ -73,6 +101,12 @@ export const render = ({ output, error }) => {
       val: `${memUsed}/${memTotal}G`,
       pct: memPct,
       color: barColor(memPct),
+    },
+    {
+      label: "SSD",
+      val: `${diskUsed}/${diskTotal}`,
+      pct: diskPct,
+      color: "#C98BFF",
     },
   ];
 
@@ -109,13 +143,34 @@ export const render = ({ output, error }) => {
         ))}
       </div>
 
+      <div style={styles.section}>
+        <div style={styles.subTitle}>Top Apps</div>
+        <div style={styles.topList}>
+          {tops.map((t, i) => (
+            <div key={i} style={styles.topRow}>
+              <span style={styles.topName}>{t.name}</span>
+              <span style={styles.topPct}>{t.pct}%</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div style={styles.footer}>
-        {batt && (
-          <span style={styles.footItem}>
-            {charging ? "⚡" : "🔋"} {batt}%
+        <div style={styles.footLine}>
+          <span style={styles.footKey}>Swap</span>
+          <span style={styles.footVal}>{swap}</span>
+        </div>
+        <div style={styles.footLine}>
+          <span style={styles.footKey}>Battery</span>
+          <span style={styles.footVal}>
+            {charging ? "⚡ " : ""}
+            {batt}%{cycles ? ` · ${cycles}cy` : ""}
           </span>
-        )}
-        {disk && <span style={styles.footItem}>SSD {disk} free</span>}
+        </div>
+        <div style={styles.footLine}>
+          <span style={styles.footKey}>Uptime</span>
+          <span style={styles.footVal}>{up}</span>
+        </div>
       </div>
 
       {error && <div style={styles.error}>{String(error)}</div>}
@@ -127,8 +182,12 @@ const styles = {
   glass: {
     position: "relative",
     overflow: "hidden",
-    borderRadius: "22px",
-    padding: "14px 16px 13px",
+    borderRadius: "24px",
+    padding: "16px 16px 14px",
+    minHeight: "328px",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "space-between",
     background:
       "linear-gradient(155deg, rgba(28, 34, 46, 0.46) 0%, rgba(20, 24, 34, 0.40) 100%)",
     backdropFilter: "blur(44px) saturate(190%)",
@@ -153,10 +212,10 @@ const styles = {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: "11px",
+    marginBottom: "10px",
   },
   title: {
-    fontSize: "13px",
+    fontSize: "13.5px",
     fontWeight: 700,
     letterSpacing: "-0.2px",
     color: "#ffffff",
@@ -189,7 +248,7 @@ const styles = {
     color: "rgba(255, 255, 255, 0.72)",
   },
   val: {
-    fontSize: "11px",
+    fontSize: "10.5px",
     fontWeight: 700,
     color: "#ffffff",
   },
@@ -204,19 +263,63 @@ const styles = {
     borderRadius: "3px",
     transition: "width 0.35s ease",
   },
-  footer: {
-    marginTop: "11px",
-    paddingTop: "8px",
+  section: {
+    marginTop: "12px",
+    paddingTop: "10px",
     borderTop: "1px solid rgba(255, 255, 255, 0.12)",
+  },
+  subTitle: {
+    fontSize: "9.5px",
+    fontWeight: 600,
+    color: "rgba(255, 255, 255, 0.55)",
+    marginBottom: "6px",
+    letterSpacing: "0.2px",
+  },
+  topList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  topRow: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    fontSize: "10.5px",
+    gap: "6px",
+  },
+  topName: {
+    color: "rgba(255, 255, 255, 0.90)",
+    fontWeight: 500,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  topPct: {
+    color: "rgba(255, 255, 255, 0.72)",
+    fontWeight: 600,
+    flexShrink: 0,
+  },
+  footer: {
+    marginTop: "10px",
+    paddingTop: "9px",
+    borderTop: "1px solid rgba(255, 255, 255, 0.12)",
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  footLine: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
     fontSize: "10px",
-    fontWeight: 500,
-    color: "rgba(255, 255, 255, 0.72)",
   },
-  footItem: {
-    whiteSpace: "nowrap",
+  footKey: {
+    color: "rgba(255, 255, 255, 0.58)",
+    fontWeight: 500,
+  },
+  footVal: {
+    color: "rgba(255, 255, 255, 0.90)",
+    fontWeight: 600,
   },
   error: {
     marginTop: "6px",

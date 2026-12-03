@@ -190,7 +190,6 @@ export const render = ({ output, error }) => {
                 <div style={styles.list}>
                   {day.list.map((item) => (
                     <div key={item.id} style={styles.row}>
-                      <span style={{ ...styles.bar, background: item.color }} />
                       <span style={styles.time}>{item.time}</span>
                       <span style={styles.name}>{item.name}</span>
                       {item.onShift && <span style={styles.onDot} />}
