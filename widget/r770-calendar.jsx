@@ -104,14 +104,24 @@ export const render = ({ output, error }) => {
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(null);
 
-  // 2일 이상(연박) 일반 일정만 달력 형광펜 띠 대상 / type === "blog"는 주황 점
+  // 2일 이상(연박) 일반 일정만 달력 형광펜 띠 대상 / blog=주황점, personal=빨간점, work=파란점
   const familyByDay = {};
   const blogByDay = {};
+  const personalByDay = {};
+  const workByDay = {};
   familyEvents.forEach((ev) => {
     if (!ev.start) return;
     const endStr = ev.end || ev.start;
     if (ev.type === "blog") {
       blogByDay[ev.start] = ev;
+      return;
+    }
+    if (ev.type === "personal") {
+      personalByDay[ev.start] = ev;
+      return;
+    }
+    if (ev.type === "work") {
+      workByDay[ev.start] = ev;
       return;
     }
     if (endStr <= ev.start) return; // 1일 일반 일정은 달력 띠 제외
@@ -132,7 +142,7 @@ export const render = ({ output, error }) => {
   const upcomingFamily = familyEvents
     .filter((ev) => (ev.end || ev.start) >= todayKey)
     .sort((a, b) => a.start.localeCompare(b.start))
-    .slice(0, 4);
+    .slice(0, 6);
 
   // 오늘 이후 이번 달 근무 시간이 서로 다른 날들 모으기 (이른 시간순)
   const diffShiftDays = [];
@@ -214,11 +224,11 @@ export const render = ({ output, error }) => {
           )}
           <div style={styles.legend}>
             <span style={styles.legendItem}>
-              <span style={{ ...styles.legendDot, background: "#60B5FF" }} />
+              <span style={{ ...styles.legendDot, background: "#70BEFF" }} />
               로건
             </span>
             <span style={styles.legendItem}>
-              <span style={{ ...styles.legendDot, background: "#FF6B81" }} />
+              <span style={{ ...styles.legendDot, background: "#FF7A8E" }} />
               릴리
             </span>
             <span style={styles.legendItem}>
@@ -228,6 +238,14 @@ export const render = ({ output, error }) => {
             <span style={styles.legendItem}>
               <span style={{ ...styles.legendDot, background: "#FF9500" }} />
               블로그
+            </span>
+            <span style={styles.legendItem}>
+              <span style={{ ...styles.legendDot, background: "#FF3B30" }} />
+              개인
+            </span>
+            <span style={styles.legendItem}>
+              <span style={{ ...styles.legendDot, background: "#0A84FF" }} />
+              회사
             </span>
           </div>
           <span
@@ -310,6 +328,8 @@ export const render = ({ output, error }) => {
 
           const fam = familyByDay[key];
           const isBlog = Boolean(blogByDay[key]);
+          const isPersonal = Boolean(personalByDay[key]);
+          const isWorkEv = Boolean(workByDay[key]);
           let highlightWrapStyle = {};
           if (fam) {
             const st = fam.spanType;
@@ -362,6 +382,8 @@ export const render = ({ output, error }) => {
                 </span>
                 {!isPast && hasDiff && <span style={styles.diffGreenDot} />}
                 {isBlog && <span style={styles.blogOrangeDot} />}
+                {isPersonal && <span style={styles.personalRedDot} />}
+                {isWorkEv && <span style={styles.workBlueDot} />}
               </div>
 
               {/* 근무 두 줄 (이른 시간 위 -> 늦은 시간 아래) */}
@@ -397,26 +419,31 @@ export const render = ({ output, error }) => {
                   : `${Number(s[1])}/${Number(s[2])}–${Number(e[2])}`;
               const dLeft = diffDays(todayKey, ev.start);
               const dLabel = dLeft > 0 ? `D-${dLeft}` : dLeft === 0 ? "D-Day" : "진행중";
-              const isBlogEv = ev.type === "blog";
+              const evType = ev.type || "family";
+              const isBlogEv = evType === "blog";
+              const isPersonalEv = evType === "personal";
+              const isWorkEvRow = evType === "work";
+              const badgeStyle = isBlogEv
+                ? { background: "#FF9500", color: "#ffffff" }
+                : isPersonalEv
+                ? { background: "#FF3B30", color: "#ffffff" }
+                : isWorkEvRow
+                ? { background: "#0A84FF", color: "#ffffff" }
+                : {};
+              const dateColor = isBlogEv
+                ? { color: "#FFB340" }
+                : isPersonalEv
+                ? { color: "#FF6961" }
+                : isWorkEvRow
+                ? { color: "#64D2FF" }
+                : {};
               return (
                 <div key={i} style={styles.footerRow}>
-                  <span
-                    style={{
-                      ...styles.footerDate,
-                      ...(isBlogEv ? { color: "#FFB340" } : {}),
-                    }}
-                  >
+                  <span style={{ ...styles.footerDate, ...dateColor }}>
                     {range}
                   </span>
                   <span style={styles.footerTitle}>{ev.title}</span>
-                  <span
-                    style={{
-                      ...styles.dDay,
-                      ...(isBlogEv ? { background: "#FF9500", color: "#ffffff" } : {}),
-                    }}
-                  >
-                    {dLabel}
-                  </span>
+                  <span style={{ ...styles.dDay, ...badgeStyle }}>{dLabel}</span>
                 </div>
               );
             })}
@@ -596,6 +623,20 @@ const styles = {
     height: "4.5px",
     borderRadius: "50%",
     background: "#FF9500",
+    flexShrink: 0,
+  },
+  personalRedDot: {
+    width: "4.5px",
+    height: "4.5px",
+    borderRadius: "50%",
+    background: "#FF3B30",
+    flexShrink: 0,
+  },
+  workBlueDot: {
+    width: "4.5px",
+    height: "4.5px",
+    borderRadius: "50%",
+    background: "#0A84FF",
     flexShrink: 0,
   },
   dayNum: {
