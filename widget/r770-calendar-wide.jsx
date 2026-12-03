@@ -241,7 +241,7 @@ export const render = ({ output, error }) => {
             style={styles.refreshBtn}
             title="Sync local Calendar & refresh"
             onClick={() =>
-              run('shortcuts run "SyncWidgetCal" >/dev/null 2>&1; echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"')
+              run('bash "$HOME/Library/Application Support/Übersicht/sync-cal.sh" >/dev/null 2>&1; echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"')
             }
           >
             ↻
