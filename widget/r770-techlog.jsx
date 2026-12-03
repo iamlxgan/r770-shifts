@@ -45,7 +45,7 @@ export const refreshFrequency = 900000;
 export const className = `
   top: 608px;
   left: 24px;
-  width: 748px;
+  width: 368px;
   font-family: "SF Mono", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace;
   color: #c9d1d9;
   user-select: none;
@@ -90,7 +90,7 @@ export const render = ({ output, error }) => {
           <span style={{ ...styles.dot, background: "#FFBD2E" }} />
           <span style={{ ...styles.dot, background: "#27C93F" }} />
           <span style={styles.promptTitle}>
-            iamlxgan@mac:~/feeds — zsh — tail -f tech.log
+            iamlxgan@mac:~/feeds — tech.log
           </span>
         </div>
 
@@ -129,13 +129,11 @@ export const render = ({ output, error }) => {
                 title={r.url}
                 onClick={() => r.url && run(`open "${r.url.replace(/"/g, '\\"')}"`)}
               >
-                <span style={styles.ts}>[{ts}]</span>
                 <span style={isApple ? styles.tagApple : styles.tagHn}>
                   [{r.tag}
                   {r.score ? ` ${r.score}` : ""}]
                 </span>
                 <span style={styles.msg}>{r.title}</span>
-                {host && <span style={styles.host}>({host})</span>}
               </div>
             );
           })
@@ -164,6 +162,7 @@ const styles = {
     position: "relative",
     overflow: "hidden",
     boxSizing: "border-box",
+    minHeight: "178px",
     borderRadius: "20px",
     padding: "11px 16px 12px",
     background:
