@@ -208,6 +208,8 @@ const styles = {
   glass: {
     position: "relative",
     overflow: "hidden",
+    boxSizing: "border-box",
+    height: "194px",
     borderRadius: "24px",
     padding: "14px 18px 14px",
     background:

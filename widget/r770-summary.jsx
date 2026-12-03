@@ -86,9 +86,10 @@ const styles = {
   glass: {
     position: "relative",
     overflow: "hidden",
+    boxSizing: "border-box",
+    height: "194px",
     borderRadius: "24px",
     padding: "14px 16px 14px",
-    minHeight: "126px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
