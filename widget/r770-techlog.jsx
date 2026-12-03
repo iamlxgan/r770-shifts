@@ -86,7 +86,7 @@ export const render = ({ output, error }) => {
         onClick={() => run('open -a "Terminal"')}
       >
         <div style={styles.dots}>
-          <span style={styles.idx}>[01]</span>
+          <span style={styles.idx}>[02]</span>
           <span style={styles.promptTitle}>
             tech.log <span style={styles.promptSub}>— ~/feeds</span>
           </span>
@@ -161,7 +161,7 @@ const styles = {
     overflow: "hidden",
     boxSizing: "border-box",
     height: "178px",
-    borderRadius: "20px",
+    borderRadius: "12px",
     padding: "11px 16px 12px",
     display: "flex",
     flexDirection: "column",

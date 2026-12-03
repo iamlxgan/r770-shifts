@@ -124,11 +124,7 @@ export const render = ({ output, error }) => {
 
       <div style={styles.header}>
         <div style={styles.titleWrap}>
-          <div style={styles.dots}>
-            <span style={{ ...styles.dot, background: "#FF5F56" }} />
-            <span style={{ ...styles.dot, background: "#FFBD2E" }} />
-            <span style={{ ...styles.dot, background: "#27C93F" }} />
-          </div>
+          <span style={styles.idx}>[01]</span>
           <span
             style={styles.title}
             title="Open My Shift"
@@ -136,7 +132,7 @@ export const render = ({ output, error }) => {
               run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')
             }
           >
-            shifts — zsh · My Shifts
+            shifts <span style={styles.titleSub}>· My Shifts</span>
           </span>
           <span style={styles.summaryPill}>TODAY {todayCount}</span>
         </div>
@@ -215,7 +211,7 @@ const styles = {
     overflow: "hidden",
     boxSizing: "border-box",
     height: "194px",
-    borderRadius: "20px",
+    borderRadius: "12px",
     padding: "11px 16px 12px",
     background:
       "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
@@ -244,6 +240,15 @@ const styles = {
     display: "flex",
     alignItems: "center",
     gap: "8px",
+  },
+  idx: {
+    fontSize: "10.5px",
+    fontWeight: 700,
+    color: "#3fb950",
+  },
+  titleSub: {
+    fontWeight: 400,
+    color: "#6e7681",
   },
   dots: {
     display: "flex",

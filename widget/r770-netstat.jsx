@@ -61,7 +61,7 @@ export const render = ({ output, error }) => {
 
       <div style={styles.titleBar}>
         <div style={styles.dots}>
-          <span style={styles.idx}>[05]</span>
+          <span style={styles.idx}>[06]</span>
           <span style={styles.titleText}>netstat</span>
         </div>
         <span
@@ -111,7 +111,7 @@ const styles = {
     overflow: "hidden",
     boxSizing: "border-box",
     height: "178px",
-    borderRadius: "20px",
+    borderRadius: "12px",
     padding: "11px 14px 12px",
     display: "flex",
     flexDirection: "column",

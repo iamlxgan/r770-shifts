@@ -182,12 +182,8 @@ export const render = ({ output, error }) => {
       {/* 상단 공통 헤더 */}
       <div style={styles.header}>
         <div style={styles.titleWrap}>
-          <div style={styles.dots}>
-            <span style={{ ...styles.dot, background: "#FF5F56" }} />
-            <span style={{ ...styles.dot, background: "#FFBD2E" }} />
-            <span style={{ ...styles.dot, background: "#27C93F" }} />
-          </div>
-          <span style={styles.termTag}>cal — zsh</span>
+          <span style={styles.idx}>[00]</span>
+          <span style={styles.termTag}>cal</span>
           <span
             style={styles.navBtn}
             title="Previous month"
@@ -495,7 +491,7 @@ const styles = {
     position: "relative",
     overflow: "hidden",
     minHeight: "328px",
-    borderRadius: "20px",
+    borderRadius: "12px",
     padding: "14px 18px 14px",
     background:
       "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
@@ -524,6 +520,11 @@ const styles = {
     display: "flex",
     alignItems: "center",
     gap: "6px",
+  },
+  idx: {
+    fontSize: "10.5px",
+    fontWeight: 700,
+    color: "#3fb950",
   },
   dots: {
     display: "flex",

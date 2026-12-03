@@ -128,7 +128,7 @@ export const render = ({ output, error }) => {
 
       <div style={styles.titleBar}>
         <div style={styles.dots}>
-          <span style={styles.idx}>[04]</span>
+          <span style={styles.idx}>[05]</span>
           <span style={styles.titleText}>btop</span>
         </div>
         <span
@@ -209,7 +209,7 @@ const styles = {
     position: "relative",
     overflow: "hidden",
     boxSizing: "border-box",
-    borderRadius: "20px",
+    borderRadius: "12px",
     padding: "12px 14px 12px",
     height: "362px",
     display: "flex",

@@ -163,7 +163,7 @@ export const render = () => {
 
       <div style={styles.titleBar}>
         <div style={styles.dots}>
-          <span style={styles.idx}>[03]</span>
+          <span style={styles.idx}>[04]</span>
           <span style={styles.titleText}>clock</span>
         </div>
         <span style={styles.tzBadge}>KST</span>
@@ -196,7 +196,7 @@ const styles = {
     overflow: "hidden",
     boxSizing: "border-box",
     height: "194px",
-    borderRadius: "20px",
+    borderRadius: "12px",
     padding: "12px 14px 12px",
     display: "flex",
     flexDirection: "column",
@@ -246,12 +246,12 @@ const styles = {
     color: "#e6edf3",
   },
   tzBadge: {
-    fontSize: "9px",
+    fontSize: "9.5px",
     fontWeight: 700,
     color: "#3fb950",
     background: "rgba(63, 185, 80, 0.12)",
-    border: "1px solid rgba(63, 185, 80, 0.3)",
-    padding: "1px 5px",
+    border: "1px solid rgba(63, 185, 80, 0.32)",
+    padding: "1px 6px",
     borderRadius: "4px",
   },
   dateRow: {

@@ -79,7 +79,7 @@ export const render = ({ output, error }) => {
         onClick={() => run('open -a "Reminders"')}
       >
         <div style={styles.dots}>
-          <span style={styles.idx}>[02]</span>
+          <span style={styles.idx}>[03]</span>
           <span style={styles.promptTitle}>
             reminders <span style={styles.promptSub}>— ~/todo</span>
           </span>
@@ -160,7 +160,7 @@ const styles = {
     overflow: "hidden",
     boxSizing: "border-box",
     height: "178px",
-    borderRadius: "20px",
+    borderRadius: "12px",
     padding: "11px 16px 12px",
     display: "flex",
     flexDirection: "column",
@@ -284,7 +284,7 @@ const styles = {
     textOverflow: "ellipsis",
   },
   due: {
-    color: "#58a6ff",
+    color: "#8b949e",
     fontSize: "10px",
     fontWeight: 600,
     flexShrink: 0,
