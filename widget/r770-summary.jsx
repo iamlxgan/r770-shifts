@@ -1,7 +1,56 @@
 import { run } from "uebersicht";
 
-export const command = 'date "+%H:%M"';
-export const refreshFrequency = 10000;
+export const command = `
+osascript -l JavaScript -e '
+ObjC.import("Foundation");
+var out = { ok: false };
+try {
+  var nsUrl = $.NSURL.URLWithString("https://wttr.in/Hanam?format=j1");
+  var data = $.NSData.dataWithContentsOfURL(nsUrl);
+  if (data) {
+    var str = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
+    var j = JSON.parse(str);
+    var cur = (j.current_condition && j.current_condition[0]) || {};
+    var w = j.weather || [];
+    var days = [];
+    var dNames = ["오늘", "내일", "모레"];
+    var wEng = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+    for (var i = 0; i < Math.min(3, w.length); i++) {
+      var dObj = new Date(w[i].date + "T00:00:00");
+      var hArr = w[i].hourly || [];
+      var maxRain = 0;
+      var desc = "";
+      hArr.forEach(function(h) {
+        var r = Number(h.chanceofrain || 0);
+        if (r > maxRain) maxRain = r;
+      });
+      if (hArr[4] && hArr[4].weatherDesc && hArr[4].weatherDesc[0]) {
+        desc = hArr[4].weatherDesc[0].value;
+      }
+      days.push({
+        dow: wEng[dObj.getDay()],
+        label: dNames[i],
+        min: w[i].mintempC,
+        max: w[i].maxtempC,
+        rain: maxRain,
+        desc: desc
+      });
+    }
+    out = {
+      ok: true,
+      temp: cur.temp_C || "--",
+      feels: cur.FeelsLikeC || "--",
+      hum: cur.humidity || "--",
+      desc: (cur.weatherDesc && cur.weatherDesc[0] && cur.weatherDesc[0].value) || "Clear",
+      days: days
+    };
+  }
+} catch (e) {}
+JSON.stringify(out);
+' 2>/dev/null || echo '{"ok":false}'
+`;
+
+export const refreshFrequency = 900000;
 
 export const className = `
   top: 24px;
@@ -13,179 +62,76 @@ export const className = `
   -webkit-font-smoothing: antialiased;
 `;
 
-function pad(n) {
-  return String(n).padStart(2, "0");
+function shortDesc(raw) {
+  const s = String(raw || "").toLowerCase();
+  if (s.includes("rain") || s.includes("drizzle") || s.includes("shower")) return "Rain";
+  if (s.includes("snow") || s.includes("sleet")) return "Snow";
+  if (s.includes("thunder")) return "Storm";
+  if (s.includes("cloud") || s.includes("overcast") || s.includes("fog") || s.includes("mist")) return "Cloudy";
+  return "Clear";
 }
 
-const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-
-// 5x7 dot-matrix font for 0-9
-const DIGITS = {
-  "0": [
-    "01110",
-    "10001",
-    "10011",
-    "10101",
-    "11001",
-    "10001",
-    "01110",
-  ],
-  "1": [
-    "00100",
-    "01100",
-    "00100",
-    "00100",
-    "00100",
-    "00100",
-    "01110",
-  ],
-  "2": [
-    "01110",
-    "10001",
-    "00001",
-    "00110",
-    "01000",
-    "10000",
-    "11111",
-  ],
-  "3": [
-    "01110",
-    "10001",
-    "00001",
-    "00110",
-    "00001",
-    "10001",
-    "01110",
-  ],
-  "4": [
-    "00010",
-    "00110",
-    "01010",
-    "10010",
-    "11111",
-    "00010",
-    "00010",
-  ],
-  "5": [
-    "11111",
-    "10000",
-    "11110",
-    "00001",
-    "00001",
-    "10001",
-    "01110",
-  ],
-  "6": [
-    "00110",
-    "01000",
-    "10000",
-    "11110",
-    "10001",
-    "10001",
-    "01110",
-  ],
-  "7": [
-    "11111",
-    "00001",
-    "00010",
-    "00100",
-    "01000",
-    "01000",
-    "01000",
-  ],
-  "8": [
-    "01110",
-    "10001",
-    "10001",
-    "01110",
-    "10001",
-    "10001",
-    "01110",
-  ],
-  "9": [
-    "01110",
-    "10001",
-    "10001",
-    "01111",
-    "00001",
-    "00010",
-    "01100",
-  ],
-};
-
-function DotDigit({ ch }) {
-  const mat = DIGITS[ch] || DIGITS["0"];
-  return (
-    <div style={styles.digitGrid}>
-      {mat.map((row, r) => (
-        <div key={r} style={styles.digitRow}>
-          {row.split("").map((bit, c) => (
-            <span
-              key={c}
-              style={{
-                ...styles.led,
-                background: bit === "1" ? "#e6edf3" : "rgba(255, 255, 255, 0.08)",
-                boxShadow:
-                  bit === "1" ? "0 0 4px rgba(255, 255, 255, 0.35)" : "none",
-              }}
-            />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export const render = () => {
-  const now = new Date();
-  const hh = pad(now.getHours());
-  const mm = pad(now.getMinutes());
-  const dateLine = `${WEEKDAYS[now.getDay()]} · ${MONTHS[now.getMonth()]} ${pad(now.getDate())}`;
-
-  let cupTime = "--:--";
+export const render = ({ output, error }) => {
+  let d = { ok: false, temp: "--", feels: "--", hum: "--", desc: "Clear", days: [] };
   try {
-    cupTime = new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/Los_Angeles",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(now);
+    d = JSON.parse((output || "").trim() || '{"ok":false}');
   } catch (e) {}
+
+  const days = d.days || [];
+  const today = days[0] || { min: "--", max: "--", rain: 0 };
+  const curCond = shortDesc(d.desc);
 
   return (
     <div
       style={styles.terminal}
-      title="Open Clock"
-      onClick={() => run('open -a "Clock"')}
+      title="Open Weather"
+      onClick={() => run('open "https://weather.naver.com/"')}
     >
       <div style={styles.scanlines} />
 
       <div style={styles.titleBar}>
         <div style={styles.dots}>
           <span style={styles.idx}>[04]</span>
-          <span style={styles.titleText}>clock</span>
+          <span style={styles.titleText}>weather</span>
         </div>
-        <span style={styles.tzBadge}>KST</span>
+        <span style={styles.tzBadge}>HANAM</span>
       </div>
 
-      <div style={styles.dateRow}>{dateLine}</div>
-
-      <div style={styles.matrixWrap}>
-        <DotDigit ch={hh[0]} />
-        <DotDigit ch={hh[1]} />
-        <div style={styles.colonCol}>
-          <span style={styles.colonLed} />
-          <span style={styles.colonLed} />
+      <div style={styles.heroRow}>
+        <span style={styles.bigTemp}>{d.temp}°</span>
+        <div style={styles.heroMeta}>
+          <span style={styles.condTxt}>{curCond} · 체감 {d.feels}°</span>
+          <span style={styles.rangeTxt}>
+            L {today.min}° / H {today.max}°
+          </span>
         </div>
-        <DotDigit ch={mm[0]} />
-        <DotDigit ch={mm[1]} />
+      </div>
+
+      <div style={styles.forecastList}>
+        {days.map((day, idx) => {
+          const cond = shortDesc(day.desc);
+          const isRain = day.rain >= 40 || cond === "Rain";
+          return (
+            <div key={idx} style={styles.fRow}>
+              <span style={styles.fDow}>{day.dow}</span>
+              <span style={styles.fLabel}>{day.label}</span>
+              <span style={isRain ? styles.fRain : styles.fCond}>
+                {isRain ? `Rain ${day.rain}%` : cond}
+              </span>
+              <span style={styles.fTemp}>
+                {day.min}°/{day.max}°
+              </span>
+            </div>
+          );
+        })}
       </div>
 
       <div style={styles.footer}>
-        <span style={styles.footKey}>CUPERTINO</span>
-        <span style={styles.footVal}>{cupTime}</span>
+        <span style={styles.footKey}>HUMIDITY</span>
+        <span style={styles.footVal}>{d.hum}%</span>
       </div>
+
+      {error && <div style={styles.error}>{String(error)}</div>}
     </div>
   );
 };
@@ -197,7 +143,7 @@ const styles = {
     boxSizing: "border-box",
     height: "194px",
     borderRadius: "12px",
-    padding: "12px 14px 12px",
+    padding: "11px 14px 11px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
@@ -221,18 +167,13 @@ const styles = {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingBottom: "8px",
+    paddingBottom: "7px",
     borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
   },
   dots: {
     display: "flex",
     alignItems: "center",
     gap: "5px",
-  },
-  dot: {
-    width: "7px",
-    height: "7px",
-    borderRadius: "50%",
   },
   idx: {
     fontSize: "10px",
@@ -254,61 +195,85 @@ const styles = {
     padding: "1px 6px",
     borderRadius: "4px",
   },
-  dateRow: {
-    fontSize: "10px",
-    fontWeight: 600,
-    color: "#8b949e",
-    letterSpacing: "0.4px",
-  },
-  matrixWrap: {
+  heroRow: {
     display: "flex",
     alignItems: "center",
-    justifyContent: "center",
-    gap: "7px",
-    padding: "4px 0",
+    gap: "10px",
+    padding: "2px 0",
   },
-  digitGrid: {
+  bigTemp: {
+    fontSize: "28px",
+    fontWeight: 700,
+    color: "#e6edf3",
+    letterSpacing: "-1px",
+    lineHeight: 1,
+  },
+  heroMeta: {
     display: "flex",
     flexDirection: "column",
     gap: "2px",
   },
-  digitRow: {
-    display: "flex",
-    gap: "2px",
+  condTxt: {
+    fontSize: "10px",
+    color: "#c9d1d9",
+    fontWeight: 600,
   },
-  led: {
-    width: "4.8px",
-    height: "4.8px",
-    borderRadius: "50%",
+  rangeTxt: {
+    fontSize: "9.5px",
+    color: "#6e7681",
   },
-  colonCol: {
+  forecastList: {
     display: "flex",
     flexDirection: "column",
-    gap: "9px",
-    padding: "0 1px",
+    gap: "4px",
+    paddingTop: "4px",
+    borderTop: "1px solid rgba(255, 255, 255, 0.07)",
   },
-  colonLed: {
-    width: "4.8px",
-    height: "4.8px",
-    borderRadius: "50%",
-    background: "#3fb950",
-    boxShadow: "0 0 5px rgba(63, 185, 80, 0.55)",
-  },
-  footer: {
+  fRow: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingTop: "8px",
+    fontSize: "9.5px",
+    lineHeight: 1.25,
+  },
+  fDow: {
+    color: "#6e7681",
+    width: "26px",
+  },
+  fLabel: {
+    color: "#8b949e",
+    width: "28px",
+  },
+  fCond: {
+    color: "#c9d1d9",
+    flex: 1,
+  },
+  fRain: {
+    color: "#58a6ff",
+    fontWeight: 600,
+    flex: 1,
+  },
+  fTemp: {
+    color: "#e6edf3",
+    fontVariantNumeric: "tabular-nums",
+  },
+  footer: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingTop: "6px",
     borderTop: "1px solid rgba(255, 255, 255, 0.08)",
-    fontSize: "10px",
+    fontSize: "9.5px",
   },
   footKey: {
     color: "#6e7681",
-    fontWeight: 600,
   },
   footVal: {
-    color: "#e6edf3",
+    color: "#3fb950",
     fontWeight: 700,
-    fontVariantNumeric: "tabular-nums",
+  },
+  error: {
+    fontSize: "9px",
+    color: "#ff7b72",
   },
 };
