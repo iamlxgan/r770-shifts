@@ -219,6 +219,15 @@ export const render = ({ output, error }) => {
               블로그
             </span>
           </div>
+          <span
+            style={styles.refreshBtn}
+            title="즉시 새로고침"
+            onClick={() =>
+              run('touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar.jsx"')
+            }
+          >
+            ↻
+          </span>
         </div>
       </div>
 
@@ -466,6 +475,20 @@ const styles = {
     background: "rgba(255, 255, 255, 0.10)",
     padding: "2px 7px",
     borderRadius: "999px",
+  },
+  refreshBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "19px",
+    height: "19px",
+    borderRadius: "50%",
+    background: "rgba(255, 255, 255, 0.12)",
+    color: "rgba(255, 255, 255, 0.86)",
+    fontSize: "11px",
+    fontWeight: 700,
+    cursor: "pointer",
+    flexShrink: 0,
   },
   legend: {
     display: "flex",
