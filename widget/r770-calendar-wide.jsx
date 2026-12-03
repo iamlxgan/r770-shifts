@@ -501,7 +501,7 @@ const styles = {
       "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
     backdropFilter: "blur(20px) saturate(140%)",
     WebkitBackdropFilter: "blur(20px) saturate(140%)",
-    border: "1px solid rgba(63, 185, 80, 0.28)",
+    border: "1px solid rgba(255, 255, 255, 0.14)",
     boxShadow:
       "0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16)",
   },
@@ -567,7 +567,7 @@ const styles = {
     fontSize: "15px",
     fontWeight: 700,
     letterSpacing: "-0.3px",
-    color: "#3fb950",
+    color: "#e6edf3",
     cursor: "pointer",
   },
   yearSub: {
@@ -628,7 +628,7 @@ const styles = {
   rightSectionTitle: {
     fontSize: "10.5px",
     fontWeight: 700,
-    color: "#3fb950",
+    color: "#8b949e",
     letterSpacing: "0.2px",
   },
   eventList: {
