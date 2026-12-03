@@ -449,13 +449,9 @@ export const render = ({ output, error }) => {
                     <span style={styles.dDay}>{dLabel}</span>
                     <span style={styles.eventDate}>{range}</span>
                     <span style={styles.eventSep} />
-                    <span
-                      style={{
-                        ...styles.eventTitle,
-                        ...(isPastEv ? { textDecoration: "line-through" } : {}),
-                      }}
-                    >
-                      {ev.title}
+                    <span style={styles.eventTitleWrap}>
+                      <span style={styles.eventTitle}>{ev.title}</span>
+                      {isPastEv && <span style={styles.strikeLine} />}
                     </span>
                   </div>
                 );
@@ -631,13 +627,32 @@ const styles = {
     fontSize: "10.5px",
     whiteSpace: "nowrap",
   },
+  eventTitleWrap: {
+    position: "relative",
+    display: "inline-block",
+    minWidth: 0,
+    maxWidth: "100%",
+    paddingLeft: "2px",
+    overflow: "hidden",
+    justifySelf: "start",
+  },
   eventTitle: {
+    display: "block",
     color: "rgba(255, 255, 255, 0.94)",
     fontWeight: 500,
-    paddingLeft: "2px",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
+  },
+  strikeLine: {
+    position: "absolute",
+    left: "2px",
+    right: 0,
+    top: "50%",
+    height: "1px",
+    background: "rgba(255, 255, 255, 0.78)",
+    transform: "translateY(-50%)",
+    pointerEvents: "none",
   },
   emptyNote: {
     fontSize: "11px",
