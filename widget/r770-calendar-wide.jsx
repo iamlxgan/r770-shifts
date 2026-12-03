@@ -347,7 +347,7 @@ export const render = ({ output, error }) => {
           title="클릭하여 캘린더 새 일정 추가"
           onClick={() =>
             run(
-              'open -a Calendar && sleep 0.3 && osascript -e \'tell application "System Events" to keystroke "n" using command down\''
+              'osascript -e \'tell application "Calendar" to activate\' -e \'delay 0.35\' -e \'tell application "System Events" to tell process "Calendar" to keystroke "n" using command down\''
             )
           }
         >
