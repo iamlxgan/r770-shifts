@@ -27,7 +27,7 @@ ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | while read -r pct name; do
 done
 `;
 
-export const refreshFrequency = 60000;
+export const refreshFrequency = 300000;
 
 export const className = `
   top: 24px;
@@ -121,7 +121,16 @@ export const render = ({ output, error }) => {
 
       <div style={styles.header}>
         <span style={styles.title}>Macintosh</span>
-        <span style={styles.liveDot} />
+        <span
+          style={styles.refreshBtn}
+          title="Refresh stats"
+          onClick={(e) => {
+            e.stopPropagation();
+            run('touch "$HOME/Library/Application Support/Übersicht/widgets/r770-mac-stats.jsx"');
+          }}
+        >
+          ↻
+        </span>
       </div>
 
       <div style={styles.metrics}>
@@ -192,8 +201,8 @@ const styles = {
     justifyContent: "space-between",
     background:
       "linear-gradient(155deg, rgba(28, 34, 46, 0.46) 0%, rgba(20, 24, 34, 0.40) 100%)",
-    backdropFilter: "blur(44px) saturate(190%)",
-    WebkitBackdropFilter: "blur(44px) saturate(190%)",
+    backdropFilter: "blur(20px) saturate(160%)",
+    WebkitBackdropFilter: "blur(20px) saturate(160%)",
     border: "1px solid rgba(255, 255, 255, 0.34)",
     boxShadow:
       "0 20px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.46)",
@@ -222,12 +231,18 @@ const styles = {
     letterSpacing: "-0.2px",
     color: "#ffffff",
   },
-  liveDot: {
-    width: "6px",
-    height: "6px",
+  refreshBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "18px",
+    height: "18px",
     borderRadius: "50%",
-    background: "#28CD41",
-    boxShadow: "0 0 6px rgba(40, 205, 65, 0.7)",
+    background: "rgba(255, 255, 255, 0.12)",
+    color: "rgba(255, 255, 255, 0.86)",
+    fontSize: "11px",
+    fontWeight: 700,
+    cursor: "pointer",
   },
   metrics: {
     display: "flex",

@@ -212,8 +212,8 @@ const styles = {
     padding: "14px 18px 14px",
     background:
       "linear-gradient(155deg, rgba(28, 34, 46, 0.46) 0%, rgba(20, 24, 34, 0.40) 100%)",
-    backdropFilter: "blur(44px) saturate(190%)",
-    WebkitBackdropFilter: "blur(44px) saturate(190%)",
+    backdropFilter: "blur(20px) saturate(160%)",
+    WebkitBackdropFilter: "blur(20px) saturate(160%)",
     border: "1px solid rgba(255, 255, 255, 0.34)",
     boxShadow:
       "0 20px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.46)",
