@@ -604,7 +604,6 @@ const styles = {
     height: "4.5px",
     borderRadius: "50%",
     background: "#28CD41",
-    boxShadow: "0 0 0 0.5px rgba(255, 255, 255, 0.35)",
     flexShrink: 0,
   },
   blogOrangeDot: {
@@ -612,7 +611,6 @@ const styles = {
     height: "4.5px",
     borderRadius: "50%",
     background: "#FF9500",
-    boxShadow: "0 0 0 0.5px rgba(255, 255, 255, 0.35)",
     flexShrink: 0,
   },
   personalRedDot: {
@@ -620,7 +618,6 @@ const styles = {
     height: "4.5px",
     borderRadius: "50%",
     background: "#FF3B30",
-    boxShadow: "0 0 0 0.5px rgba(255, 255, 255, 0.35)",
     flexShrink: 0,
   },
   workBlueDot: {
@@ -628,7 +625,6 @@ const styles = {
     height: "4.5px",
     borderRadius: "50%",
     background: "#0A84FF",
-    boxShadow: "0 0 0 0.5px rgba(255, 255, 255, 0.35)",
     flexShrink: 0,
   },
   dayNum: {
