@@ -179,27 +179,29 @@ export const render = ({ output, error }) => {
           >
             ‹
           </span>
-          <span
-            style={styles.monthTitle}
-            title="Open My Shift"
-            onClick={() =>
-              run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')
-            }
-          >
-            {MONTHS_EN[month]}
-          </span>
-          <span
-            style={{ ...styles.yearSub, cursor: monthOffset !== 0 ? "pointer" : "default" }}
-            title={monthOffset !== 0 ? "Back to current month" : ""}
-            onClick={() => {
-              if (monthOffset !== 0) {
-                run(
-                  `echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"`
-                );
+          <span style={styles.monthCenterBox}>
+            <span
+              style={styles.monthTitle}
+              title="Open My Shift"
+              onClick={() =>
+                run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')
               }
-            }}
-          >
-            {year}
+            >
+              {MONTHS_EN[month]}
+            </span>
+            <span
+              style={{ ...styles.yearSub, cursor: monthOffset !== 0 ? "pointer" : "default" }}
+              title={monthOffset !== 0 ? "Back to current month" : ""}
+              onClick={() => {
+                if (monthOffset !== 0) {
+                  run(
+                    `echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"`
+                  );
+                }
+              }}
+            >
+              {year}
+            </span>
           </span>
           <span
             style={styles.navBtn}
@@ -226,9 +228,9 @@ export const render = ({ output, error }) => {
           )}
           <span
             style={styles.refreshBtn}
-            title="Refresh"
+            title="Refresh & return to current month"
             onClick={() =>
-              run('touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"')
+              run('echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"')
             }
           >
             ↻
@@ -504,6 +506,14 @@ const styles = {
     display: "flex",
     alignItems: "center",
     gap: "6px",
+  },
+  monthCenterBox: {
+    width: "148px",
+    display: "inline-flex",
+    alignItems: "baseline",
+    justifyContent: "center",
+    gap: "6px",
+    flexShrink: 0,
   },
   navBtn: {
     display: "inline-flex",
