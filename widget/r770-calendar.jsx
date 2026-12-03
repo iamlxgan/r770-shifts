@@ -43,8 +43,8 @@ export const render = ({ output, error }) => {
 
   try {
     const parsed = JSON.parse(output || "{}");
-    shifts = parsed?.shiftsData?.shifts || {};
-    familyEvents = parsed?.familyData?.events || [];
+    shifts = (parsed && parsed.shiftsData && parsed.shiftsData.shifts) || {};
+    familyEvents = (parsed && parsed.familyData && parsed.familyData.events) || [];
   } catch (e) {
     // fallback empty
   }
