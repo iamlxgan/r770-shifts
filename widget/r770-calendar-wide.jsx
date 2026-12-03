@@ -381,6 +381,7 @@ export const render = ({ output, error }) => {
                     <span style={{ ...styles.eventBar, background: barColor }} />
                     <span style={styles.dDay}>{dLabel}</span>
                     <span style={styles.eventDate}>{range}</span>
+                    <span style={styles.eventSep} />
                     <span style={styles.eventTitle}>{ev.title}</span>
                   </div>
                 );
@@ -506,10 +507,15 @@ const styles = {
   },
   eventRow: {
     display: "grid",
-    gridTemplateColumns: "3px 38px 44px 1fr",
+    gridTemplateColumns: "3px 38px 42px 1px 1fr",
     alignItems: "center",
-    gap: "7px",
+    gap: "6px",
     fontSize: "11px",
+  },
+  eventSep: {
+    width: "1px",
+    height: "10px",
+    background: "rgba(255, 255, 255, 0.18)",
   },
   eventBar: {
     width: "3px",
