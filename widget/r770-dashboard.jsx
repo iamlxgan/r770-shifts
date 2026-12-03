@@ -13,7 +13,7 @@ if [ -f "$SLOW_CACHE" ]; then
 fi
 
 if [ "$NEED_SLOW" -eq 1 ]; then
-  osascript -l JavaScript -e '
+  (osascript -l JavaScript -e '
   ObjC.import("Foundation");
   function fetchStr(url) {
     try {
@@ -50,7 +50,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
     });
   } catch (e) {}
   JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, fast: fast, wttr: wttr, aq: aq, feed: feed });
-  ' > "${SLOW_CACHE}.tmp" 2>/dev/null && mv "${SLOW_CACHE}.tmp" "$SLOW_CACHE"
+  ' > "${SLOW_CACHE}.tmp" 2>/dev/null && mv "${SLOW_CACHE}.tmp" "$SLOW_CACHE") >/dev/null 2>&1 &
 fi
 
 SLOW_JSON=$(cat "$SLOW_CACHE" 2>/dev/null || echo "{}")
@@ -136,10 +136,11 @@ printf '{"slow":%s,"localFam":%s,"off":%s,"rem":%s,"sys":{"cpu":"%s","gpu":"%s",
 export const refreshFrequency = 5000;
 
 export const className = `
+  position: fixed;
   top: 28px;
   left: 16px;
-  width: calc(100vw - 32px);
-  height: calc(100vh - 112px);
+  right: 16px;
+  bottom: 84px;
   font-family: "SF Mono", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace;
   color: #c9d1d9;
   user-select: none;
@@ -178,7 +179,14 @@ function openCalDate(y, m, d) {
   run(`open "calshow:${sec}"`);
 }
 
-export const render = ({ output }) => {
+export const render = ({ output, error }) => {
+  if (error) {
+    return (
+      <div style={{ padding: "16px", background: "rgba(10,14,20,0.9)", color: "#ff7b72", borderRadius: "8px", border: "1px solid #ff7b72", fontSize: "12px" }}>
+        ERR: {String(error)}
+      </div>
+    );
+  }
   let root = {};
   try { root = JSON.parse(output || "{}"); } catch (e) {}
 
