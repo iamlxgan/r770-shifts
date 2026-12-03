@@ -243,12 +243,14 @@ const styles = {
     position: "relative",
     borderRadius: "24px",
     padding: "16px 20px 14px",
-    background: "rgba(20, 22, 28, 0.45)",
+    background:
+      "linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(38, 44, 58, 0.26) 100%)",
     backdropFilter: "blur(44px) saturate(190%)",
     WebkitBackdropFilter: "blur(44px) saturate(190%)",
-    border: "1px solid rgba(255, 255, 255, 0.24)",
+    border: "1px solid rgba(255, 255, 255, 0.36)",
     boxShadow:
-      "0 24px 56px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.34)",
+      "0 20px 50px rgba(0, 0, 0, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.50)",
+    textShadow: "0 1px 2px rgba(0, 0, 0, 0.28)",
   },
   header: {
     display: "flex",
