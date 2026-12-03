@@ -7,8 +7,8 @@ export const className = `
   top: 24px;
   right: 24px;
   width: 218px;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
-  color: #ffffff;
+  font-family: "SF Mono", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace;
+  color: #c9d1d9;
   user-select: none;
   -webkit-font-smoothing: antialiased;
 `;
@@ -17,38 +17,16 @@ function pad(n) {
   return String(n).padStart(2, "0");
 }
 
-const WEEKDAYS = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
+const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
 export const render = () => {
   const now = new Date();
   const hh = pad(now.getHours());
   const mm = pad(now.getMinutes());
-  const dateLine = `${WEEKDAYS[now.getDay()]}, ${MONTHS[now.getMonth()]} ${now.getDate()}`;
+  const dateLine = `${WEEKDAYS[now.getDay()]} · ${MONTHS[now.getMonth()]} ${pad(now.getDate())}`;
 
-  // Cupertino (America/Los_Angeles)
-  let cupTime = "";
+  let cupTime = "--:--";
   try {
     cupTime = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
@@ -56,98 +34,132 @@ export const render = () => {
       minute: "2-digit",
       hour12: false,
     }).format(now);
-  } catch (e) {
-    cupTime = "";
-  }
+  } catch (e) {}
 
   return (
     <div
-      style={styles.glass}
+      style={styles.terminal}
       title="Open Clock"
       onClick={() => run('open -a "Clock"')}
     >
-      <div style={styles.specular} />
+      <div style={styles.scanlines} />
 
-      <div style={styles.topLine}>{dateLine}</div>
+      <div style={styles.titleBar}>
+        <div style={styles.dots}>
+          <span style={{ ...styles.dot, background: "#FF5F56" }} />
+          <span style={{ ...styles.dot, background: "#FFBD2E" }} />
+          <span style={{ ...styles.dot, background: "#27C93F" }} />
+          <span style={styles.titleText}>clock — zsh</span>
+        </div>
+        <span style={styles.tzBadge}>KST</span>
+      </div>
+
+      <div style={styles.dateRow}>{dateLine}</div>
 
       <div style={styles.clockWrap}>
         <span style={styles.clock}>{hh}:{mm}</span>
       </div>
 
       <div style={styles.footer}>
-        <span style={styles.footKey}>Cupertino</span>
-        <span style={styles.footVal}>{cupTime || "--:--"}</span>
+        <span style={styles.footKey}>CUPERTINO</span>
+        <span style={styles.footVal}>{cupTime}</span>
       </div>
     </div>
   );
 };
 
 const styles = {
-  glass: {
+  terminal: {
     position: "relative",
     overflow: "hidden",
     boxSizing: "border-box",
     height: "194px",
-    borderRadius: "24px",
-    padding: "14px 16px 14px",
+    borderRadius: "20px",
+    padding: "12px 14px 12px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
     background:
-      "linear-gradient(155deg, rgba(28, 34, 46, 0.46) 0%, rgba(20, 24, 34, 0.40) 100%)",
-    backdropFilter: "blur(20px) saturate(160%)",
-    WebkitBackdropFilter: "blur(20px) saturate(160%)",
-    border: "1px solid rgba(255, 255, 255, 0.34)",
+      "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
+    backdropFilter: "blur(20px) saturate(140%)",
+    WebkitBackdropFilter: "blur(20px) saturate(140%)",
+    border: "1px solid rgba(63, 185, 80, 0.28)",
     boxShadow:
-      "0 20px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.46)",
-    textShadow: "0 1px 3px rgba(0, 0, 0, 0.45)",
+      "0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16)",
     cursor: "pointer",
   },
-  specular: {
+  scanlines: {
     position: "absolute",
-    top: 0,
-    left: "18px",
-    right: "55%",
-    height: "1.5px",
+    inset: 0,
     background:
-      "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.72) 50%, rgba(255,255,255,0) 100%)",
+      "repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px)",
     pointerEvents: "none",
   },
-  topLine: {
-    fontSize: "11px",
+  titleBar: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: "8px",
+    borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+  },
+  dots: {
+    display: "flex",
+    alignItems: "center",
+    gap: "5px",
+  },
+  dot: {
+    width: "7px",
+    height: "7px",
+    borderRadius: "50%",
+  },
+  titleText: {
+    marginLeft: "4px",
+    fontSize: "10px",
+    color: "#8b949e",
+  },
+  tzBadge: {
+    fontSize: "9px",
+    fontWeight: 700,
+    color: "#3fb950",
+    background: "rgba(63, 185, 80, 0.12)",
+    border: "1px solid rgba(63, 185, 80, 0.3)",
+    padding: "1px 5px",
+    borderRadius: "4px",
+  },
+  dateRow: {
+    fontSize: "10.5px",
     fontWeight: 600,
-    color: "rgba(255, 255, 255, 0.68)",
-    letterSpacing: "-0.1px",
+    color: "#8b949e",
+    letterSpacing: "0.4px",
   },
   clockWrap: {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    padding: "4px 0",
   },
   clock: {
-    fontSize: "50px",
+    fontSize: "44px",
     fontWeight: 700,
     lineHeight: 1,
-    letterSpacing: "-2px",
+    letterSpacing: "-1.5px",
     fontVariantNumeric: "tabular-nums",
-    color: "#ffffff",
+    color: "#e6edf3",
   },
   footer: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
     paddingTop: "8px",
-    borderTop: "1px solid rgba(255, 255, 255, 0.12)",
-    fontSize: "10.5px",
+    borderTop: "1px solid rgba(255, 255, 255, 0.08)",
+    fontSize: "10px",
   },
   footKey: {
-    color: "rgba(255, 255, 255, 0.58)",
-    fontWeight: 500,
+    color: "#6e7681",
+    fontWeight: 600,
   },
   footVal: {
-    color: "rgba(255, 255, 255, 0.88)",
-    fontWeight: 600,
+    color: "#58a6ff",
+    fontWeight: 700,
     fontVariantNumeric: "tabular-nums",
   },
 };

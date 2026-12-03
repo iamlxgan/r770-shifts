@@ -12,8 +12,8 @@ export const className = `
   top: 400px;
   left: 24px;
   width: 748px;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
-  color: #ffffff;
+  font-family: "SF Mono", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace;
+  color: #c9d1d9;
   user-select: none;
   -webkit-font-smoothing: antialiased;
 `;
@@ -119,11 +119,16 @@ export const render = ({ output, error }) => {
   const onShiftCount = days[0] ? days[0].list.filter((x) => x.onShift).length : 0;
 
   return (
-    <div style={styles.glass}>
-      <div style={styles.specular} />
+    <div style={styles.terminal}>
+      <div style={styles.scanlines} />
 
       <div style={styles.header}>
         <div style={styles.titleWrap}>
+          <div style={styles.dots}>
+            <span style={{ ...styles.dot, background: "#FF5F56" }} />
+            <span style={{ ...styles.dot, background: "#FFBD2E" }} />
+            <span style={{ ...styles.dot, background: "#27C93F" }} />
+          </div>
           <span
             style={styles.title}
             title="Open My Shift"
@@ -131,9 +136,9 @@ export const render = ({ output, error }) => {
               run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')
             }
           >
-            My Shifts
+            shifts — zsh · My Shifts
           </span>
-          <span style={styles.summaryPill}>Today {todayCount}</span>
+          <span style={styles.summaryPill}>TODAY {todayCount}</span>
         </div>
 
         <span
@@ -205,58 +210,65 @@ export const render = ({ output, error }) => {
 };
 
 const styles = {
-  glass: {
+  terminal: {
     position: "relative",
     overflow: "hidden",
     boxSizing: "border-box",
     height: "194px",
-    borderRadius: "24px",
-    padding: "14px 18px 14px",
+    borderRadius: "20px",
+    padding: "11px 16px 12px",
     background:
-      "linear-gradient(155deg, rgba(28, 34, 46, 0.46) 0%, rgba(20, 24, 34, 0.40) 100%)",
-    backdropFilter: "blur(20px) saturate(160%)",
-    WebkitBackdropFilter: "blur(20px) saturate(160%)",
-    border: "1px solid rgba(255, 255, 255, 0.34)",
+      "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
+    backdropFilter: "blur(20px) saturate(140%)",
+    WebkitBackdropFilter: "blur(20px) saturate(140%)",
+    border: "1px solid rgba(63, 185, 80, 0.28)",
     boxShadow:
-      "0 20px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.46)",
-    textShadow: "0 1px 3px rgba(0, 0, 0, 0.45)",
+      "0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16)",
   },
-  specular: {
+  scanlines: {
     position: "absolute",
-    top: 0,
-    left: "20px",
-    right: "60%",
-    height: "1.5px",
+    inset: 0,
     background:
-      "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.72) 50%, rgba(255,255,255,0) 100%)",
+      "repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px)",
     pointerEvents: "none",
   },
   header: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: "10px",
-    padding: "0 2px",
+    paddingBottom: "8px",
+    marginBottom: "8px",
+    borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
   },
   titleWrap: {
     display: "flex",
     alignItems: "center",
     gap: "8px",
   },
+  dots: {
+    display: "flex",
+    alignItems: "center",
+    gap: "5px",
+  },
+  dot: {
+    width: "7px",
+    height: "7px",
+    borderRadius: "50%",
+  },
   title: {
-    fontSize: "15px",
-    fontWeight: 700,
-    letterSpacing: "-0.3px",
-    color: "#ffffff",
+    fontSize: "11px",
+    fontWeight: 600,
+    color: "#8b949e",
     cursor: "pointer",
   },
   summaryPill: {
-    fontSize: "10px",
-    fontWeight: 600,
-    color: "rgba(255, 255, 255, 0.85)",
-    background: "rgba(255, 255, 255, 0.12)",
-    padding: "2px 7px",
-    borderRadius: "999px",
+    fontSize: "9.5px",
+    fontWeight: 700,
+    color: "#3fb950",
+    background: "rgba(63, 185, 80, 0.12)",
+    border: "1px solid rgba(63, 185, 80, 0.32)",
+    padding: "1px 6px",
+    borderRadius: "4px",
   },
   refreshBtn: {
     display: "inline-flex",
@@ -264,11 +276,10 @@ const styles = {
     justifyContent: "center",
     width: "18px",
     height: "18px",
-    borderRadius: "50%",
-    background: "rgba(255, 255, 255, 0.12)",
-    color: "rgba(255, 255, 255, 0.86)",
+    borderRadius: "4px",
+    background: "rgba(255, 255, 255, 0.08)",
+    color: "#8b949e",
     fontSize: "11px",
-    fontWeight: 700,
     cursor: "pointer",
   },
   grid7: {
