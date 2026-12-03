@@ -104,12 +104,17 @@ export const render = ({ output, error }) => {
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(null);
 
-  // 2일 이상(연박) 일정만 달력 하이라이트 띠 대상
+  // 2일 이상(연박) 일반 일정만 달력 형광펜 띠 대상 / type === "blog"는 주황 점
   const familyByDay = {};
+  const blogByDay = {};
   familyEvents.forEach((ev) => {
     if (!ev.start) return;
     const endStr = ev.end || ev.start;
-    if (endStr <= ev.start) return; // 1일 일정은 달력 띠 제외
+    if (ev.type === "blog") {
+      blogByDay[ev.start] = ev;
+      return;
+    }
+    if (endStr <= ev.start) return; // 1일 일반 일정은 달력 띠 제외
     const s = new Date(ev.start + "T00:00:00");
     const e = new Date(endStr + "T00:00:00");
     for (let cur = new Date(s); cur <= e; cur.setDate(cur.getDate() + 1)) {
@@ -127,7 +132,7 @@ export const render = ({ output, error }) => {
   const upcomingFamily = familyEvents
     .filter((ev) => (ev.end || ev.start) >= todayKey)
     .sort((a, b) => a.start.localeCompare(b.start))
-    .slice(0, 3);
+    .slice(0, 4);
 
   // 오늘 이후 이번 달 근무 시간이 서로 다른 날들 모으기 (이른 시간순)
   const diffShiftDays = [];
@@ -209,6 +214,10 @@ export const render = ({ output, error }) => {
               <span style={{ ...styles.legendLine, background: "#FFD60A" }} />
               일정
             </span>
+            <span style={styles.legendItem}>
+              <span style={{ ...styles.legendDot, background: "#FF9500" }} />
+              블로그
+            </span>
           </div>
         </div>
       </div>
@@ -269,6 +278,7 @@ export const render = ({ output, error }) => {
           }
 
           const fam = familyByDay[key];
+          const isBlog = Boolean(blogByDay[key]);
           let highlightWrapStyle = {};
           if (fam) {
             const st = fam.spanType;
@@ -317,6 +327,7 @@ export const render = ({ output, error }) => {
                   {day}
                 </span>
                 {hasDiff && <span style={styles.diffGreenDot} />}
+                {isBlog && <span style={styles.blogOrangeDot} />}
               </div>
 
               {/* 근무 두 줄 (이른 시간 위 -> 늦은 시간 아래) */}
@@ -352,11 +363,27 @@ export const render = ({ output, error }) => {
                   : `${Number(s[1])}/${Number(s[2])}–${Number(e[2])}`;
               const dLeft = diffDays(todayKey, ev.start);
               const dLabel = dLeft > 0 ? `D-${dLeft}` : dLeft === 0 ? "D-Day" : "진행중";
+              const isBlogEv = ev.type === "blog";
               return (
                 <div key={i} style={styles.footerRow}>
-                  <span style={styles.footerDate}>{range}</span>
+                  {isBlogEv && <span style={styles.blogOrangeDot} />}
+                  <span
+                    style={{
+                      ...styles.footerDate,
+                      ...(isBlogEv ? { color: "#FFB340" } : {}),
+                    }}
+                  >
+                    {range}
+                  </span>
                   <span style={styles.footerTitle}>{ev.title}</span>
-                  <span style={styles.dDay}>{dLabel}</span>
+                  <span
+                    style={{
+                      ...styles.dDay,
+                      ...(isBlogEv ? { background: "#FF9500", color: "#ffffff" } : {}),
+                    }}
+                  >
+                    {dLabel}
+                  </span>
                 </div>
               );
             })}
@@ -514,6 +541,13 @@ const styles = {
     height: "4.5px",
     borderRadius: "50%",
     background: "#1E8E3E",
+    flexShrink: 0,
+  },
+  blogOrangeDot: {
+    width: "4.5px",
+    height: "4.5px",
+    borderRadius: "50%",
+    background: "#FF9500",
     flexShrink: 0,
   },
   dayNum: {
