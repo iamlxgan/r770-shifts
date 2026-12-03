@@ -10,7 +10,8 @@ else
 fi
 W=$(curl -sf -m 3 "https://wttr.in/Hanam?m&format=%t|%C" 2>/dev/null || echo "")
 W_ESC=$(printf "%s" "$W" | sed "s/\\\"/\\\\\\\"/g")
-printf "{\\"shiftsData\\":%s,\\"familyData\\":%s,\\"weather\\":\\"%s\\"}" "$S" "$F" "$W_ESC"
+OFF=$(cat /tmp/r770-cal-offset 2>/dev/null || echo "0")
+printf "{\\"shiftsData\\":%s,\\"familyData\\":%s,\\"weather\\":\\"%s\\",\\"monthOffset\\":%s}" "$S" "$F" "$W_ESC" "$OFF"
 '`;
 
 export const refreshFrequency = 1800000;
@@ -84,12 +85,14 @@ export const render = ({ output, error }) => {
   let shifts = {};
   let familyEvents = [];
   let weatherRaw = "";
+  let monthOffset = 0;
 
   try {
     const parsed = JSON.parse(output || "{}");
     shifts = (parsed && parsed.shiftsData && parsed.shiftsData.shifts) || {};
     familyEvents = (parsed && parsed.familyData && parsed.familyData.events) || [];
     weatherRaw = (parsed && parsed.weather) || "";
+    monthOffset = Number(parsed && parsed.monthOffset) || 0;
   } catch (e) {}
 
   const loganShifts = shifts.logan || {};
@@ -97,10 +100,10 @@ export const render = ({ output, error }) => {
   const weatherLabel = parseWeatherEn(weatherRaw);
 
   const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const todayDate = now.getDate();
-  const todayKey = fmtKey(year, month, todayDate);
+  const todayKey = fmtKey(now.getFullYear(), now.getMonth(), now.getDate());
+  const viewDate = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
+  const year = viewDate.getFullYear();
+  const month = viewDate.getMonth();
 
   const firstDay = new Date(year, month, 1);
   const startOffset = (firstDay.getDay() + 6) % 7;
@@ -146,8 +149,9 @@ export const render = ({ output, error }) => {
   });
 
   const monthPrefix = `${year}-${pad(month + 1)}-`;
+  const monthEndKey = fmtKey(year, month, daysInMonth);
   const upcomingEvents = familyEvents
-    .filter((ev) => (ev.end || ev.start) >= monthPrefix)
+    .filter((ev) => (ev.end || ev.start) >= monthPrefix && ev.start <= monthEndKey)
     .sort((a, b) => a.start.localeCompare(b.start))
     .slice(0, 10);
 
@@ -165,6 +169,17 @@ export const render = ({ output, error }) => {
       <div style={styles.header}>
         <div style={styles.titleWrap}>
           <span
+            style={styles.navBtn}
+            title="Previous month"
+            onClick={() =>
+              run(
+                `echo ${monthOffset - 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"`
+              )
+            }
+          >
+            ‹
+          </span>
+          <span
             style={styles.monthTitle}
             title="Open My Shift"
             onClick={() =>
@@ -173,7 +188,30 @@ export const render = ({ output, error }) => {
           >
             {MONTHS_EN[month]}
           </span>
-          <span style={styles.yearSub}>{year}</span>
+          <span
+            style={{ ...styles.yearSub, cursor: monthOffset !== 0 ? "pointer" : "default" }}
+            title={monthOffset !== 0 ? "Back to current month" : ""}
+            onClick={() => {
+              if (monthOffset !== 0) {
+                run(
+                  `echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"`
+                );
+              }
+            }}
+          >
+            {year}
+          </span>
+          <span
+            style={styles.navBtn}
+            title="Next month"
+            onClick={() =>
+              run(
+                `echo ${monthOffset + 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"`
+              )
+            }
+          >
+            ›
+          </span>
         </div>
 
         <div style={styles.rightMeta}>
@@ -466,8 +504,22 @@ const styles = {
   },
   titleWrap: {
     display: "flex",
-    alignItems: "baseline",
-    gap: "7px",
+    alignItems: "center",
+    gap: "6px",
+  },
+  navBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "18px",
+    height: "18px",
+    borderRadius: "50%",
+    background: "rgba(255, 255, 255, 0.10)",
+    color: "rgba(255, 255, 255, 0.85)",
+    fontSize: "13px",
+    fontWeight: 600,
+    lineHeight: "1",
+    cursor: "pointer",
   },
   monthTitle: {
     fontSize: "19px",
