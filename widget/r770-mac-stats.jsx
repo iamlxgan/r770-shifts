@@ -26,7 +26,7 @@ TOPS=$(ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | awk "{c=\\$1; \\$1=\\"\
 printf "{\\"cpu\\":\\"%s\\",\\"gpu\\":\\"%s\\",\\"mem\\":\\"%s\\",\\"swap\\":\\"%s\\",\\"disk\\":\\"%s\\",\\"batt\\":\\"%s\\",\\"charging\\":\\"%s\\",\\"cycles\\":\\"%s\\",\\"up\\":\\"%s\\",\\"chip\\":\\"%s\\",\\"tops\\":\\"%s\\"}" "$CPU" "$GPU" "$MEM_INFO" "$SWAP" "$DISK_INFO" "$BATT" "$CHRG" "$CYCLES" "$UP" "$CHIP" "$TOPS"
 '`;
 
-export const refreshFrequency = 5000;
+export const refreshFrequency = 15000;
 
 export const className = `
   top: 24px;
@@ -261,7 +261,6 @@ const styles = {
   fill: {
     height: "100%",
     borderRadius: "3px",
-    transition: "width 0.35s ease",
   },
   section: {
     marginTop: "12px",

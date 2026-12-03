@@ -131,12 +131,9 @@ export const render = ({ output, error }) => {
               run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')
             }
           >
-            R770 Shifts
+            My Shifts
           </span>
-          <span style={styles.summaryPill}>
-            Today {todayCount}
-            {onShiftCount > 0 ? ` · Working ${onShiftCount}` : ""}
-          </span>
+          <span style={styles.summaryPill}>Today {todayCount}</span>
         </div>
 
         <span
