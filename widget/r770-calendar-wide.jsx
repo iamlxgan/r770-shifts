@@ -359,27 +359,20 @@ export const render = ({ output, error }) => {
                 const dLabel = dLeft > 0 ? `D-${dLeft}` : dLeft === 0 ? "D-Day" : "진행";
 
                 const evType = ev.type || "family";
-                const badgeStyle =
+                const barColor =
                   evType === "blog"
-                    ? { background: "#FF9500", color: "#ffffff" }
+                    ? "#FF9500"
                     : evType === "personal"
-                    ? { background: "#FF3B30", color: "#ffffff" }
+                    ? "#FF3B30"
                     : evType === "work"
-                    ? { background: "#0A84FF", color: "#ffffff" }
-                    : {};
-                const dateColor =
-                  evType === "blog"
-                    ? { color: "#FFB340" }
-                    : evType === "personal"
-                    ? { color: "#FF6961" }
-                    : evType === "work"
-                    ? { color: "#64D2FF" }
-                    : {};
+                    ? "#0A84FF"
+                    : "#FFD60A";
 
                 return (
                   <div key={i} style={styles.eventRow}>
-                    <span style={{ ...styles.dDay, ...badgeStyle }}>{dLabel}</span>
-                    <span style={{ ...styles.eventDate, ...dateColor }}>{range}</span>
+                    <span style={{ ...styles.eventBar, background: barColor }} />
+                    <span style={styles.dDay}>{dLabel}</span>
+                    <span style={styles.eventDate}>{range}</span>
                     <span style={styles.eventTitle}>{ev.title}</span>
                   </div>
                 );
@@ -505,10 +498,16 @@ const styles = {
   },
   eventRow: {
     display: "grid",
-    gridTemplateColumns: "38px 46px 1fr",
+    gridTemplateColumns: "3px 38px 44px 1fr",
     alignItems: "center",
-    gap: "6px",
+    gap: "7px",
     fontSize: "11px",
+  },
+  eventBar: {
+    width: "3px",
+    height: "13px",
+    borderRadius: "2px",
+    flexShrink: 0,
   },
   dDay: {
     display: "inline-flex",
@@ -518,14 +517,14 @@ const styles = {
     fontSize: "9px",
     fontWeight: 700,
     lineHeight: "1",
-    color: "#111111",
-    background: "#FFD280",
+    color: "#ffffff",
+    background: "rgba(255, 255, 255, 0.16)",
     padding: "0 4px",
     borderRadius: "4px",
     textShadow: "none",
   },
   eventDate: {
-    color: "#FFD280",
+    color: "rgba(255, 255, 255, 0.85)",
     fontWeight: 600,
     fontSize: "10.5px",
     whiteSpace: "nowrap",
