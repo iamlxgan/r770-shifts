@@ -177,6 +177,12 @@ export const render = ({ output, error }) => {
     });
   }
 
+  const allWorkKeys = Object.keys(loganShifts)
+    .concat(Object.keys(lillyShifts))
+    .filter((k) => workTimeOnly(loganShifts[k]) || workTimeOnly(lillyShifts[k]))
+    .sort();
+  const lastKnownWorkKey = allWorkKeys.length > 0 ? allWorkKeys[allWorkKeys.length - 1] : "9999-99-99";
+
   return (
     <div style={styles.glass}>
       <div style={styles.specular} />
@@ -194,13 +200,18 @@ export const render = ({ output, error }) => {
             {month + 1}월
           </span>
           <span style={styles.yearSub}>{year}</span>
-          <span style={styles.todayPill}>
-            오늘 {month + 1}/{todayDate}({todayDow})
-          </span>
         </div>
 
         <div style={styles.rightMeta}>
-          {weatherLabel && <span style={styles.weatherText}>{weatherLabel}</span>}
+          {weatherLabel && (
+            <span
+              style={styles.weatherText}
+              title="클릭하여 날씨 예보 열기"
+              onClick={() => run('open "https://weather.naver.com/"')}
+            >
+              {weatherLabel}
+            </span>
+          )}
           <div style={styles.legend}>
             <span style={styles.legendItem}>
               <span style={{ ...styles.legendDot, background: "#60B5FF" }} />
@@ -254,13 +265,24 @@ export const render = ({ output, error }) => {
       {/* 날짜 그리드 — 근무 두 줄 시간순 배치 */}
       <div style={styles.grid}>
         {cells.map((day, idx) => {
-          if (!day) return <div key={`e-${idx}`} style={styles.cell} />;
+          const rowIdx = Math.floor(idx / 7);
+          if (!day) {
+            return (
+              <div
+                key={`e-${idx}`}
+                style={{
+                  ...styles.cell,
+                  ...(rowIdx > 0 ? styles.cellRowBorder : {}),
+                }}
+              />
+            );
+          }
 
           const key = fmtKey(year, month, day);
           const isToday = key === todayKey;
           const isPast = key < todayKey;
+          const isUnpublished = key > lastKnownWorkKey;
           const colIdx = idx % 7;
-          const rowIdx = Math.floor(idx / 7);
 
           const lEntry = loganShifts[key];
           const rEntry = lillyShifts[key];
@@ -291,10 +313,11 @@ export const render = ({ output, error }) => {
           let highlightWrapStyle = {};
           if (fam) {
             const st = fam.spanType;
-            const roundLeft = st === "single" || st === "start" || colIdx === 0;
-            const roundRight = st === "single" || st === "end" || colIdx === 6;
+            const roundLeft = st === "single" || st === "start";
+            const roundRight = st === "single" || st === "end";
             highlightWrapStyle = {
-              background: "rgba(255, 204, 60, 0.24)",
+              background: "rgba(255, 204, 40, 0.36)",
+              boxShadow: "inset 0 0 0 1px rgba(255, 214, 10, 0.35)",
               marginLeft: roundLeft ? "8px" : "0px",
               marginRight: roundRight ? "8px" : "0px",
               borderTopLeftRadius: roundLeft ? "4px" : "0px",
@@ -317,7 +340,7 @@ export const render = ({ output, error }) => {
                 ...styles.cell,
                 ...(rowIdx > 0 ? styles.cellRowBorder : {}),
                 ...(isToday ? styles.todayCellBg : {}),
-                ...(isPast ? { opacity: 0.55 } : {}),
+                ...(isPast ? { opacity: 0.55 } : isUnpublished && !fam ? { opacity: 0.65 } : {}),
               }}
             >
               <div style={{ ...styles.dayWrap, ...highlightWrapStyle }}>
@@ -325,17 +348,18 @@ export const render = ({ output, error }) => {
                   style={{
                     ...styles.dayNum,
                     ...(isToday ? styles.todayCircle : {}),
-                    ...(!isToday && colIdx === 5
+                    ...(!isToday && fam
+                      ? { color: "#ffffff", fontWeight: 700 }
+                      : !isToday && colIdx === 5
                       ? { color: "rgba(155, 210, 255, 0.95)" }
-                      : {}),
-                    ...(!isToday && colIdx === 6
+                      : !isToday && colIdx === 6
                       ? { color: "rgba(255, 160, 170, 0.95)" }
                       : {}),
                   }}
                 >
                   {day}
                 </span>
-                {hasDiff && <span style={styles.diffGreenDot} />}
+                {!isPast && hasDiff && <span style={styles.diffGreenDot} />}
                 {isBlog && <span style={styles.blogOrangeDot} />}
               </div>
 
@@ -410,7 +434,7 @@ const styles = {
     position: "relative",
     overflow: "hidden",
     borderRadius: "24px",
-    padding: "16px 20px 12px",
+    padding: "16px 20px 15px",
     background:
       "linear-gradient(155deg, rgba(28, 34, 46, 0.46) 0%, rgba(20, 24, 34, 0.40) 100%)",
     backdropFilter: "blur(44px) saturate(190%)",
@@ -475,6 +499,7 @@ const styles = {
     background: "rgba(255, 255, 255, 0.10)",
     padding: "2px 7px",
     borderRadius: "999px",
+    cursor: "pointer",
   },
   refreshBtn: {
     display: "inline-flex",
@@ -639,10 +664,11 @@ const styles = {
     flexShrink: 0,
   },
   footerItems: {
-    display: "flex",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: "12px",
+    flex: 1,
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    columnGap: "14px",
+    rowGap: "6px",
   },
   footerRow: {
     display: "inline-flex",
