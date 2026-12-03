@@ -348,7 +348,7 @@ export const render = ({ output, error }) => {
           title="클릭하여 캘린더 새 일정 추가"
           onClick={() =>
             run(
-              'osascript -e \'tell application "Calendar" to activate\' -e \'delay 0.35\' -e \'tell application "System Events" to tell process "Calendar" to keystroke "n" using command down\''
+              'open -a Calendar && sleep 0.5 && osascript -e \'tell application "System Events" to tell process "Calendar" to click menu item 1 of menu 1 of menu bar item 3 of menu bar 1\' || true'
             )
           }
         >
@@ -390,7 +390,7 @@ export const render = ({ output, error }) => {
                     key={i}
                     style={{
                       ...styles.eventRow,
-                      ...(isPastEv ? { opacity: 0.46 } : {}),
+                      ...(isPastEv ? { opacity: 0.28 } : {}),
                     }}
                   >
                     <span style={{ ...styles.eventBar, background: barColor }} />
