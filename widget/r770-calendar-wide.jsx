@@ -445,8 +445,10 @@ export const render = ({ output, error }) => {
                       ...(isPastEv ? { opacity: 0.28 } : {}),
                     }}
                   >
-                    <span style={{ ...styles.eventBar, background: barColor }} />
-                    <span style={styles.dDay}>{dLabel}</span>
+                    <span style={styles.barDayGroup}>
+                      <span style={{ ...styles.eventBar, background: barColor }} />
+                      <span style={styles.dDay}>{dLabel}</span>
+                    </span>
                     <span style={styles.eventDate}>{range}</span>
                     <span style={styles.eventSep} />
                     <span style={styles.eventTitleWrap}>
@@ -591,10 +593,15 @@ const styles = {
   },
   eventRow: {
     display: "grid",
-    gridTemplateColumns: "3px 38px 48px 1px 1fr",
+    gridTemplateColumns: "45px 48px 1px 1fr",
     alignItems: "center",
     gap: "7px",
     fontSize: "11px",
+  },
+  barDayGroup: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
   },
   eventSep: {
     width: "1px",
