@@ -222,32 +222,6 @@ export const render = ({ output, error }) => {
               {weatherLabel}
             </span>
           )}
-          <div style={styles.legend}>
-            <span style={styles.legendItem}>
-              <span style={{ ...styles.legendDot, background: "#70BEFF" }} />
-              로건
-            </span>
-            <span style={styles.legendItem}>
-              <span style={{ ...styles.legendDot, background: "#FF7A8E" }} />
-              릴리
-            </span>
-            <span style={styles.legendItem}>
-              <span style={{ ...styles.legendLine, background: "#FFD60A" }} />
-              일정
-            </span>
-            <span style={styles.legendItem}>
-              <span style={{ ...styles.legendDot, background: "#FF9500" }} />
-              블로그
-            </span>
-            <span style={styles.legendItem}>
-              <span style={{ ...styles.legendDot, background: "#FF3B30" }} />
-              개인
-            </span>
-            <span style={styles.legendItem}>
-              <span style={{ ...styles.legendDot, background: "#0A84FF" }} />
-              회사
-            </span>
-          </div>
           <span
             style={styles.refreshBtn}
             title="즉시 새로고침"
