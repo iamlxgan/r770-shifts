@@ -25,7 +25,11 @@ export const className = `
   -webkit-font-smoothing: antialiased;
 `;
 
-const DAYS_KO = ["월", "화", "수", "목", "금", "토", "일"];
+const DAYS_EN = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+const MONTHS_EN = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
 
 function pad(n) {
   return String(n).padStart(2, "0");
@@ -47,22 +51,27 @@ function toMinutes(entry) {
   return Number(parts[0]) * 60 + Number(parts[1]);
 }
 
-function parseWeatherKo(raw) {
+function parseWeatherEn(raw) {
   if (!raw || raw.indexOf("|") === -1) return "";
   const parts = raw.split("|");
   const temp = (parts[0] || "").replace("+", "").replace("C", "").trim();
   const cond = (parts[1] || "").toLowerCase();
-  let ko = "맑음";
+  let en = "Clear";
   if (cond.indexOf("rain") !== -1 || cond.indexOf("drizzle") !== -1 || cond.indexOf("shower") !== -1) {
-    ko = "비";
+    en = "Rain";
   } else if (cond.indexOf("snow") !== -1 || cond.indexOf("sleet") !== -1) {
-    ko = "눈";
+    en = "Snow";
   } else if (cond.indexOf("thunder") !== -1) {
-    ko = "뇌우";
+    en = "Storm";
   } else if (cond.indexOf("cloud") !== -1 || cond.indexOf("overcast") !== -1 || cond.indexOf("fog") !== -1 || cond.indexOf("mist") !== -1) {
-    ko = "흐림";
+    en = "Cloudy";
   }
-  return temp ? `하남 ${temp} · ${ko}` : "";
+  return temp ? `Hanam ${temp} · ${en}` : "";
+}
+
+function calshowTimestamp(y, m, d) {
+  const targetSec = Math.floor(new Date(y, m, d, 9, 0, 0).getTime() / 1000);
+  return targetSec - 978307200; // macOS CFAbsoluteTime (2001-01-01)
 }
 
 function diffDays(fromKey, toKey) {
@@ -85,7 +94,7 @@ export const render = ({ output, error }) => {
 
   const loganShifts = shifts.logan || {};
   const lillyShifts = shifts.lilly || {};
-  const weatherLabel = parseWeatherKo(weatherRaw);
+  const weatherLabel = parseWeatherEn(weatherRaw);
 
   const now = new Date();
   const year = now.getFullYear();
@@ -157,12 +166,12 @@ export const render = ({ output, error }) => {
         <div style={styles.titleWrap}>
           <span
             style={styles.monthTitle}
-            title="클릭하여 My Shift 열기"
+            title="Open My Shift"
             onClick={() =>
               run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')
             }
           >
-            {month + 1}월
+            {MONTHS_EN[month]}
           </span>
           <span style={styles.yearSub}>{year}</span>
         </div>
@@ -171,7 +180,7 @@ export const render = ({ output, error }) => {
           {weatherLabel && (
             <span
               style={styles.weatherText}
-              title="클릭하여 날씨 예보 열기"
+              title="Open Weather Forecast"
               onClick={() => run('open "https://weather.naver.com/"')}
             >
               {weatherLabel}
@@ -179,7 +188,7 @@ export const render = ({ output, error }) => {
           )}
           <span
             style={styles.refreshBtn}
-            title="즉시 새로고침"
+            title="Refresh"
             onClick={() =>
               run('touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"')
             }
@@ -194,7 +203,7 @@ export const render = ({ output, error }) => {
         {/* 왼쪽 달력 */}
         <div style={styles.leftCol}>
           <div style={styles.weekRow}>
-            {DAYS_KO.map((day, idx) => (
+            {DAYS_EN.map((day, idx) => (
               <div
                 key={day}
                 style={{
@@ -284,11 +293,20 @@ export const render = ({ output, error }) => {
                 };
               }
 
+              const calTs = calshowTimestamp(year, month, day);
+
               return (
                 <div
                   key={key}
+                  title={`Open ${month + 1}/${day} in Calendar`}
+                  onClick={() =>
+                    run(
+                      `open "calshow:${calTs}" && sleep 0.45 && osascript -e 'tell application "System Events" to tell process "Calendar" to keystroke "n" using command down' || true`
+                    )
+                  }
                   style={{
                     ...styles.cell,
+                    cursor: "pointer",
                     ...(rowIdx > 0 ? styles.cellRowBorder : {}),
                     ...(isToday ? styles.todayCellBg : {}),
                     ...(isPast ? { opacity: 0.55 } : isUnpublished && !fam ? { opacity: 0.65 } : {}),
@@ -345,16 +363,12 @@ export const render = ({ output, error }) => {
         {/* 오른쪽: 디데이 / 날짜 / 일정 순 리스트 */}
         <div
           style={{ ...styles.rightCol, cursor: "pointer" }}
-          title="클릭하여 캘린더 새 일정 추가"
-          onClick={() =>
-            run(
-              'open -a Calendar && sleep 0.5 && osascript -e \'tell application "System Events" to tell process "Calendar" to click menu item 1 of menu 1 of menu bar item 3 of menu bar 1\' || true'
-            )
-          }
+          title="Open Calendar"
+          onClick={() => run('open -a Calendar')}
         >
-          <div style={styles.rightSectionTitle}>일정</div>
+          <div style={styles.rightSectionTitle}>Schedule</div>
           {upcomingEvents.length === 0 ? (
-            <div style={styles.emptyNote}>예정된 일정 없음</div>
+            <div style={styles.emptyNote}>No upcoming events</div>
           ) : (
             <div style={styles.eventList}>
               {upcomingEvents.map((ev, i) => {
@@ -368,12 +382,12 @@ export const render = ({ output, error }) => {
                 const isPastEv = endStr < todayKey;
                 const dLeft = diffDays(todayKey, ev.start);
                 const dLabel = isPastEv
-                  ? "완료"
+                  ? "Done"
                   : dLeft > 0
                   ? `D-${dLeft}`
                   : dLeft === 0
                   ? "D-Day"
-                  : "진행";
+                  : "Now";
 
                 const evType = ev.type || "family";
                 const barColor =
@@ -584,8 +598,9 @@ const styles = {
   },
   weekDay: {
     textAlign: "center",
-    fontSize: "10px",
+    fontSize: "9.5px",
     fontWeight: 600,
+    letterSpacing: "0.4px",
   },
   grid: {
     display: "grid",
