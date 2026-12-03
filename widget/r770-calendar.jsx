@@ -278,10 +278,10 @@ export const render = ({ output, error }) => {
               background: "rgba(255, 204, 60, 0.24)",
               marginLeft: roundLeft ? "8px" : "0px",
               marginRight: roundRight ? "8px" : "0px",
-              borderTopLeftRadius: roundLeft ? "9px" : "0px",
-              borderBottomLeftRadius: roundLeft ? "9px" : "0px",
-              borderTopRightRadius: roundRight ? "9px" : "0px",
-              borderBottomRightRadius: roundRight ? "9px" : "0px",
+              borderTopLeftRadius: roundLeft ? "4px" : "0px",
+              borderBottomLeftRadius: roundLeft ? "4px" : "0px",
+              borderTopRightRadius: roundRight ? "4px" : "0px",
+              borderBottomRightRadius: roundRight ? "4px" : "0px",
               width:
                 roundLeft && roundRight
                   ? "calc(100% - 16px)"
@@ -505,10 +505,10 @@ const styles = {
     boxSizing: "border-box",
   },
   diffGreenDot: {
-    width: "4px",
-    height: "4px",
+    width: "4.5px",
+    height: "4.5px",
     borderRadius: "50%",
-    background: "#30D158",
+    background: "#1E8E3E",
     flexShrink: 0,
   },
   dayNum: {
