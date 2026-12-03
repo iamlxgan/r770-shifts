@@ -342,7 +342,11 @@ export const render = ({ output, error }) => {
         <div style={styles.colDivider} />
 
         {/* 오른쪽: 디데이 / 날짜 / 일정 순 리스트 */}
-        <div style={styles.rightCol}>
+        <div
+          style={{ ...styles.rightCol, cursor: "pointer" }}
+          title="클릭하여 맥 캘린더 앱 열기"
+          onClick={() => run('open -a Calendar')}
+        >
           <div style={styles.rightSectionTitle}>일정</div>
           {upcomingEvents.length === 0 ? (
             <div style={styles.emptyNote}>예정된 일정 없음</div>
