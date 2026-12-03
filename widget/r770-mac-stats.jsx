@@ -1,30 +1,31 @@
 import { run } from "uebersicht";
 
-export const command = `sh -c '
-CPU=$(top -l 1 -n 0 2>/dev/null | awk "/CPU usage/ {gsub(/%/, \\"\\"); printf \\"%.0f\\", \\$3 + \\$5}")
-GPU=$(ioreg -r -d 1 -w 0 -c "IOAccelerator" 2>/dev/null | grep -o "\\"Device Utilization %\\"=[0-9]*" | head -n1 | cut -d= -f2)
+export const command = `
+CPU=$(top -l 1 -n 0 2>/dev/null | grep "CPU usage" | awk '{print $3+$5}')
+GPU=$(ioreg -r -d 1 -w 0 -c "IOAccelerator" 2>/dev/null | tr ',' '\n' | grep '"Device Utilization %"' | head -n1 | awk -F= '{print $2}')
 TOTAL_MEM=$(sysctl -n hw.memsize 2>/dev/null)
-MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" "
-  /page size of/ {ps=\\$8}
-  /Pages active/ {gsub(/\\./,\\"\\",\\$3); a=\\$3}
-  /Pages wired down/ {gsub(/\\./,\\"\\",\\$4); w=\\$4}
-  /Pages occupied by compressor/ {gsub(/\\./,\\"\\",\\$5); c=\\$5}
-  END {
-    used=(a+w+c)*ps/1073741824;
-    tot=total/1073741824;
-    pct=(tot>0)?(used/tot*100):0;
-    printf \\"%.1f|%.0f|%.0f\\", used, tot, pct
-  }")
-SWAP=$(sysctl -n vm.swapusage 2>/dev/null | awk "{for(i=1;i<=NF;i++) if(\\$i==\\"used\\") print \\$(i+2)}")
-DISK_INFO=$(df -H / 2>/dev/null | awk "NR==2 {gsub(/%/,\\"\\",\\$5); printf \\"%s|%s|%s\\", \\$3, \\$2, \\$5}")
-BATT=$(pmset -g batt 2>/dev/null | grep -Eo "[0-9]+%" | head -n1 | tr -d "%")
-CHRG=$(pmset -g batt 2>/dev/null | grep -q "AC Power" && echo "1" || echo "0")
-CYCLES=$(ioreg -r -c AppleSmartBattery 2>/dev/null | awk "/\\"CycleCount\\" =/ {print \\$3; exit}")
-UP=$(uptime 2>/dev/null | sed -E "s/.*up ([^,]+).*/\\1/" | xargs)
+MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" '/page size of/{ps=$8} /Pages active/{gsub(/\./,"",$3);a=$3} /Pages wired down/{gsub(/\./,"",$4);w=$4} /Pages occupied by compressor/{gsub(/\./,"",$5);c=$5} END{used=(a+w+c)*ps/1073741824; tot=total/1073741824; pct=(tot>0)?(used/tot*100):0; printf "%.1f|%.0f|%.0f", used, tot, pct}')
+SWAP=$(sysctl -n vm.swapusage 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="used") print $(i+2)}')
+DISK_INFO=$(df -H / 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); printf "%s|%s|%s", $3, $2, $5}')
+BATT=$(pmset -g batt 2>/dev/null | grep -Eo '[0-9]+%' | head -n1 | tr -d '%')
+CHRG=$(pmset -g batt 2>/dev/null | grep -q 'AC Power' && echo 1 || echo 0)
+CYCLES=$(ioreg -r -c AppleSmartBattery 2>/dev/null | awk '/"CycleCount" =/{print $3; exit}')
+UP=$(uptime 2>/dev/null | sed -E 's/.*up ([^,]+).*/\\1/' | xargs)
 CHIP=$(sysctl -n machdep.cpu.brand_string 2>/dev/null)
-TOPS=$(ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | awk "{c=\\$1; \\$1=\\"\\"; sub(/^ /,\\"...\\",\\$0); name=\\$0; sub(/^\\.\\.\\./,\\"\\",name); printf \\"%s:%.0f|\\", name, c}")
-printf "{\\"cpu\\":\\"%s\\",\\"gpu\\":\\"%s\\",\\"mem\\":\\"%s\\",\\"swap\\":\\"%s\\",\\"disk\\":\\"%s\\",\\"batt\\":\\"%s\\",\\"charging\\":\\"%s\\",\\"cycles\\":\\"%s\\",\\"up\\":\\"%s\\",\\"chip\\":\\"%s\\",\\"tops\\":\\"%s\\"}" "$CPU" "$GPU" "$MEM_INFO" "$SWAP" "$DISK_INFO" "$BATT" "$CHRG" "$CYCLES" "$UP" "$CHIP" "$TOPS"
-'`;
+echo "CPU=$CPU"
+echo "GPU=$GPU"
+echo "MEM=$MEM_INFO"
+echo "SWAP=$SWAP"
+echo "DISK=$DISK_INFO"
+echo "BATT=$BATT"
+echo "CHRG=$CHRG"
+echo "CYCLES=$CYCLES"
+echo "UP=$UP"
+echo "CHIP=$CHIP"
+ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 3 | while read -r pct name; do
+  echo "TOP=$pct|$name"
+done
+`;
 
 export const refreshFrequency = 15000;
 
@@ -59,39 +60,41 @@ export const render = ({ output, error }) => {
   let cycles = "";
   let up = "";
   let chip = "Mac";
-  let tops = [];
+  const tops = [];
 
-  try {
-    const d = JSON.parse(output || "{}");
-    cpu = Number(d.cpu) || 0;
-    gpu = Number(d.gpu) || 0;
-    const mParts = (d.mem || "").split("|");
-    memUsed = mParts[0] || "0.0";
-    memTotal = mParts[1] || "0";
-    memPct = Number(mParts[2]) || 0;
-    swap = d.swap || "0.00M";
-    const dkParts = (d.disk || "").split("|");
-    diskUsed = dkParts[0] || "0";
-    diskTotal = dkParts[1] || "0";
-    diskPct = Number(dkParts[2]) || 0;
-    batt = d.batt || "";
-    charging = d.charging === "1";
-    cycles = d.cycles || "";
-    up = d.up || "";
-    if (d.chip) chip = d.chip.replace("Apple ", "");
-    if (d.tops) {
-      tops = d.tops
-        .split("|")
-        .filter(Boolean)
-        .map((row) => {
-          const idx = row.lastIndexOf(":");
-          return {
-            name: row.slice(0, idx),
-            pct: row.slice(idx + 1),
-          };
-        });
+  (output || "").split("\n").forEach((line) => {
+    const eq = line.indexOf("=");
+    if (eq < 0) return;
+    const k = line.slice(0, eq);
+    const v = line.slice(eq + 1).trim();
+    if (k === "CPU") cpu = Math.round(Number(v) || 0);
+    else if (k === "GPU") gpu = Math.round(Number(v) || 0);
+    else if (k === "MEM") {
+      const p = v.split("|");
+      memUsed = p[0] || "0.0";
+      memTotal = p[1] || "0";
+      memPct = Number(p[2]) || 0;
+    } else if (k === "SWAP" && v) swap = v;
+    else if (k === "DISK") {
+      const p = v.split("|");
+      diskUsed = p[0] || "0";
+      diskTotal = p[1] || "0";
+      diskPct = Number(p[2]) || 0;
+    } else if (k === "BATT") batt = v;
+    else if (k === "CHRG") charging = v === "1";
+    else if (k === "CYCLES") cycles = v;
+    else if (k === "UP") up = v;
+    else if (k === "CHIP" && v) chip = v.replace("Apple ", "");
+    else if (k === "TOP" && v) {
+      const bar = v.indexOf("|");
+      if (bar >= 0) {
+        const pct = Math.round(Number(v.slice(0, bar)) || 0);
+        const rawName = v.slice(bar + 1).trim();
+        const shortName = rawName.split("/").pop() || rawName;
+        tops.push({ name: shortName, pct });
+      }
     }
-  } catch (e) {}
+  });
 
   const metrics = [
     { label: "CPU", val: `${cpu}%`, pct: cpu, color: barColor(cpu) },
@@ -143,17 +146,19 @@ export const render = ({ output, error }) => {
         ))}
       </div>
 
-      <div style={styles.section}>
-        <div style={styles.subTitle}>Top Apps</div>
-        <div style={styles.topList}>
-          {tops.map((t, i) => (
-            <div key={i} style={styles.topRow}>
-              <span style={styles.topName}>{t.name}</span>
-              <span style={styles.topPct}>{t.pct}%</span>
-            </div>
-          ))}
+      {tops.length > 0 && (
+        <div style={styles.section}>
+          <div style={styles.subTitle}>Top Apps</div>
+          <div style={styles.topList}>
+            {tops.map((t, i) => (
+              <div key={i} style={styles.topRow}>
+                <span style={styles.topName}>{t.name}</span>
+                <span style={styles.topPct}>{t.pct}%</span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div style={styles.footer}>
         <div style={styles.footLine}>
