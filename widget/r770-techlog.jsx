@@ -80,13 +80,17 @@ export const render = ({ output, error }) => {
     <div style={styles.terminal}>
       <div style={styles.scanlines} />
 
-      <div style={styles.titleBar}>
+      <div
+        style={styles.titleBar}
+        title="Open Terminal"
+        onClick={() => run('open -a "Terminal"')}
+      >
         <div style={styles.dots}>
           <span style={{ ...styles.dot, background: "#FF5F56" }} />
           <span style={{ ...styles.dot, background: "#FFBD2E" }} />
           <span style={{ ...styles.dot, background: "#27C93F" }} />
           <span style={styles.promptTitle}>
-            logan@r770-mac:~/feeds — zsh — tail -f tech.log
+            iamlxgan@mac:~/feeds — zsh — tail -f tech.log
           </span>
         </div>
 
@@ -95,11 +99,12 @@ export const render = ({ output, error }) => {
           <span
             style={styles.refreshBtn}
             title="Reload feed"
-            onClick={() =>
+            onClick={(e) => {
+              e.stopPropagation();
               run(
                 'touch "$HOME/Library/Application Support/Übersicht/widgets/r770-techlog.jsx"'
-              )
-            }
+              );
+            }}
           >
             ↻
           </span>
@@ -136,8 +141,12 @@ export const render = ({ output, error }) => {
           })
         )}
 
-        <div style={styles.cursorRow}>
-          <span style={styles.promptUser}>logan@r770</span>
+        <div
+          style={styles.cursorRow}
+          title="Open Terminal"
+          onClick={() => run('open -a "Terminal"')}
+        >
+          <span style={styles.promptUser}>iamlxgan@mac</span>
           <span style={styles.promptSep}>:</span>
           <span style={styles.promptPath}>~/feeds</span>
           <span style={styles.promptDollar}>$</span>
@@ -179,6 +188,7 @@ const styles = {
     paddingBottom: "8px",
     marginBottom: "8px",
     borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+    cursor: "pointer",
   },
   dots: {
     display: "flex",
@@ -272,6 +282,7 @@ const styles = {
     gap: "2px",
     marginTop: "3px",
     fontSize: "10.5px",
+    cursor: "pointer",
   },
   promptUser: {
     color: "#3fb950",
