@@ -53,7 +53,7 @@ function completeReminder(id) {
 }
 
 function addReminder() {
-  const script = `osascript -e 'tell application "System Events" to activate' -e 'set t to text returned of (display dialog "새 미리알림" default answer "" with title "Reminders" buttons {"취소", "추가"} default button "추가")' -e 'if t is not "" then tell application "Reminders" to make new reminder with properties {name:t}' 2>/dev/null; touch "$HOME/Library/Application Support/Übersicht/widgets/r770-reminders.jsx"`;
+  const script = `osascript -e 'tell application "System Events"' -e 'activate' -e 'set t to text returned of (display dialog "새 미리알림" default answer "" with title "Reminders" buttons {"취소", "추가"} default button "추가")' -e 'end tell' -e 'if t is not "" then' -e 'tell application "Reminders"' -e 'try' -e 'tell default list to make new reminder with properties {name:t}' -e 'on error' -e 'tell list 1 to make new reminder with properties {name:t}' -e 'end try' -e 'end tell' -e 'end if' 2>/dev/null && sleep 0.3 && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-reminders.jsx"`;
   run(script);
 }
 
