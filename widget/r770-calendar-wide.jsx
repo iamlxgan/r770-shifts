@@ -136,10 +136,11 @@ export const render = ({ output, error }) => {
     }
   });
 
+  const monthPrefix = `${year}-${pad(month + 1)}-`;
   const upcomingEvents = familyEvents
-    .filter((ev) => (ev.end || ev.start) >= todayKey)
+    .filter((ev) => (ev.end || ev.start) >= monthPrefix)
     .sort((a, b) => a.start.localeCompare(b.start))
-    .slice(0, 8);
+    .slice(0, 10);
 
   const allWorkKeys = Object.keys(loganShifts)
     .concat(Object.keys(lillyShifts))
@@ -363,8 +364,16 @@ export const render = ({ output, error }) => {
                   ev.start === ev.end || !ev.end
                     ? `${Number(s[1])}/${Number(s[2])}`
                     : `${Number(s[1])}/${Number(s[2])}–${Number(e[2])}`;
+                const endStr = ev.end || ev.start;
+                const isPastEv = endStr < todayKey;
                 const dLeft = diffDays(todayKey, ev.start);
-                const dLabel = dLeft > 0 ? `D-${dLeft}` : dLeft === 0 ? "D-Day" : "진행";
+                const dLabel = isPastEv
+                  ? "완료"
+                  : dLeft > 0
+                  ? `D-${dLeft}`
+                  : dLeft === 0
+                  ? "D-Day"
+                  : "진행";
 
                 const evType = ev.type || "family";
                 const barColor =
@@ -377,12 +386,25 @@ export const render = ({ output, error }) => {
                     : "#FFD60A";
 
                 return (
-                  <div key={i} style={styles.eventRow}>
+                  <div
+                    key={i}
+                    style={{
+                      ...styles.eventRow,
+                      ...(isPastEv ? { opacity: 0.46 } : {}),
+                    }}
+                  >
                     <span style={{ ...styles.eventBar, background: barColor }} />
                     <span style={styles.dDay}>{dLabel}</span>
                     <span style={styles.eventDate}>{range}</span>
                     <span style={styles.eventSep} />
-                    <span style={styles.eventTitle}>{ev.title}</span>
+                    <span
+                      style={{
+                        ...styles.eventTitle,
+                        ...(isPastEv ? { textDecoration: "line-through" } : {}),
+                      }}
+                    >
+                      {ev.title}
+                    </span>
                   </div>
                 );
               })}
