@@ -177,16 +177,12 @@ export const render = ({ output, error }) => {
           {weatherLabel && <span style={styles.weatherText}>{weatherLabel}</span>}
           <div style={styles.legend}>
             <span style={styles.legendItem}>
-              <span style={{ ...styles.legendDot, background: "#3B9EFF" }} />
+              <span style={{ ...styles.legendDot, background: "#60B5FF" }} />
               로건
             </span>
             <span style={styles.legendItem}>
-              <span style={{ ...styles.legendDot, background: "#FF5E7E" }} />
+              <span style={{ ...styles.legendDot, background: "#FF6B81" }} />
               릴리
-            </span>
-            <span style={styles.legendItem}>
-              <span style={{ ...styles.legendDot, background: "#30D158" }} />
-              휴무
             </span>
             <span style={styles.legendItem}>
               <span style={{ ...styles.legendLine, background: "#FFB340" }} />
@@ -282,16 +278,16 @@ export const render = ({ output, error }) => {
               </div>
 
               <div style={styles.shiftSlot}>
-                {(loganTxt || lillyTxt) ? (
+                {(loganTxt || lillyTxt) && (
                   <div style={styles.shiftLine}>
                     {loganTxt && (
                       <span
                         style={{
                           ...styles.shiftItem,
-                          ...(bigGap ? { color: "#FFD280", fontWeight: 700 } : {}),
+                          color: "#60B5FF",
+                          ...(bigGap ? { textDecoration: "underline", textUnderlineOffset: "2px" } : {}),
                         }}
                       >
-                        <span style={{ ...styles.sDot, background: "#3B9EFF" }} />
                         {loganTxt}
                       </span>
                     )}
@@ -299,17 +295,15 @@ export const render = ({ output, error }) => {
                       <span
                         style={{
                           ...styles.shiftItem,
-                          ...(bigGap ? { color: "#FFD280", fontWeight: 700 } : {}),
+                          color: "#FF6B81",
+                          ...(bigGap ? { textDecoration: "underline", textUnderlineOffset: "2px" } : {}),
                         }}
                       >
-                        <span style={{ ...styles.sDot, background: "#FF5E7E" }} />
                         {lillyTxt}
                       </span>
                     )}
                   </div>
-                ) : isJointOff ? (
-                  <span style={styles.offDot} />
-                ) : null}
+                )}
               </div>
 
               <div style={styles.familySlot}>
@@ -359,13 +353,13 @@ const styles = {
     borderRadius: "24px",
     padding: "16px 20px 14px",
     background:
-      "linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(38, 44, 58, 0.26) 100%)",
+      "linear-gradient(155deg, rgba(28, 34, 46, 0.42) 0%, rgba(20, 24, 34, 0.36) 100%)",
     backdropFilter: "blur(44px) saturate(190%)",
     WebkitBackdropFilter: "blur(44px) saturate(190%)",
-    border: "1px solid rgba(255, 255, 255, 0.36)",
+    border: "1px solid rgba(255, 255, 255, 0.34)",
     boxShadow:
-      "0 20px 50px rgba(0, 0, 0, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.50)",
-    textShadow: "0 1px 2px rgba(0, 0, 0, 0.28)",
+      "0 20px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.46)",
+    textShadow: "0 1px 2px rgba(0, 0, 0, 0.32)",
   },
   specular: {
     position: "absolute",
@@ -509,12 +503,8 @@ const styles = {
     whiteSpace: "nowrap",
   },
   shiftItem: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "2px",
-    fontSize: "9px",
-    fontWeight: 500,
-    color: "rgba(255, 255, 255, 0.88)",
+    fontSize: "9.5px",
+    fontWeight: 600,
     letterSpacing: "-0.3px",
   },
   sDot: {
