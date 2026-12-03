@@ -204,8 +204,8 @@ export const render = ({ output, error }) => {
               릴리
             </span>
             <span style={styles.legendItem}>
-              <span style={{ ...styles.legendLine, background: "#FFB340" }} />
-              가족
+              <span style={{ ...styles.legendLine, background: "#FFD60A" }} />
+              일정
             </span>
           </div>
         </div>
@@ -248,7 +248,7 @@ export const render = ({ output, error }) => {
           const lillyTxt = workTimeOnly(rEntry);
           const lMin = toMinutes(lEntry);
           const rMin = toMinutes(rEntry);
-          const bigGap = lMin !== null && rMin !== null && Math.abs(lMin - rMin) >= 120;
+          const hasDiff = Boolean((loganTxt || lillyTxt) && loganTxt !== lillyTxt);
 
           // 출근 시간순 정렬 (이른 사람 위, 늦은 사람 아래; 같으면 로건 위)
           const shiftLines = [];
@@ -273,15 +273,16 @@ export const render = ({ output, error }) => {
             const roundLeft = st === "single" || st === "start" || colIdx === 0;
             const roundRight = st === "single" || st === "end" || colIdx === 6;
             spanStyle = {
-              height: "3px",
-              background: "#FFB340",
-              marginLeft: roundLeft ? "6px" : "0px",
-              marginRight: roundRight ? "6px" : "0px",
+              height: "3.5px",
+              background: "#FFD60A",
+              boxShadow: "0 0 6px rgba(255, 214, 10, 0.55)",
+              marginLeft: roundLeft ? "4px" : "0px",
+              marginRight: roundRight ? "4px" : "0px",
               borderTopLeftRadius: roundLeft ? "2px" : "0px",
               borderBottomLeftRadius: roundLeft ? "2px" : "0px",
               borderTopRightRadius: roundRight ? "2px" : "0px",
               borderBottomRightRadius: roundRight ? "2px" : "0px",
-              alignSelf: "stretch",
+              width: roundLeft && roundRight ? "calc(100% - 8px)" : (roundLeft || roundRight ? "calc(100% - 4px)" : "100%"),
             };
           }
 
@@ -309,6 +310,7 @@ export const render = ({ output, error }) => {
                 >
                   {day}
                 </span>
+                {hasDiff && <span style={styles.diffGreenDot} />}
               </div>
 
               {/* 근무 두 줄 (이른 시간 위 -> 늦은 시간 아래) */}
@@ -319,7 +321,6 @@ export const render = ({ output, error }) => {
                     style={{
                       ...styles.shiftLineText,
                       color: line.color,
-                      ...(bigGap ? { textDecoration: "underline", textUnderlineOffset: "1.5px" } : {}),
                     }}
                   >
                     {line.time}
@@ -335,10 +336,10 @@ export const render = ({ output, error }) => {
         })}
       </div>
 
-      {/* 하단 1: 가족 일정 */}
+      {/* 하단: 일정 */}
       {upcomingFamily.length > 0 && (
         <div style={styles.footerSection}>
-          <span style={styles.sectionBadge}>가족</span>
+          <span style={styles.sectionBadge}>일정</span>
           <div style={styles.footerItems}>
             {upcomingFamily.map((ev, i) => {
               const s = ev.start.split("-");
@@ -357,35 +358,6 @@ export const render = ({ output, error }) => {
                 </div>
               );
             })}
-          </div>
-        </div>
-      )}
-
-      {/* 하단 2: 근무 시간 다른 날 구분 */}
-      {diffShiftDays.length > 0 && (
-        <div style={styles.diffSection}>
-          <span style={{ ...styles.sectionBadge, color: "rgba(255, 255, 255, 0.65)" }}>
-            시간차
-          </span>
-          <div style={styles.diffItems}>
-            {diffShiftDays.map((item) => (
-              <span
-                key={item.key}
-                style={{
-                  ...styles.diffChip,
-                  ...(item.bigGap ? styles.diffChipBig : {}),
-                }}
-              >
-                <span style={styles.diffDate}>{item.label}</span>
-                <span style={{ color: item.first.color, fontWeight: 600 }}>
-                  {item.first.time}
-                </span>
-                <span style={styles.diffSep}>·</span>
-                <span style={{ color: item.second.color, fontWeight: 600 }}>
-                  {item.second.time}
-                </span>
-              </span>
-            ))}
           </div>
         </div>
       )}
@@ -526,6 +498,14 @@ const styles = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
+    gap: "3px",
+  },
+  diffGreenDot: {
+    width: "4px",
+    height: "4px",
+    borderRadius: "50%",
+    background: "#30D158",
+    flexShrink: 0,
   },
   dayNum: {
     fontSize: "11.5px",
