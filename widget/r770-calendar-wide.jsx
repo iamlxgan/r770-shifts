@@ -93,9 +93,10 @@ export const render = ({ output, error }) => {
     shifts = (parsed && parsed.shiftsData && parsed.shiftsData.shifts) || {};
     const remoteEvs = (parsed && parsed.familyData && parsed.familyData.events) || [];
     const localEvs = (parsed && parsed.localFamilyData && parsed.localFamilyData.events) || [];
+    const baseRemote = localEvs.length > 0 ? remoteEvs.filter((ev) => ev && ev.type === "blog") : remoteEvs;
     const seen = {};
     familyEvents = [];
-    remoteEvs.concat(localEvs).forEach((ev) => {
+    localEvs.concat(baseRemote).forEach((ev) => {
       if (!ev || !ev.start || !ev.title) return;
       const k = `${ev.start}|${ev.title}`;
       if (seen[k]) return;
