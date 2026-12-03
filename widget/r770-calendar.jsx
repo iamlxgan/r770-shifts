@@ -380,10 +380,14 @@ export const render = ({ output, error }) => {
                 >
                   {day}
                 </span>
-                {!isPast && hasDiff && <span style={styles.diffGreenDot} />}
-                {isBlog && <span style={styles.blogOrangeDot} />}
-                {isPersonal && <span style={styles.personalRedDot} />}
-                {isWorkEv && <span style={styles.workBlueDot} />}
+                {(isPersonal || isWorkEv || isBlog || (!isPast && hasDiff)) && (
+                  <div style={styles.dotsCol}>
+                    {isPersonal && <span style={styles.personalRedDot} />}
+                    {isWorkEv && <span style={styles.workBlueDot} />}
+                    {isBlog && <span style={styles.blogOrangeDot} />}
+                    {!isPast && hasDiff && <span style={styles.diffGreenDot} />}
+                  </div>
+                )}
               </div>
 
               {/* 근무 두 줄 (이른 시간 위 -> 늦은 시간 아래) */}
@@ -603,38 +607,48 @@ const styles = {
     borderRadius: "8px",
   },
   dayWrap: {
+    position: "relative",
     height: "19px",
     width: "100%",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    gap: "3px",
     boxSizing: "border-box",
   },
+  dotsCol: {
+    position: "absolute",
+    left: "calc(50% + 12px)",
+    top: "50%",
+    transform: "translateY(-50%)",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "1.5px",
+  },
   diffGreenDot: {
-    width: "4.5px",
-    height: "4.5px",
+    width: "3.5px",
+    height: "3.5px",
     borderRadius: "50%",
     background: "#1E8E3E",
     flexShrink: 0,
   },
   blogOrangeDot: {
-    width: "4.5px",
-    height: "4.5px",
+    width: "3.5px",
+    height: "3.5px",
     borderRadius: "50%",
     background: "#FF9500",
     flexShrink: 0,
   },
   personalRedDot: {
-    width: "4.5px",
-    height: "4.5px",
+    width: "3.5px",
+    height: "3.5px",
     borderRadius: "50%",
     background: "#FF3B30",
     flexShrink: 0,
   },
   workBlueDot: {
-    width: "4.5px",
-    height: "4.5px",
+    width: "3.5px",
+    height: "3.5px",
     borderRadius: "50%",
     background: "#0A84FF",
     flexShrink: 0,
