@@ -11,7 +11,7 @@ export const refreshFrequency = 1800000;
 export const className = `
   top: 400px;
   left: 24px;
-  width: 368px;
+  width: 748px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
   color: #ffffff;
   user-select: none;
@@ -28,16 +28,17 @@ function fmtKey(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function toMinutes(entry) {
-  if (!entry || entry.type !== "work" || !entry.start) return null;
-  const parts = entry.start.split(":");
+function toMinutes(hhmm) {
+  if (!hhmm) return null;
+  const parts = hhmm.split(":");
   if (parts.length < 2) return null;
   return Number(parts[0]) * 60 + Number(parts[1]);
 }
 
-function workTimeOnly(entry) {
-  if (!entry || entry.type !== "work" || !entry.start) return null;
-  return entry.start.replace(":", "");
+function tierColor(mins) {
+  if (mins < 11 * 60) return "#70BEFF"; // 오픈
+  if (mins < 13 * 60) return "#65D882"; // 미들
+  return "#C98BFF"; // 마감
 }
 
 export const render = ({ output, error }) => {
@@ -52,7 +53,6 @@ export const render = ({ output, error }) => {
     prefs = (parsed && parsed.prefsData) || {};
   } catch (e) {}
 
-  // 종성 님 전용 설정(groups)에 들어 있는 멤버만 순서·색상 유지 (없으면 전체)
   const memberMap = {};
   members.forEach((m) => {
     memberMap[m.id] = m;
@@ -74,33 +74,50 @@ export const render = ({ output, error }) => {
   });
 
   const customColors = prefs.memberColors || {};
-
   const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const todayKey = fmtKey(today);
-  const tomorrowKey = fmtKey(tomorrow);
+  const nowMins = now.getHours() * 60 + now.getMinutes();
 
-  function buildDayList(dateKey) {
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    const key = fmtKey(d);
     const list = [];
     visibleIds.forEach((id) => {
       const m = memberMap[id];
-      const entry = shifts[id] && shifts[id][dateKey];
-      const time = workTimeOnly(entry);
-      const mins = toMinutes(entry);
-      if (!time || mins === null) return;
+      const entry = shifts[id] && shifts[id][key];
+      if (!entry || entry.type !== "work" || !entry.start) return;
+      const startMins = toMinutes(entry.start);
+      const endMins = toMinutes(entry.end);
+      if (startMins === null) return;
       const color =
         customColors[id] === "none"
           ? "rgba(255,255,255,0.45)"
           : customColors[id] || m.color || "#60B5FF";
-      list.push({ id, name: m.name || id, time, mins, color });
+      const onShift =
+        i === 0 && endMins !== null && nowMins >= startMins && nowMins < endMins;
+      list.push({
+        id,
+        name: m.name || id,
+        time: entry.start.replace(":", ""),
+        startMins,
+        color,
+        tColor: tierColor(startMins),
+        onShift,
+      });
     });
-    list.sort((a, b) => a.mins - b.mins || a.name.localeCompare(b.name));
-    return list;
+    list.sort((a, b) => a.startMins - b.startMins || a.name.localeCompare(b.name));
+    days.push({
+      offset: i,
+      key,
+      dow: d.getDay(),
+      label: i === 0 ? "Today" : `${d.getMonth() + 1}/${d.getDate()}`,
+      subLabel: `${d.getMonth() + 1}/${d.getDate()} ${DOW_EN[d.getDay()]}`,
+      list,
+    });
   }
 
-  const todayList = buildDayList(todayKey);
-  const tomorrowList = buildDayList(tomorrowKey);
+  const todayCount = days[0] ? days[0].list.length : 0;
+  const onShiftCount = days[0] ? days[0].list.filter((x) => x.onShift).length : 0;
 
   return (
     <div style={styles.glass}>
@@ -117,7 +134,12 @@ export const render = ({ output, error }) => {
           >
             R770 Shifts
           </span>
+          <span style={styles.summaryPill}>
+            Today {todayCount}
+            {onShiftCount > 0 ? ` · Working ${onShiftCount}` : ""}
+          </span>
         </div>
+
         <span
           style={styles.refreshBtn}
           title="Refresh"
@@ -129,54 +151,59 @@ export const render = ({ output, error }) => {
         </span>
       </div>
 
-      <div style={styles.cols}>
-        {/* Today */}
-        <div style={styles.col}>
-          <div style={styles.colHead}>
-            <span style={styles.colLabel}>Today</span>
-            <span style={styles.colDate}>
-              {today.getMonth() + 1}/{today.getDate()} {DOW_EN[today.getDay()]}
-            </span>
-          </div>
-          {todayList.length === 0 ? (
-            <div style={styles.empty}>No shifts</div>
-          ) : (
-            <div style={styles.list}>
-              {todayList.map((item) => (
-                <div key={item.id} style={styles.row}>
-                  <span style={{ ...styles.bar, background: item.color }} />
-                  <span style={styles.time}>{item.time}</span>
-                  <span style={styles.name}>{item.name}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+      <div style={styles.grid7}>
+        {days.map((day, idx) => {
+          const isToday = idx === 0;
+          const isSat = day.dow === 6;
+          const isSun = day.dow === 0;
+          return (
+            <div
+              key={day.key}
+              style={{
+                ...styles.dayCol,
+                ...(idx > 0 ? styles.dayColBorder : {}),
+                ...(isToday ? styles.todayCol : {}),
+              }}
+            >
+              <div style={styles.dayHead}>
+                <span
+                  style={{
+                    ...styles.dayTitle,
+                    ...(isToday
+                      ? { color: "#FFD280" }
+                      : isSat
+                      ? { color: "rgba(130, 195, 255, 0.92)" }
+                      : isSun
+                      ? { color: "rgba(255, 145, 155, 0.92)" }
+                      : {}),
+                  }}
+                >
+                  {day.label}
+                </span>
+                <span style={styles.daySub}>
+                  {isToday ? `${day.subLabel}` : DOW_EN[day.dow]}
+                </span>
+              </div>
 
-        <div style={styles.divider} />
-
-        {/* Tomorrow */}
-        <div style={styles.col}>
-          <div style={styles.colHead}>
-            <span style={styles.colLabel}>Tomorrow</span>
-            <span style={styles.colDate}>
-              {tomorrow.getMonth() + 1}/{tomorrow.getDate()} {DOW_EN[tomorrow.getDay()]}
-            </span>
-          </div>
-          {tomorrowList.length === 0 ? (
-            <div style={styles.empty}>No shifts</div>
-          ) : (
-            <div style={styles.list}>
-              {tomorrowList.map((item) => (
-                <div key={item.id} style={styles.row}>
-                  <span style={{ ...styles.bar, background: item.color }} />
-                  <span style={styles.time}>{item.time}</span>
-                  <span style={styles.name}>{item.name}</span>
+              {day.list.length === 0 ? (
+                <div style={styles.empty}>—</div>
+              ) : (
+                <div style={styles.list}>
+                  {day.list.map((item) => (
+                    <div key={item.id} style={styles.row}>
+                      <span style={{ ...styles.bar, background: item.color }} />
+                      <span style={{ ...styles.time, color: item.tColor }}>
+                        {item.time}
+                      </span>
+                      <span style={styles.name}>{item.name}</span>
+                      {item.onShift && <span style={styles.onDot} />}
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
-          )}
-        </div>
+          );
+        })}
       </div>
 
       {error && <div style={styles.error}>{String(error)}</div>}
@@ -188,7 +215,7 @@ const styles = {
   glass: {
     position: "relative",
     overflow: "hidden",
-    borderRadius: "22px",
+    borderRadius: "24px",
     padding: "14px 18px 14px",
     background:
       "linear-gradient(155deg, rgba(28, 34, 46, 0.46) 0%, rgba(20, 24, 34, 0.40) 100%)",
@@ -214,11 +241,12 @@ const styles = {
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: "10px",
+    padding: "0 2px",
   },
   titleWrap: {
     display: "flex",
     alignItems: "center",
-    gap: "6px",
+    gap: "8px",
   },
   title: {
     fontSize: "15px",
@@ -226,6 +254,14 @@ const styles = {
     letterSpacing: "-0.3px",
     color: "#ffffff",
     cursor: "pointer",
+  },
+  summaryPill: {
+    fontSize: "10px",
+    fontWeight: 600,
+    color: "rgba(255, 255, 255, 0.85)",
+    background: "rgba(255, 255, 255, 0.12)",
+    padding: "2px 7px",
+    borderRadius: "999px",
   },
   refreshBtn: {
     display: "inline-flex",
@@ -240,72 +276,80 @@ const styles = {
     fontWeight: 700,
     cursor: "pointer",
   },
-  cols: {
-    display: "flex",
-    alignItems: "stretch",
-    gap: "12px",
+  grid7: {
+    display: "grid",
+    gridTemplateColumns: "repeat(7, 1fr)",
   },
-  col: {
-    flex: 1,
+  dayCol: {
+    padding: "4px 6px 4px",
     minWidth: 0,
   },
-  divider: {
-    width: "1px",
-    background: "rgba(255, 255, 255, 0.14)",
-    flexShrink: 0,
+  dayColBorder: {
+    borderLeft: "1px solid rgba(255, 255, 255, 0.10)",
   },
-  colHead: {
+  todayCol: {
+    background: "rgba(255, 255, 255, 0.06)",
+    borderRadius: "8px",
+  },
+  dayHead: {
     display: "flex",
     alignItems: "baseline",
     justifyContent: "space-between",
-    marginBottom: "7px",
+    marginBottom: "6px",
   },
-  colLabel: {
-    fontSize: "10.5px",
+  dayTitle: {
+    fontSize: "11px",
     fontWeight: 700,
-    color: "#FFD280",
-    letterSpacing: "0.2px",
+    color: "#ffffff",
   },
-  colDate: {
-    fontSize: "10px",
+  daySub: {
+    fontSize: "9px",
     fontWeight: 500,
-    color: "rgba(255, 255, 255, 0.58)",
+    color: "rgba(255, 255, 255, 0.55)",
   },
   list: {
     display: "flex",
     flexDirection: "column",
-    gap: "5px",
+    gap: "4px",
   },
   row: {
     display: "flex",
     alignItems: "center",
-    gap: "7px",
-    fontSize: "11px",
+    gap: "4px",
+    fontSize: "10px",
+    minWidth: 0,
   },
   bar: {
-    width: "3px",
-    height: "12px",
+    width: "2.5px",
+    height: "10px",
     borderRadius: "2px",
     flexShrink: 0,
   },
   time: {
-    fontSize: "10.5px",
-    fontWeight: 600,
-    color: "rgba(255, 255, 255, 0.82)",
-    width: "32px",
+    fontSize: "9.5px",
+    fontWeight: 700,
+    letterSpacing: "-0.2px",
     flexShrink: 0,
   },
   name: {
-    fontSize: "11px",
+    fontSize: "10px",
     fontWeight: 500,
-    color: "#ffffff",
+    color: "rgba(255, 255, 255, 0.94)",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
+  onDot: {
+    width: "4px",
+    height: "4px",
+    borderRadius: "50%",
+    background: "#28CD41",
+    marginLeft: "auto",
+    flexShrink: 0,
+  },
   empty: {
-    fontSize: "10.5px",
-    color: "rgba(255, 255, 255, 0.45)",
+    fontSize: "10px",
+    color: "rgba(255, 255, 255, 0.35)",
   },
   error: {
     marginTop: "6px",
