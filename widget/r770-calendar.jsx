@@ -240,6 +240,7 @@ export const render = ({ output, error }) => {
           const isToday = key === todayKey;
           const isPast = key < todayKey;
           const colIdx = idx % 7;
+          const rowIdx = Math.floor(idx / 7);
 
           const lEntry = loganShifts[key];
           const rEntry = lillyShifts[key];
@@ -289,6 +290,7 @@ export const render = ({ output, error }) => {
               key={key}
               style={{
                 ...styles.cell,
+                ...(rowIdx > 0 ? styles.cellRowBorder : {}),
                 ...(isPast ? { opacity: 0.42 } : {}),
               }}
             >
@@ -452,14 +454,17 @@ const styles = {
   },
   rightMeta: {
     display: "flex",
-    flexDirection: "column",
-    alignItems: "flex-end",
-    gap: "3px",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: "12px",
   },
   weatherText: {
     fontSize: "10.5px",
     fontWeight: 600,
     color: "rgba(255, 255, 255, 0.88)",
+    background: "rgba(255, 255, 255, 0.10)",
+    padding: "2px 7px",
+    borderRadius: "999px",
   },
   legend: {
     display: "flex",
@@ -503,15 +508,18 @@ const styles = {
     columnGap: "0px",
   },
   cell: {
-    height: "48px",
+    height: "50px",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingTop: "2px",
+    paddingTop: "4px",
     paddingBottom: "2px",
     boxSizing: "border-box",
     overflow: "hidden",
+  },
+  cellRowBorder: {
+    borderTop: "1px solid rgba(255, 255, 255, 0.07)",
   },
   dayWrap: {
     height: "18px",
@@ -627,8 +635,9 @@ const styles = {
     fontSize: "10px",
   },
   diffChipBig: {
-    background: "rgba(255, 210, 128, 0.14)",
-    padding: "1px 5px",
+    background: "rgba(255, 210, 128, 0.22)",
+    border: "1px solid rgba(255, 210, 128, 0.38)",
+    padding: "1px 6px",
     borderRadius: "6px",
   },
   diffDate: {
