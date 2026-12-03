@@ -1,0 +1,663 @@
+import { run } from "uebersicht";
+
+export const command = `sh -c '
+S=$(curl -sf -m 4 "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12" || echo "{}")
+LOCAL_F="$HOME/Library/Application Support/Übersicht/family.json"
+if [ -f "$LOCAL_F" ]; then
+  F=$(cat "$LOCAL_F")
+else
+  F=$(curl -sf -m 4 "https://textdb.dev/api/data/3fb19d8e-6756-4655-9827-39c0c27c7da9" || echo "{}")
+fi
+W=$(curl -sf -m 3 "https://wttr.in/Hanam?m&format=%t|%C" 2>/dev/null || echo "")
+W_ESC=$(printf "%s" "$W" | sed "s/\\\"/\\\\\\\"/g")
+printf "{\\"shiftsData\\":%s,\\"familyData\\":%s,\\"weather\\":\\"%s\\"}" "$S" "$F" "$W_ESC"
+'`;
+
+export const refreshFrequency = 1800000;
+
+export const className = `
+  top: 24px;
+  left: 24px;
+  width: 740px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
+  color: #ffffff;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+`;
+
+const DAYS_KO = ["월", "화", "수", "목", "금", "토", "일"];
+
+function pad(n) {
+  return String(n).padStart(2, "0");
+}
+
+function fmtKey(y, m, d) {
+  return `${y}-${pad(m + 1)}-${pad(d)}`;
+}
+
+function workTimeOnly(entry) {
+  if (!entry || entry.type !== "work" || !entry.start) return null;
+  return entry.start.replace(":", "");
+}
+
+function toMinutes(entry) {
+  if (!entry || entry.type !== "work" || !entry.start) return null;
+  const parts = entry.start.split(":");
+  if (parts.length < 2) return null;
+  return Number(parts[0]) * 60 + Number(parts[1]);
+}
+
+function parseWeatherKo(raw) {
+  if (!raw || raw.indexOf("|") === -1) return "";
+  const parts = raw.split("|");
+  const temp = (parts[0] || "").replace("+", "").replace("C", "").trim();
+  const cond = (parts[1] || "").toLowerCase();
+  let ko = "맑음";
+  if (cond.indexOf("rain") !== -1 || cond.indexOf("drizzle") !== -1 || cond.indexOf("shower") !== -1) {
+    ko = "비";
+  } else if (cond.indexOf("snow") !== -1 || cond.indexOf("sleet") !== -1) {
+    ko = "눈";
+  } else if (cond.indexOf("thunder") !== -1) {
+    ko = "뇌우";
+  } else if (cond.indexOf("cloud") !== -1 || cond.indexOf("overcast") !== -1 || cond.indexOf("fog") !== -1 || cond.indexOf("mist") !== -1) {
+    ko = "흐림";
+  }
+  return temp ? `하남 ${temp} · ${ko}` : "";
+}
+
+function diffDays(fromKey, toKey) {
+  const a = new Date(fromKey + "T00:00:00");
+  const b = new Date(toKey + "T00:00:00");
+  return Math.round((b - a) / 86400000);
+}
+
+export const render = ({ output, error }) => {
+  let shifts = {};
+  let familyEvents = [];
+  let weatherRaw = "";
+
+  try {
+    const parsed = JSON.parse(output || "{}");
+    shifts = (parsed && parsed.shiftsData && parsed.shiftsData.shifts) || {};
+    familyEvents = (parsed && parsed.familyData && parsed.familyData.events) || [];
+    weatherRaw = (parsed && parsed.weather) || "";
+  } catch (e) {}
+
+  const loganShifts = shifts.logan || {};
+  const lillyShifts = shifts.lilly || {};
+  const weatherLabel = parseWeatherKo(weatherRaw);
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const todayDate = now.getDate();
+  const todayKey = fmtKey(year, month, todayDate);
+
+  const firstDay = new Date(year, month, 1);
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  const cells = [];
+  for (let i = 0; i < startOffset; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  while (cells.length % 7 !== 0) cells.push(null);
+
+  const familyByDay = {};
+  const blogByDay = {};
+  const personalByDay = {};
+  const workByDay = {};
+  familyEvents.forEach((ev) => {
+    if (!ev.start) return;
+    const endStr = ev.end || ev.start;
+    if (ev.type === "blog") {
+      blogByDay[ev.start] = ev;
+      return;
+    }
+    if (ev.type === "personal") {
+      personalByDay[ev.start] = ev;
+      return;
+    }
+    if (ev.type === "work") {
+      workByDay[ev.start] = ev;
+      return;
+    }
+    if (endStr <= ev.start) return;
+    const s = new Date(ev.start + "T00:00:00");
+    const e = new Date(endStr + "T00:00:00");
+    for (let cur = new Date(s); cur <= e; cur.setDate(cur.getDate() + 1)) {
+      const k = fmtKey(cur.getFullYear(), cur.getMonth(), cur.getDate());
+      const isStart = k === ev.start;
+      const isEnd = k === endStr;
+      let spanType = "mid";
+      if (isStart && isEnd) spanType = "single";
+      else if (isStart) spanType = "start";
+      else if (isEnd) spanType = "end";
+      familyByDay[k] = { ev, spanType };
+    }
+  });
+
+  const upcomingEvents = familyEvents
+    .filter((ev) => (ev.end || ev.start) >= todayKey)
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .slice(0, 8);
+
+  const allWorkKeys = Object.keys(loganShifts)
+    .concat(Object.keys(lillyShifts))
+    .filter((k) => workTimeOnly(loganShifts[k]) || workTimeOnly(lillyShifts[k]))
+    .sort();
+  const lastKnownWorkKey = allWorkKeys.length > 0 ? allWorkKeys[allWorkKeys.length - 1] : "9999-99-99";
+
+  return (
+    <div style={styles.glass}>
+      <div style={styles.specular} />
+
+      {/* 상단 공통 헤더 */}
+      <div style={styles.header}>
+        <div style={styles.titleWrap}>
+          <span
+            style={styles.monthTitle}
+            title="클릭하여 My Shift 열기"
+            onClick={() =>
+              run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')
+            }
+          >
+            {month + 1}월
+          </span>
+          <span style={styles.yearSub}>{year}</span>
+        </div>
+
+        <div style={styles.rightMeta}>
+          {weatherLabel && (
+            <span
+              style={styles.weatherText}
+              title="클릭하여 날씨 예보 열기"
+              onClick={() => run('open "https://weather.naver.com/"')}
+            >
+              {weatherLabel}
+            </span>
+          )}
+          <span
+            style={styles.refreshBtn}
+            title="즉시 새로고침"
+            onClick={() =>
+              run('touch "$HOME/Library/Application Support/Übersicht/widgets/r770-calendar-wide.jsx"')
+            }
+          >
+            ↻
+          </span>
+        </div>
+      </div>
+
+      {/* 본문 2단: 왼쪽 달력 | 오른쪽 일정 리스트 */}
+      <div style={styles.mainColumns}>
+        {/* 왼쪽 달력 */}
+        <div style={styles.leftCol}>
+          <div style={styles.weekRow}>
+            {DAYS_KO.map((day, idx) => (
+              <div
+                key={day}
+                style={{
+                  ...styles.weekDay,
+                  color:
+                    idx === 5
+                      ? "rgba(130, 195, 255, 0.90)"
+                      : idx === 6
+                      ? "rgba(255, 145, 155, 0.90)"
+                      : "rgba(255, 255, 255, 0.68)",
+                }}
+              >
+                {day}
+              </div>
+            ))}
+          </div>
+
+          <div style={styles.grid}>
+            {cells.map((day, idx) => {
+              const rowIdx = Math.floor(idx / 7);
+              if (!day) {
+                return (
+                  <div
+                    key={`e-${idx}`}
+                    style={{
+                      ...styles.cell,
+                      ...(rowIdx > 0 ? styles.cellRowBorder : {}),
+                    }}
+                  />
+                );
+              }
+
+              const key = fmtKey(year, month, day);
+              const isToday = key === todayKey;
+              const isPast = key < todayKey;
+              const isUnpublished = key > lastKnownWorkKey;
+              const colIdx = idx % 7;
+
+              const lEntry = loganShifts[key];
+              const rEntry = lillyShifts[key];
+              const loganTxt = workTimeOnly(lEntry);
+              const lillyTxt = workTimeOnly(rEntry);
+              const lMin = toMinutes(lEntry);
+              const rMin = toMinutes(rEntry);
+              const hasDiff = Boolean((loganTxt || lillyTxt) && loganTxt !== lillyTxt);
+
+              const shiftLines = [];
+              if (loganTxt && lillyTxt) {
+                if (lMin <= rMin) {
+                  shiftLines.push({ time: loganTxt, color: "#70BEFF" });
+                  shiftLines.push({ time: lillyTxt, color: "#FF7A8E" });
+                } else {
+                  shiftLines.push({ time: lillyTxt, color: "#FF7A8E" });
+                  shiftLines.push({ time: loganTxt, color: "#70BEFF" });
+                }
+              } else if (loganTxt) {
+                shiftLines.push({ time: loganTxt, color: "#70BEFF" });
+              } else if (lillyTxt) {
+                shiftLines.push({ time: lillyTxt, color: "#FF7A8E" });
+              }
+
+              const fam = familyByDay[key];
+              const isBlog = Boolean(blogByDay[key]);
+              const isPersonal = Boolean(personalByDay[key]);
+              const isWorkEv = Boolean(workByDay[key]);
+              let highlightWrapStyle = {};
+              if (fam) {
+                const st = fam.spanType;
+                const roundLeft = st === "single" || st === "start";
+                const roundRight = st === "single" || st === "end";
+                const padLeft = roundLeft || colIdx === 0;
+                const padRight = roundRight || colIdx === 6;
+                highlightWrapStyle = {
+                  background: "rgba(255, 210, 50, 0.34)",
+                  marginLeft: padLeft ? "5px" : "0px",
+                  marginRight: padRight ? "5px" : "0px",
+                  borderTopLeftRadius: roundLeft ? "4px" : "0px",
+                  borderBottomLeftRadius: roundLeft ? "4px" : "0px",
+                  borderTopRightRadius: roundRight ? "4px" : "0px",
+                  borderBottomRightRadius: roundRight ? "4px" : "0px",
+                  width:
+                    padLeft && padRight
+                      ? "calc(100% - 10px)"
+                      : padLeft || padRight
+                      ? "calc(100% - 5px)"
+                      : "100%",
+                };
+              }
+
+              return (
+                <div
+                  key={key}
+                  style={{
+                    ...styles.cell,
+                    ...(rowIdx > 0 ? styles.cellRowBorder : {}),
+                    ...(isToday ? styles.todayCellBg : {}),
+                    ...(isPast ? { opacity: 0.55 } : isUnpublished && !fam ? { opacity: 0.65 } : {}),
+                  }}
+                >
+                  <div style={{ ...styles.dayWrap, ...highlightWrapStyle }}>
+                    <span
+                      style={{
+                        ...styles.dayNum,
+                        ...(isToday ? styles.todayCircle : {}),
+                        ...(!isToday && fam
+                          ? { color: "#ffffff", fontWeight: 700 }
+                          : !isToday && colIdx === 5
+                          ? { color: "rgba(155, 210, 255, 0.95)" }
+                          : !isToday && colIdx === 6
+                          ? { color: "rgba(255, 160, 170, 0.95)" }
+                          : {}),
+                      }}
+                    >
+                      {day}
+                    </span>
+                    {(isPersonal || isWorkEv || isBlog || (!isPast && hasDiff)) && (
+                      <div style={styles.dotsCol}>
+                        {isPersonal && <span style={styles.dotPersonal} />}
+                        {isWorkEv && <span style={styles.dotWork} />}
+                        {isBlog && <span style={styles.dotBlog} />}
+                        {!isPast && hasDiff && <span style={styles.dotDiff} />}
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={styles.shiftSlot}>
+                    {shiftLines.map((line, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          ...styles.shiftLineText,
+                          color: line.color,
+                        }}
+                      >
+                        {line.time}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 세로 구분선 */}
+        <div style={styles.colDivider} />
+
+        {/* 오른쪽: 디데이 / 날짜 / 일정 순 리스트 */}
+        <div style={styles.rightCol}>
+          <div style={styles.rightSectionTitle}>일정</div>
+          {upcomingEvents.length === 0 ? (
+            <div style={styles.emptyNote}>예정된 일정 없음</div>
+          ) : (
+            <div style={styles.eventList}>
+              {upcomingEvents.map((ev, i) => {
+                const s = ev.start.split("-");
+                const e = (ev.end || ev.start).split("-");
+                const range =
+                  ev.start === ev.end || !ev.end
+                    ? `${Number(s[1])}/${Number(s[2])}`
+                    : `${Number(s[1])}/${Number(s[2])}–${Number(e[2])}`;
+                const dLeft = diffDays(todayKey, ev.start);
+                const dLabel = dLeft > 0 ? `D-${dLeft}` : dLeft === 0 ? "D-Day" : "진행";
+
+                const evType = ev.type || "family";
+                const badgeStyle =
+                  evType === "blog"
+                    ? { background: "#FF9500", color: "#ffffff" }
+                    : evType === "personal"
+                    ? { background: "#FF3B30", color: "#ffffff" }
+                    : evType === "work"
+                    ? { background: "#0A84FF", color: "#ffffff" }
+                    : {};
+                const dateColor =
+                  evType === "blog"
+                    ? { color: "#FFB340" }
+                    : evType === "personal"
+                    ? { color: "#FF6961" }
+                    : evType === "work"
+                    ? { color: "#64D2FF" }
+                    : {};
+
+                return (
+                  <div key={i} style={styles.eventRow}>
+                    <span style={{ ...styles.dDay, ...badgeStyle }}>{dLabel}</span>
+                    <span style={{ ...styles.eventDate, ...dateColor }}>{range}</span>
+                    <span style={styles.eventTitle}>{ev.title}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {error && <div style={styles.error}>{String(error)}</div>}
+    </div>
+  );
+};
+
+const styles = {
+  glass: {
+    position: "relative",
+    overflow: "hidden",
+    borderRadius: "24px",
+    padding: "16px 20px 16px",
+    background:
+      "linear-gradient(155deg, rgba(28, 34, 46, 0.46) 0%, rgba(20, 24, 34, 0.40) 100%)",
+    backdropFilter: "blur(44px) saturate(190%)",
+    WebkitBackdropFilter: "blur(44px) saturate(190%)",
+    border: "1px solid rgba(255, 255, 255, 0.34)",
+    boxShadow:
+      "0 20px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.46)",
+    textShadow: "0 1px 3px rgba(0, 0, 0, 0.45)",
+  },
+  specular: {
+    position: "absolute",
+    top: 0,
+    left: "20px",
+    right: "60%",
+    height: "1.5px",
+    background:
+      "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.72) 50%, rgba(255,255,255,0) 100%)",
+    pointerEvents: "none",
+  },
+  header: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: "10px",
+    padding: "0 2px",
+  },
+  titleWrap: {
+    display: "flex",
+    alignItems: "baseline",
+    gap: "7px",
+  },
+  monthTitle: {
+    fontSize: "19px",
+    fontWeight: 700,
+    letterSpacing: "-0.4px",
+    color: "#ffffff",
+    cursor: "pointer",
+  },
+  yearSub: {
+    fontSize: "12px",
+    fontWeight: 500,
+    color: "rgba(255, 255, 255, 0.55)",
+  },
+  rightMeta: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+  },
+  weatherText: {
+    fontSize: "10.5px",
+    fontWeight: 600,
+    color: "rgba(255, 255, 255, 0.88)",
+    background: "rgba(255, 255, 255, 0.10)",
+    padding: "2px 7px",
+    borderRadius: "999px",
+    cursor: "pointer",
+  },
+  refreshBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "19px",
+    height: "19px",
+    borderRadius: "50%",
+    background: "rgba(255, 255, 255, 0.12)",
+    color: "rgba(255, 255, 255, 0.86)",
+    fontSize: "11px",
+    fontWeight: 700,
+    cursor: "pointer",
+    flexShrink: 0,
+  },
+  mainColumns: {
+    display: "flex",
+    alignItems: "stretch",
+    gap: "16px",
+  },
+  leftCol: {
+    width: "446px",
+    flexShrink: 0,
+  },
+  colDivider: {
+    width: "1px",
+    background: "rgba(255, 255, 255, 0.14)",
+    flexShrink: 0,
+  },
+  rightCol: {
+    flex: 1,
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+  rightSectionTitle: {
+    fontSize: "10.5px",
+    fontWeight: 700,
+    color: "#FFD280",
+    letterSpacing: "0.2px",
+  },
+  eventList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+  eventRow: {
+    display: "grid",
+    gridTemplateColumns: "38px 46px 1fr",
+    alignItems: "center",
+    gap: "6px",
+    fontSize: "11px",
+  },
+  dDay: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    height: "15px",
+    fontSize: "9px",
+    fontWeight: 700,
+    lineHeight: "1",
+    color: "#111111",
+    background: "#FFD280",
+    padding: "0 4px",
+    borderRadius: "4px",
+    textShadow: "none",
+  },
+  eventDate: {
+    color: "#FFD280",
+    fontWeight: 600,
+    fontSize: "10.5px",
+    whiteSpace: "nowrap",
+  },
+  eventTitle: {
+    color: "rgba(255, 255, 255, 0.94)",
+    fontWeight: 500,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  emptyNote: {
+    fontSize: "11px",
+    color: "rgba(255, 255, 255, 0.50)",
+  },
+  weekRow: {
+    display: "grid",
+    gridTemplateColumns: "repeat(7, 1fr)",
+    marginBottom: "4px",
+  },
+  weekDay: {
+    textAlign: "center",
+    fontSize: "10px",
+    fontWeight: 600,
+  },
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(7, 1fr)",
+    rowGap: "3px",
+    columnGap: "0px",
+  },
+  cell: {
+    height: "46px",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "flex-start",
+    gap: "3px",
+    paddingTop: "4px",
+    paddingBottom: "3px",
+    boxSizing: "border-box",
+    overflow: "hidden",
+  },
+  cellRowBorder: {
+    borderTop: "1px solid rgba(255, 255, 255, 0.07)",
+  },
+  todayCellBg: {
+    background: "rgba(255, 255, 255, 0.07)",
+    borderRadius: "8px",
+  },
+  dayWrap: {
+    position: "relative",
+    height: "19px",
+    width: "100%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    boxSizing: "border-box",
+  },
+  dayNum: {
+    fontSize: "12px",
+    fontWeight: 600,
+    color: "#ffffff",
+    lineHeight: "18px",
+  },
+  todayCircle: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "18px",
+    height: "18px",
+    borderRadius: "50%",
+    background: "#FF3B30",
+    color: "#ffffff",
+    fontSize: "10.5px",
+    fontWeight: 700,
+  },
+  dotsCol: {
+    position: "absolute",
+    left: "calc(50% + 12px)",
+    top: "50%",
+    transform: "translateY(-50%)",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "1.5px",
+  },
+  dotDiff: {
+    width: "4.5px",
+    height: "4.5px",
+    borderRadius: "50%",
+    background: "#28CD41",
+    flexShrink: 0,
+  },
+  dotBlog: {
+    width: "4.5px",
+    height: "4.5px",
+    borderRadius: "50%",
+    background: "#FF9500",
+    flexShrink: 0,
+  },
+  dotPersonal: {
+    width: "4.5px",
+    height: "4.5px",
+    borderRadius: "50%",
+    background: "#FF3B30",
+    flexShrink: 0,
+  },
+  dotWork: {
+    width: "4.5px",
+    height: "4.5px",
+    borderRadius: "50%",
+    background: "#0A84FF",
+    flexShrink: 0,
+  },
+  shiftSlot: {
+    height: "21px",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "1px",
+  },
+  shiftLineText: {
+    fontSize: "10px",
+    fontWeight: 600,
+    lineHeight: "10.5px",
+    letterSpacing: "-0.2px",
+  },
+  error: {
+    marginTop: "6px",
+    fontSize: "9px",
+    color: "#ff8a80",
+  },
+};
