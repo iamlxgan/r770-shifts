@@ -2,6 +2,7 @@ import { run } from "uebersicht";
 
 export const command = `
 SLOW_CACHE="/tmp/r770-dash-slow.json"
+SLOW_TMP="/tmp/r770-dash-slow.tmp"
 NOW_SEC=$(date +%s)
 NEED_SLOW=1
 if [ -f "$SLOW_CACHE" ]; then
@@ -50,7 +51,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
     });
   } catch (e) {}
   JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, fast: fast, wttr: wttr, aq: aq, feed: feed });
-  ' > "${SLOW_CACHE}.tmp" 2>/dev/null && mv "${SLOW_CACHE}.tmp" "$SLOW_CACHE") >/dev/null 2>&1 &
+  ' > "$SLOW_TMP" 2>/dev/null && mv "$SLOW_TMP" "$SLOW_CACHE") >/dev/null 2>&1 &
 fi
 
 SLOW_JSON=$(cat "$SLOW_CACHE" 2>/dev/null || echo "{}")
@@ -127,9 +128,10 @@ JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean)
 [ -z "$SOCKS" ] && SOCKS="[]"
 [ -z "$TOPS" ] && TOPS="[]"
 
+[ -z "$GPU" ] && GPU="0"
 printf '{"slow":%s,"localFam":%s,"off":%s,"rem":%s,"sys":{"cpu":"%s","gpu":"%s","mem":"%s","disk":"%s","batt":"%s","chrg":"%s","load":"%s","lip":"%s","ping":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s}' \
   "$SLOW_JSON" "$F_LOCAL" "$OFF" "$REM_JSON" \
-  "$CPU" "${GPU:-0}" "$MEM_INFO" "$DISK_INFO" "$BATT" "$CHRG" "$LOAD" "$LIP" "$PING" "$NOW_CLK" "$TS" \
+  "$CPU" "$GPU" "$MEM_INFO" "$DISK_INFO" "$BATT" "$CHRG" "$LOAD" "$LIP" "$PING" "$NOW_CLK" "$TS" \
   "$HIST" "$SOCKS" "$TOPS"
 `;
 
