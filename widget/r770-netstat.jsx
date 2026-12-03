@@ -61,10 +61,8 @@ export const render = ({ output, error }) => {
 
       <div style={styles.titleBar}>
         <div style={styles.dots}>
-          <span style={{ ...styles.dot, background: "#FF5F56" }} />
-          <span style={{ ...styles.dot, background: "#FFBD2E" }} />
-          <span style={{ ...styles.dot, background: "#27C93F" }} />
-          <span style={styles.titleText}>netstat — zsh</span>
+          <span style={styles.idx}>[05]</span>
+          <span style={styles.titleText}>netstat</span>
         </div>
         <span
           style={styles.refreshBtn}
@@ -112,7 +110,7 @@ const styles = {
     position: "relative",
     overflow: "hidden",
     boxSizing: "border-box",
-    minHeight: "152px",
+    height: "178px",
     borderRadius: "20px",
     padding: "11px 14px 12px",
     display: "flex",
@@ -151,7 +149,17 @@ const styles = {
     height: "7px",
     borderRadius: "50%",
   },
+  idx: {
+    fontSize: "10px",
+    fontWeight: 700,
+    color: "#3fb950",
+  },
   titleText: {
+    marginLeft: "2px",
+    fontSize: "10px",
+    fontWeight: 600,
+    color: "#e6edf3",
+  },
     marginLeft: "4px",
     fontSize: "10px",
     color: "#8b949e",

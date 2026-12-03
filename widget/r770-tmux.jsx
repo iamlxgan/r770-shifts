@@ -34,13 +34,16 @@ export const render = ({ output }) => {
       cmd: 'open "https://iamlxgan.github.io/r770-shifts/?my=logan"',
     },
     { id: "2:techlog", active: false, cmd: 'open -a "Terminal"' },
-    { id: "3:clock", active: false, cmd: 'open -a "Clock"' },
-    { id: "4:btop", active: false, cmd: 'open -a "Activity Monitor"' },
+    { id: "3:todo", active: false, cmd: 'open -a "Reminders"' },
+    { id: "4:clock", active: false, cmd: 'open -a "Clock"' },
+    { id: "5:btop", active: false, cmd: 'open -a "Activity Monitor"' },
     {
-      id: "5:netstat",
+      id: "6:netstat",
       active: false,
       cmd: 'open "x-apple.systempreferences:com.apple.Network-Settings.extension"',
     },
+    { id: "7:finder", active: false, cmd: 'open -a "Finder"' },
+    { id: "8:settings", active: false, cmd: 'open -a "System Settings"' },
   ];
 
   return (
@@ -115,7 +118,7 @@ const styles = {
   tabs: {
     display: "flex",
     alignItems: "center",
-    gap: "12px",
+    gap: "10px",
     overflow: "hidden",
   },
   tabActive: {

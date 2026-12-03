@@ -86,11 +86,9 @@ export const render = ({ output, error }) => {
         onClick={() => run('open -a "Terminal"')}
       >
         <div style={styles.dots}>
-          <span style={{ ...styles.dot, background: "#FF5F56" }} />
-          <span style={{ ...styles.dot, background: "#FFBD2E" }} />
-          <span style={{ ...styles.dot, background: "#27C93F" }} />
+          <span style={styles.idx}>[01]</span>
           <span style={styles.promptTitle}>
-            iamlxgan@mac:~/feeds — tech.log
+            tech.log <span style={styles.promptSub}>— ~/feeds</span>
           </span>
         </div>
 
@@ -162,9 +160,12 @@ const styles = {
     position: "relative",
     overflow: "hidden",
     boxSizing: "border-box",
-    minHeight: "178px",
+    height: "178px",
     borderRadius: "20px",
     padding: "11px 16px 12px",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "space-between",
     background:
       "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
     backdropFilter: "blur(20px) saturate(140%)",
@@ -199,11 +200,20 @@ const styles = {
     height: "8px",
     borderRadius: "50%",
   },
-  promptTitle: {
-    marginLeft: "6px",
+  idx: {
     fontSize: "10.5px",
-    color: "#8b949e",
+    fontWeight: 700,
+    color: "#3fb950",
+  },
+  promptTitle: {
+    fontSize: "10.5px",
+    fontWeight: 600,
+    color: "#e6edf3",
     letterSpacing: "-0.2px",
+  },
+  promptSub: {
+    fontWeight: 400,
+    color: "#6e7681",
   },
   rightMeta: {
     display: "flex",

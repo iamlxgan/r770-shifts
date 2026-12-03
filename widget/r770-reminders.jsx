@@ -52,6 +52,11 @@ function completeReminder(id) {
   run(script);
 }
 
+function addReminder() {
+  const script = `osascript -e 'tell application "System Events" to activate' -e 'set t to text returned of (display dialog "새 미리알림" default answer "" with title "Reminders" buttons {"취소", "추가"} default button "추가")' -e 'if t is not "" then tell application "Reminders" to make new reminder with properties {name:t}' 2>/dev/null; touch "$HOME/Library/Application Support/Übersicht/widgets/r770-reminders.jsx"`;
+  run(script);
+}
+
 export const render = ({ output, error }) => {
   let data = { total: 0, items: [] };
   try {
@@ -74,11 +79,9 @@ export const render = ({ output, error }) => {
         onClick={() => run('open -a "Reminders"')}
       >
         <div style={styles.dots}>
-          <span style={{ ...styles.dot, background: "#FF5F56" }} />
-          <span style={{ ...styles.dot, background: "#FFBD2E" }} />
-          <span style={{ ...styles.dot, background: "#27C93F" }} />
+          <span style={styles.idx}>[02]</span>
           <span style={styles.promptTitle}>
-            iamlxgan@mac:~/todo — reminders
+            reminders <span style={styles.promptSub}>— ~/todo</span>
           </span>
         </div>
 
@@ -131,13 +134,17 @@ export const render = ({ output, error }) => {
 
         <div
           style={styles.cursorRow}
-          title="Open Reminders"
-          onClick={() => run('open -a "Reminders"')}
+          title="클릭하여 새 미리알림 추가"
+          onClick={(e) => {
+            e.stopPropagation();
+            addReminder();
+          }}
         >
           <span style={styles.promptUser}>iamlxgan@mac</span>
           <span style={styles.promptSep}>:</span>
           <span style={styles.promptPath}>~/todo</span>
           <span style={styles.promptDollar}>$</span>
+          <span style={styles.addHint}>+ add</span>
           <span style={styles.cursorBlock}>█</span>
         </div>
       </div>
@@ -152,9 +159,12 @@ const styles = {
     position: "relative",
     overflow: "hidden",
     boxSizing: "border-box",
-    minHeight: "178px",
+    height: "178px",
     borderRadius: "20px",
     padding: "11px 16px 12px",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "space-between",
     background:
       "linear-gradient(160deg, rgba(10, 14, 20, 0.78) 0%, rgba(6, 9, 13, 0.84) 100%)",
     backdropFilter: "blur(20px) saturate(140%)",
@@ -189,11 +199,25 @@ const styles = {
     height: "8px",
     borderRadius: "50%",
   },
-  promptTitle: {
-    marginLeft: "6px",
+  idx: {
     fontSize: "10.5px",
-    color: "#8b949e",
+    fontWeight: 700,
+    color: "#3fb950",
+  },
+  promptTitle: {
+    fontSize: "10.5px",
+    fontWeight: 600,
+    color: "#e6edf3",
     letterSpacing: "-0.2px",
+  },
+  promptSub: {
+    fontWeight: 400,
+    color: "#6e7681",
+  },
+  addHint: {
+    color: "#6e7681",
+    fontSize: "10px",
+    marginRight: "4px",
   },
   rightMeta: {
     display: "flex",

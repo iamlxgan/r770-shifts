@@ -128,10 +128,8 @@ export const render = ({ output, error }) => {
 
       <div style={styles.titleBar}>
         <div style={styles.dots}>
-          <span style={{ ...styles.dot, background: "#FF5F56" }} />
-          <span style={{ ...styles.dot, background: "#FFBD2E" }} />
-          <span style={{ ...styles.dot, background: "#27C93F" }} />
-          <span style={styles.titleText}>btop — zsh</span>
+          <span style={styles.idx}>[04]</span>
+          <span style={styles.titleText}>btop</span>
         </div>
         <span
           style={styles.refreshBtn}
@@ -210,9 +208,10 @@ const styles = {
   terminal: {
     position: "relative",
     overflow: "hidden",
+    boxSizing: "border-box",
     borderRadius: "20px",
     padding: "12px 14px 12px",
-    minHeight: "328px",
+    height: "362px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
@@ -250,10 +249,16 @@ const styles = {
     height: "7px",
     borderRadius: "50%",
   },
-  titleText: {
-    marginLeft: "4px",
+  idx: {
     fontSize: "10px",
-    color: "#8b949e",
+    fontWeight: 700,
+    color: "#3fb950",
+  },
+  titleText: {
+    marginLeft: "2px",
+    fontSize: "10px",
+    fontWeight: 600,
+    color: "#e6edf3",
   },
   refreshBtn: {
     display: "inline-flex",

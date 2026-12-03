@@ -163,10 +163,8 @@ export const render = () => {
 
       <div style={styles.titleBar}>
         <div style={styles.dots}>
-          <span style={{ ...styles.dot, background: "#FF5F56" }} />
-          <span style={{ ...styles.dot, background: "#FFBD2E" }} />
-          <span style={{ ...styles.dot, background: "#27C93F" }} />
-          <span style={styles.titleText}>clock — zsh</span>
+          <span style={styles.idx}>[03]</span>
+          <span style={styles.titleText}>clock</span>
         </div>
         <span style={styles.tzBadge}>KST</span>
       </div>
@@ -236,7 +234,17 @@ const styles = {
     height: "7px",
     borderRadius: "50%",
   },
+  idx: {
+    fontSize: "10px",
+    fontWeight: 700,
+    color: "#3fb950",
+  },
   titleText: {
+    marginLeft: "2px",
+    fontSize: "10px",
+    fontWeight: 600,
+    color: "#e6edf3",
+  },
     marginLeft: "4px",
     fontSize: "10px",
     color: "#8b949e",
