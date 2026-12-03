@@ -315,20 +315,21 @@ export const render = ({ output, error }) => {
             const st = fam.spanType;
             const roundLeft = st === "single" || st === "start";
             const roundRight = st === "single" || st === "end";
+            const padLeft = roundLeft || colIdx === 0;
+            const padRight = roundRight || colIdx === 6;
             highlightWrapStyle = {
-              background: "rgba(255, 204, 40, 0.36)",
-              boxShadow: "inset 0 0 0 1px rgba(255, 214, 10, 0.35)",
-              marginLeft: roundLeft ? "8px" : "0px",
-              marginRight: roundRight ? "8px" : "0px",
+              background: "rgba(255, 210, 50, 0.34)",
+              marginLeft: padLeft ? "6px" : "0px",
+              marginRight: padRight ? "6px" : "0px",
               borderTopLeftRadius: roundLeft ? "4px" : "0px",
               borderBottomLeftRadius: roundLeft ? "4px" : "0px",
               borderTopRightRadius: roundRight ? "4px" : "0px",
               borderBottomRightRadius: roundRight ? "4px" : "0px",
               width:
-                roundLeft && roundRight
-                  ? "calc(100% - 16px)"
-                  : roundLeft || roundRight
-                  ? "calc(100% - 8px)"
+                padLeft && padRight
+                  ? "calc(100% - 12px)"
+                  : padLeft || padRight
+                  ? "calc(100% - 6px)"
                   : "100%",
             };
           }
