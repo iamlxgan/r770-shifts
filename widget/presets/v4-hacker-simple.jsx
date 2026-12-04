@@ -55,8 +55,15 @@ if [ "$NEED_SLOW" -eq 1 ]; then
     var prefs = fetchJson("https://textdb.dev/api/data/86c4483f-52fc-4b2e-9254-b4c665ac32d0", {});
     var fam = fetchJson("https://textdb.dev/api/data/3fb19d8e-6756-4655-9827-39c0c27c7da9", {});
     var fast = fetchJson("https://textdb.dev/api/data/4ccae21c-6cb1-453f-aa64-637a3b1152e6", {});
-    var wttr = fetchJson("https://wttr.in/Hanam?format=j1", null);
-    var aq = fetchJson("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=37.5393&longitude=127.2148&current=pm2_5", null);
+    var ipInfo = fetchJson("https://ipinfo.io/json", null);
+    var locParts = (ipInfo && ipInfo.loc) ? String(ipInfo.loc).split(",") : [];
+    var curLat = locParts[0] || "37.5393";
+    var curLon = locParts[1] || "127.2148";
+    var curCity = (ipInfo && ipInfo.city) ? String(ipInfo.city).toUpperCase() : "HANAM";
+    var wttrUrl = (locParts.length === 2) ? ("https://wttr.in/" + curLat + "," + curLon + "?format=j1") : "https://wttr.in/Hanam?format=j1";
+    var wttr = fetchJson(wttrUrl, null);
+    if (!wttr || !wttr.current_condition) wttr = fetchJson("https://wttr.in/Hanam?format=j1", null);
+    var aq = fetchJson("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + curLat + "&longitude=" + curLon + "&current=pm2_5", null);
     var tickers = [
       ["AAPL", "AAPL", "$"],
       ["TSLA", "TSLA", "$"],
@@ -109,7 +116,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
         if (t) feed.push({ tag: "KR", title: t, url: l.trim() });
       });
     } catch (e) {}
-    JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, fast: fast, wttr: wttr, aq: aq, markets: markets, feed: feed });
+    JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, fast: fast, wttr: wttr, aq: aq, city: curCity, markets: markets, feed: feed });
     ' > "$SLOW_TMP" 2>/dev/null && mv "$SLOW_TMP" "$SLOW_CACHE"
   ) >/dev/null 2>&1 &
 fi
@@ -622,7 +629,7 @@ export const render = ({ output, error }) => {
           <div style={{ ...S.panel, flex: "0 0 88px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}><span style={S.idx}>┌─[02]</span><span style={S.pTitle}>weather</span></div>
-              <span style={S.muted}>HANAM · KR</span>
+              <span style={S.muted}>{slow.city || "HANAM"} · KR</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div>
@@ -713,7 +720,7 @@ export const render = ({ output, error }) => {
             <div style={S.listBody}>
               {hist.slice(-2).reverse().map((h, i) => (
                 <div key={`h-${i}`} style={S.lineRow}>
-                  <span style={{ color: "#4ade80", fontWeight: 700 }}>{sys.ts || "00:00:00"} $</span>
+                  <span style={{ color: "#4ade80", fontWeight: 700 }}>~ $</span>
                   <span style={S.lineTxt}>{h}</span>
                 </div>
               ))}
