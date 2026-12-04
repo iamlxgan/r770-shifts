@@ -297,8 +297,8 @@ let lastGoodRoot = null;
 export const render = ({ output, error }) => {
   if (error) {
     return (
-      <div style={{ padding: "16px", background: "rgba(10,14,20,0.9)", color: "#ff8a80", borderRadius: "8px", border: "1px solid #ff8a80", fontSize: "12px" }}>
-        ERR: {String(error)}
+      <div style={{ padding: "12px", background: "#06080b", border: "1px solid #f85149", color: "#f85149", fontSize: "12px" }}>
+        [ERR] {String(error)}
       </div>
     );
   }
@@ -309,443 +309,382 @@ export const render = ({ output, error }) => {
       lastGoodRoot = parsed;
       root = parsed;
     } else if (lastGoodRoot) {
-      root = { ...lastGoodRoot, ...parsed, slow: (parsed && parsed.slow && parsed.slow.shifts) ? parsed.slow : lastGoodRoot.slow };
+      root = {
+        ...lastGoodRoot,
+        ...parsed,
+        slow: (parsed && parsed.slow && parsed.slow.shifts) ? parsed.slow : lastGoodRoot.slow,
+      };
     } else {
       root = parsed || {};
     }
   } catch (e) {
-    root = lastGoodRoot || {};
+    if (lastGoodRoot) root = lastGoodRoot;
   }
 
   const slow = root.slow || {};
-  const shiftsData = slow.shifts || {};
+  const shiftsObj = (slow.shifts && slow.shifts.shifts) || {};
   const prefs = slow.prefs || {};
-  const remoteFam = slow.fam || {};
-  const localFam = root.localFam || {};
-  const fastData = slow.fast || {};
-  const wttr = slow.wttr || null;
-  const aq = slow.aq || null;
-  const markets = slow.markets || [];
-  const fx = markets.find((m) => m.sym === "KRW=X");
-  const stocks = markets.filter((m) => m.sym !== "KRW=X");
-  const feed = slow.feed || [];
+  const famObj = { ...(slow.fam || {}), ...(root.localFam || {}) };
   const rem = root.rem || { total: 0, items: [] };
   const sys = root.sys || {};
-  const hist = root.hist || [];
-  const socks = root.socks || [];
-  const tops = root.tops || [];
-  const bg = root.bg || [];
-  const monthOffset = Number(root.off) || 0;
+  const wttr = slow.wttr || {};
+  const aq = slow.aq || {};
+  const feed = Array.isArray(slow.feed) ? slow.feed : [];
+  const hist = Array.isArray(root.hist) ? root.hist : [];
+  const socks = Array.isArray(root.socks) ? root.socks : [];
+  const bg = Array.isArray(root.bg) ? root.bg : [];
+  const monthOffset = Number(root.off || 0) || 0;
 
-  // --- Calendar & Shifts ---
+  const myGroups = prefs.myGroups || {};
+  const myColors = prefs.myColors || {};
+  const loganG = myGroups.logan || ["Logan"];
+  const lillyG = myGroups.lilly || ["Lilly"];
+  const visible = (prefs.visibleGroups && prefs.visibleGroups.length)
+    ? prefs.visibleGroups
+    : ["logan", "lilly", "hanna", "cindy", "boris", "mia", "scarlett"];
+
   const now = new Date();
   const todayKey = fmtD(now);
-  const viewDate = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
-  const year = viewDate.getFullYear();
-  const month = viewDate.getMonth();
+  const view = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
+  const year = view.getFullYear();
+  const month = view.getMonth();
   const monthPrefix = `${year}-${pad(month + 1)}-`;
+
+  const firstDow = (view.getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const firstDow = (new Date(year, month, 1).getDay() + 6) % 7;
+  const weeks = [];
+  let row = new Array(firstDow).fill(null);
+  for (let d = 1; d <= daysInMonth; d++) {
+    row.push(d);
+    if (row.length === 7) { weeks.push(row); row = []; }
+  }
+  if (row.length > 0) {
+    while (row.length < 7) row.push(null);
+    weeks.push(row);
+  }
 
-  const shiftsObj = shiftsData.shifts || {};
-  const loganShifts = shiftsObj.logan || {};
-  const lillyShifts = shiftsObj.lilly || {};
+  function dayShifts(dk) {
+    const dayMap = shiftsObj[dk] || {};
+    const out = [];
+    Object.keys(dayMap).forEach((name) => {
+      const s = dayMap[name];
+      if (!s || !s.start) return;
+      const g = findGroup(name, myGroups);
+      if (!visible.includes(g)) return;
+      out.push({ name, time: s.start, g, color: myColors[g] || DEFAULT_COLORS[g] || "#cbd5e1" });
+    });
+    out.sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
+    return out;
+  }
 
-  const localEvents = Array.isArray(localFam.events) ? localFam.events : [];
-  const remoteEvents = Array.isArray(remoteFam.events) ? remoteFam.events : [];
-  const events = localEvents.length > 0
-    ? localEvents.concat(remoteEvents.filter((e) => e.type === "blog"))
-    : remoteEvents;
+  function coupleForDay(dk) {
+    const dayMap = shiftsObj[dk] || {};
+    let l1 = "", l2 = "";
+    Object.keys(dayMap).forEach((n) => {
+      const s = dayMap[n];
+      if (!s || !s.start) return;
+      if (!l1 && loganG.some((x) => x.toLowerCase() === n.toLowerCase())) l1 = s.start.replace(":", "");
+      if (!l2 && lillyG.some((x) => x.toLowerCase() === n.toLowerCase())) l2 = s.start.replace(":", "");
+    });
+    const list = [];
+    if (l1) list.push({ label: l1, color: "#f0f6fc" });
+    if (l2) list.push({ label: l2, color: "#9da7b3" });
+    return list;
+  }
 
+  const allEvents = [];
+  Object.keys(famObj).forEach((id) => {
+    const ev = famObj[id];
+    if (ev && ev.start && ev.title) allEvents.push(ev);
+  });
   const familyByDay = {};
   const dotByDay = {};
-  events.forEach((ev) => {
-    const start = ev.start;
-    const end = ev.end || ev.start;
-    if (!start) return;
-    let cur = new Date(start + "T00:00:00");
-    const endD = new Date(end + "T00:00:00");
-    const isMulti = start !== end;
-    while (cur <= endD) {
-      const k = fmtD(cur);
-      if (ev.type === "family" || !ev.type) {
-        if (isMulti) {
-          let st = "mid";
-          if (k === start) st = "start";
-          else if (k === end) st = "end";
-          familyByDay[k] = { spanType: st };
-        } else {
-          dotByDay[k] = { ...(dotByDay[k] || {}), fam: true };
+  allEvents.forEach((ev) => {
+    const s = ev.start;
+    const e = ev.end || ev.start;
+    const cur = new Date(s + "T00:00:00");
+    const endD = new Date(e + "T00:00:00");
+    while (cur <= endD && cur.getFullYear() <= year + 1) {
+      const dk = fmtD(cur);
+      if (dk.startsWith(monthPrefix)) {
+        if (ev.kind === "family") familyByDay[dk] = true;
+        else {
+          if (!dotByDay[dk]) dotByDay[dk] = {};
+          dotByDay[dk][ev.kind === "todo" ? "todo" : "blog"] = true;
         }
-      } else if (ev.type === "personal") dotByDay[k] = { ...(dotByDay[k] || {}), per: true };
-      else if (ev.type === "work") dotByDay[k] = { ...(dotByDay[k] || {}), wrk: true };
-      else if (ev.type === "blog") dotByDay[k] = { ...(dotByDay[k] || {}), blg: true };
+      }
       cur.setDate(cur.getDate() + 1);
     }
   });
 
-  const cells = [];
-  for (let i = 0; i < firstDow; i++) cells.push(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-  while (cells.length % 7 !== 0) cells.push(null);
-  const weeks = [];
-  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  const upcomingEvents = allEvents
+    .filter((ev) => (ev.end || ev.start) >= todayKey)
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .slice(0, 5);
 
-  const monthEvs = events
-    .filter((ev) => (ev.end || ev.start) >= monthPrefix && ev.start <= `${monthPrefix}31`)
-    .sort((a, b) => a.start.localeCompare(b.start));
-  const doneEvs = monthEvs.filter((ev) => (ev.end || ev.start) < todayKey).slice(-3);
-  const upEvs = monthEvs.filter((ev) => (ev.end || ev.start) >= todayKey).slice(0, 10);
-
-  // --- 7-day Team Shifts ---
-  const members = shiftsData.members || [];
-  const memberMap = {};
-  members.forEach((m) => { memberMap[m.id] = m; });
-  const hidden = new Set(Array.isArray(prefs.hiddenMembers) ? prefs.hiddenMembers : []);
-  const visIds = (Array.isArray(prefs.memberOrder) ? prefs.memberOrder : members.map((m) => m.id))
-    .filter((id) => memberMap[id] && !hidden.has(id));
   const shiftDays = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-    const k = fmtD(d);
-    const list = [];
-    visIds.forEach((id) => {
-      const e = (shiftsObj[id] || {})[k];
-      if (e && e.type === "work" && e.start) list.push({ name: memberMap[id].name, time: e.start });
-    });
-    list.sort((a, b) => a.time.localeCompare(b.time));
-    shiftDays.push({ dow: DOW_EN[d.getDay()], dateNum: d.getDate(), list });
+  for (let i = 0; i < 5; i++) {
+    const d = new Date(now);
+    d.setDate(now.getDate() + i);
+    const dk = fmtD(d);
+    shiftDays.push({ dk, dow: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][d.getDay()], dateNum: d.getDate(), list: dayShifts(dk) });
   }
 
-  // --- Fasting 17:7 ---
-  const nowH = now.getHours() + now.getMinutes() / 60;
-  const isEating = nowH >= 12 && nowH < 19;
-  const fastPct = isEating ? ((nowH - 12) / 7) * 100 : (((nowH >= 19 ? nowH - 19 : nowH + 5) / 17) * 100);
-  const remHrs = isEating ? (19 - nowH) : (nowH >= 19 ? 36 - nowH : 12 - nowH);
-  const remH = Math.floor(Math.max(0, remHrs));
-  const remM = Math.round((Math.max(0, remHrs) - remH) * 60);
-  const todayEntries = ((fastData.entries || {})[todayKey]) || {};
-  let loganKcal = 0;
-  if (Array.isArray(todayEntries.logan)) todayEntries.logan.forEach((x) => { loganKcal += Number(x.kcal || 0); });
+  // Weather
+  const curW = (wttr.current_condition && wttr.current_condition[0]) || {};
+  const dayW = (wttr.weather && wttr.weather[0]) || {};
+  const pm25 = aq.current && typeof aq.current.pm2_5 === "number" ? Math.round(aq.current.pm2_5) : null;
+  const pmLabel = pm25 === null ? "--" : pm25 <= 15 ? "[GOOD]" : pm25 <= 35 ? "[MOD]" : "[BAD]";
+  const pmColor = pm25 === null ? "#9da7b3" : pm25 <= 15 ? "#4ade80" : pm25 <= 35 ? "#e3b341" : "#ff7b72";
 
-  // --- Weather & PM2.5 ---
-  const curW = (wttr && wttr.current_condition && wttr.current_condition[0]) || {};
-  const wDays = (wttr && wttr.weather) || [];
-  const pm25 = aq && aq.current && aq.current.pm2_5 !== undefined ? Math.round(Number(aq.current.pm2_5)) : null;
-  const pmColor = pm25 === null ? "#a8b3c2" : pm25 <= 15 ? "#4ade80" : pm25 <= 35 ? "#60a5fa" : "#ff8a80";
+  // Metrics
+  const [memTxt, memPct] = String(sys.mem || "0/16G|0").split("|");
+  const [diskTxt, diskPct] = String(sys.disk || "0/0G|0").split("|");
+  const cpuPct = Math.min(100, Number(sys.cpu) || 0);
+  const gpuPct = Math.min(100, Number(sys.gpu) || 0);
+  const procs = Array.isArray(sys.procs) ? sys.procs : [];
 
-  const memParts = (sys.mem || "0/0G|0").split("|");
-  const diskParts = (sys.disk || "0/0|0").split("|");
+  const tmuxTime = `${pad(now.getHours())}:${pad(now.getMinutes())} · ${pad(now.getMonth() + 1)}/${pad(now.getDate())} ${["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][now.getDay()]}`;
 
   return (
     <div style={S.shell}>
       <div style={S.grid}>
-        {/* LEFT COL -> DIRECT GRID CELLS */}
-          {/* [00] CAL */}
-          <div style={{ ...S.panel, gridColumn: 1, gridRow: 1 }}>
-            <div style={S.pHead}>
-              <div style={S.pLeft}>
-                <span style={S.idx}>┌─[00]</span>
-                <span style={S.pTitle}>cal</span>
-                <span style={S.nav} onClick={() => run(`echo ${monthOffset - 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`)}>[&lt;]</span>
-                <span style={S.monthTxt}>{MONTHS_EN[month]} {year}</span>
-                <span style={S.nav} onClick={() => run(`echo ${monthOffset + 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`)}>[&gt;]</span>
-              </div>
-              <span style={S.btn} onClick={() => run('bash "$HOME/Library/Application Support/Übersicht/sync-cal.sh" >/dev/null 2>&1; echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"')}>[SYNC]</span>
+        {/* LEFT TOP: [00] CAL + SCHEDULE / REMINDERS SPLIT */}
+        <div style={{ ...S.panel, gridColumn: 1, gridRow: 1 }}>
+          <div style={S.pHead}>
+            <div style={S.pLeft}>
+              <span style={S.idx}>┌─[00]</span>
+              <span style={S.pTitle}>cal</span>
+              <span style={S.monthTxt}>{MONTHS_EN[month].toUpperCase()} {year}</span>
+              <span style={S.nav} onClick={() => run(`echo ${monthOffset - 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`)}>[&lt;]</span>
+              <span style={S.nav} onClick={() => run(`echo ${monthOffset + 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`)}>[&gt;]</span>
+              <span style={S.nav} onClick={reloadDash}>[SYNC]</span>
             </div>
-            <div style={S.calSplit}>
-              <div style={S.calGridWrap}>
-                <div style={S.dowRow}>
-                  {DAYS_EN.map((d) => <div key={d} style={S.dowCell}>{d}</div>)}
+            <span style={S.link} onClick={() => run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')}>[WEB ↗]</span>
+          </div>
+
+          <div style={S.calSplit}>
+            <div style={S.calGridWrap}>
+              <div style={S.dowRow}>{DAYS_EN.map((d) => <div key={d}>{d}</div>)}</div>
+              {weeks.map((wk, r) => (
+                <div key={r} style={S.wkRow}>
+                  {wk.map((day, c) => {
+                    if (!day) return <div key={c} style={S.dayCell} />;
+                    const k = fmtKey(year, month, day);
+                    const isToday = k === todayKey;
+                    const fam = familyByDay[k];
+                    const dt = dotByDay[k] || {};
+                    const pairs = coupleForDay(k);
+                    return (
+                      <div key={c} style={S.dayCell} onClick={() => openCalDate(year, month, day)}>
+                        <div style={{ ...S.dayBadge, ...(fam ? S.famBg : {}), ...(isToday ? S.todayBg : {}) }}>
+                          <span style={{ fontSize: "11px", fontWeight: 700, color: isToday ? "#06080b" : "#f0f6fc" }}>{day}</span>
+                          {dt.todo && <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#4ade80" }} />}
+                          {dt.blog && <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#f0883e" }} />}
+                        </div>
+                        <div style={S.shiftBox}>
+                          {pairs.map((p, idx) => <span key={idx} style={{ color: p.color }}>{p.label}</span>)}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                {weeks.map((wk, r) => (
-                  <div key={r} style={S.wkRow}>
-                    {wk.map((day, c) => {
-                      if (!day) return <div key={c} style={S.dayCell} />;
-                      const k = fmtKey(year, month, day);
-                      const isToday = k === todayKey;
-                      const fam = familyByDay[k];
-                      const dt = dotByDay[k] || {};
-                      const lS = loganShifts[k];
-                      const rS = lillyShifts[k];
-                      const lT = lS && lS.type === "work" ? lS.start.replace(":", "") : "";
-                      const rT = rS && rS.type === "work" ? rS.start.replace(":", "") : "";
-                      const sRows = [];
-                      if (lT && rT) {
-                        if (lT <= rT) { sRows.push({ t: lT, c: "#60a5fa" }); sRows.push({ t: rT, c: "#ff8a80" }); }
-                        else { sRows.push({ t: rT, c: "#ff8a80" }); sRows.push({ t: lT, c: "#60a5fa" }); }
-                      } else if (lT) sRows.push({ t: lT, c: "#60a5fa" });
-                      else if (rT) sRows.push({ t: rT, c: "#ff8a80" });
+              ))}
+            </div>
+
+            <div style={S.rightCol}>
+              <div style={S.halfCol}>
+                <div style={S.subHead}>
+                  <span>SCHEDULE</span>
+                  <span style={S.muted}>{upcomingEvents.length} ITEMS</span>
+                </div>
+                <div style={S.halfList}>
+                  {upcomingEvents.length === 0 ? (
+                    <div style={S.muted}>no upcoming events</div>
+                  ) : (
+                    upcomingEvents.slice(0, 4).map((ev, i) => {
+                      const dDiff = Math.round((new Date(ev.start + "T00:00:00") - new Date(todayKey + "T00:00:00")) / 86400000);
+                      const dTag = dDiff === 0 ? "D+0" : dDiff > 0 ? `D+${dDiff}` : "RUN";
                       return (
-                        <div key={c} style={S.dayCell} onClick={() => openCalDate(year, month, day)}>
-                          <div style={{ ...S.dayNumWrap, ...(fam ? S.famBg : {}), ...(isToday ? S.todayBg : {}) }}>
-                            <span style={{ ...S.dayNum, color: isToday ? "#0b1116" : "#ffffff" }}>{day}</span>
-                            {(dt.per || dt.wrk || dt.fam || dt.blg) && <span style={S.miniDot} />}
-                          </div>
-                          <div style={S.shiftBox}>
-                            {sRows.map((sr, si) => <span key={si} style={{ color: sr.c }}>{sr.t}</span>)}
-                          </div>
+                        <div key={i} style={S.evRow} onClick={() => run('open -a Calendar')}>
+                          <span style={{ color: dDiff <= 1 ? "#4ade80" : "#9da7b3", fontWeight: 700, width: "30px", flexShrink: 0 }}>{dTag}</span>
+                          <span style={S.evTitle}>{ev.title}</span>
+                          <span style={S.muted}>{ev.start.slice(5)}</span>
                         </div>
                       );
-                    })}
-                  </div>
-                ))}
+                    })
+                  )}
+                </div>
               </div>
-              <div style={S.agendaCol}>
-                <div style={S.secLabel}>SCHEDULE</div>
-                {doneEvs.map((ev, i) => (
-                  <div key={`d-${i}`} style={S.evDone}>✓ {ev.start.slice(5)} {ev.title}</div>
-                ))}
-                {upEvs.map((ev, i) => {
-                  const dd = dDayStr(todayKey, ev.start);
-                  return (
-                    <div key={`u-${i}`} style={S.evRow}>
-                      <span style={S.evDate}>{ev.start.slice(5)}</span>
-                      <span style={S.evTitle}>{ev.title}</span>
-                      {dd && <span style={S.dBadge}>{dd}</span>}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
 
-          {/* [01] SHIFTS */}
-          <div style={{ ...S.panel, gridColumn: 1, gridRow: 2 }}>
-            <div style={S.pHead}>
-              <div style={S.pLeft}>
-                <span style={S.idx}>┌─[01]</span>
-                <span style={S.pTitle} onClick={() => run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')}>shifts</span>
-                <span style={S.badge}>TODAY {shiftDays[0] ? shiftDays[0].list.length : 0}</span>
+              <div style={S.techDiv}>
+                <span style={S.techLine}>├─</span>
+                <span style={S.techTag} onClick={() => run('open -a "Reminders"')}>[REMINDERS]</span>
+                <span style={{ ...S.techLine, flex: 1 }}>────────</span>
+                <span style={S.addBtn} onClick={addReminder}>[+]</span>
+                <span style={S.techLine}>─┤</span>
               </div>
-              <span style={S.btn} onClick={reloadDash}>[SYNC]</span>
-            </div>
-            <div style={S.shiftGrid}>
-              {shiftDays.map((sd, idx) => (
-                <div key={idx} style={{ ...S.sCol, ...(idx === 0 ? S.sColToday : {}) }}>
-                  <div style={S.sHead}>
-                    <span style={{ color: idx === 0 ? "#4ade80" : "#a8b3c2" }}>{sd.dow}</span>
-                    <span style={{ color: "#ffffff", fontWeight: 700 }}>{sd.dateNum}</span>
-                  </div>
-                  <div style={S.sList}>
-                    {sd.list.slice(0, 8).map((item, j) => (
-                      <div key={j} style={S.sItem}>
-                        <span style={{ color: "#a8b3c2" }}>{item.time.replace(":", "")}</span>
-                        <span style={{ color: "#f1f5f9", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
+
+              <div style={S.halfCol}>
+                <div style={S.halfList}>
+                  {(rem.items || []).length === 0 ? (
+                    <div style={S.muted}>all tasks clear</div>
+                  ) : (
+                    (rem.items || []).slice(0, 4).map((r, i) => (
+                      <div key={r.id || i} style={S.evRow} onClick={() => r.id && completeReminder(r.id)}>
+                        <span style={{ color: "#9da7b3", flexShrink: 0 }}>[ ]</span>
+                        <span style={S.evTitle}>{r.name}</span>
+                        <span style={S.muted}>{r.dueStr || r.list}</span>
                       </div>
-                    ))}
-                  </div>
+                    ))
+                  )}
                 </div>
-              ))}
-            </div>
-          </div>
-
-        {/* CENTER COL -> DIRECT GRID CELLS */}
-          <div style={{ gridColumn: 2, gridRow: 1, display: "flex", flexDirection: "column", gap: "8px", minHeight: 0, overflow: "hidden" }}>
-          {/* [02] FASTING */}
-          <div style={{ ...S.panel, flex: "1.05 1 0px" }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
-            <div style={S.pHead}>
-              <div style={S.pLeft}>
-                <span style={S.idx}>┌─[02]</span>
-                <span style={S.pTitle}>fasting · 17:7</span>
               </div>
-              <span style={S.badge}>STATE:{isEating ? "EATING" : "FASTING"}</span>
-            </div>
-            <div style={S.fastRow}>
-              <span style={{ color: isEating ? "#60a5fa" : "#4ade80", fontWeight: 700, fontSize: "14px" }}>
-                {remH}h {pad(remM)}m left
-              </span>
-              <span style={S.muted}>WINDOW 12:00~19:00 · {loganKcal} kcal</span>
-            </div>
-            <div style={S.monoBar}>
-              <span style={{ color: isEating ? "#60a5fa" : "#4ade80" }}>{asciiBar(fastPct, 26)}</span>
-              <span style={S.muted}> {Math.round(fastPct)}%</span>
-            </div>
-          </div>
-
-          {/* [03] MARKETS */}
-          <div style={{ ...S.panel, flex: "1.75 1 0px" }}>
-            <div style={S.pHead}>
-              <div style={S.pLeft}>
-                <span style={S.idx}>┌─[03]</span>
-                <span style={S.pTitle}>markets</span>
-              </div>
-              <span style={S.badge}>{fx ? `FX ₩${Math.round(fx.price).toLocaleString()}` : "FX --"}</span>
-            </div>
-            <div style={S.listBody}>
-              {stocks.length === 0 ? (
-                <div style={S.lineRow}><span style={S.muted}>fetching tickers...</span></div>
-              ) : (
-                stocks.map((st, i) => {
-                  const up = st.chg >= 0;
-                  const pStr = st.cur === "₩" ? `₩${Math.round(st.price).toLocaleString()}` : `$${st.price.toFixed(2)}`;
-                  const cStr = `${up ? "+" : ""}${st.chg.toFixed(2)}%`;
-                  return (
-                    <div key={i} style={S.lineRow} onClick={() => run(`open "https://finance.yahoo.com/quote/${st.sym}"`)}>
-                      <span style={{ color: "#ffffff", fontWeight: 600, width: "68px", flexShrink: 0 }}>{st.name}</span>
-                      <SparkSvg arr={st.hist} up={up} />
-                      <span style={{ color: "#f1f5f9", flex: 1, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{pStr}</span>
-                      <span style={{ color: up ? "#4ade80" : "#ff8a80", fontWeight: 700, width: "60px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cStr}</span>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* [04] REMINDERS */}
-          <div style={{ ...S.panel, flex: "1.45 1 0px" }}>
-            <div style={S.pHead}>
-              <div style={S.pLeft}>
-                <span style={S.idx}>┌─[04]</span>
-                <span style={S.pTitle} onClick={() => run('open -a "Reminders"')}>reminders</span>
-              </div>
-              <span style={S.badge}>{rem.total} OPEN</span>
-            </div>
-            <div style={S.listBody}>
-              {(rem.items || []).map((r, i) => (
-                <div key={r.id || i} style={S.lineRow} onClick={() => r.id && completeReminder(r.id)}>
-                  <span style={S.idx}>[ ]</span>
-                  <span style={S.lineTxt}>{r.name}</span>
-                  <span style={S.muted}>{r.dueStr || r.list}</span>
-                </div>
-              ))}
-            </div>
-            <div style={S.promptFoot} onClick={addReminder}>
-              <span style={S.idx}>iamlxgan@mac</span>:<span style={{ color: "#60a5fa" }}>~/todo</span>$ + add █
-            </div>
-          </div>
-          </div>
-
-          {/* [05] TECH.LOG */}
-          <div style={{ ...S.panel, gridColumn: 2, gridRow: 2 }}>
-            <div style={S.pHead}>
-              <div style={S.pLeft}>
-                <span style={S.idx}>┌─[05]</span>
-                <span style={S.pTitle}>tech.log</span>
-              </div>
-              <span style={S.badge}>200 OK</span>
-            </div>
-            <div style={S.listBody}>
-              {feed.slice(0, 8).map((f, i) => (
-                <div key={i} style={S.lineRow} onClick={() => f.url && run(`open "${f.url.replace(/"/g, '\\"')}"`)}>
-                  <span style={{ color: f.tag === "APPLE" ? "#60a5fa" : f.tag === "KR" ? "#d29922" : "#4ade80", fontWeight: 700, flexShrink: 0 }}>[{f.tag}]</span>
-                  <span style={S.lineTxt}>{f.title}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-        {/* RIGHT COL */}
-        <div style={{ ...S.col, gridColumn: 3, gridRow: "1 / 3" }}>
-          {/* [06] WEATHER */}
-          <div style={{ ...S.panel, flex: "0 0 172px" }} onClick={() => run('open "https://weather.naver.com/"')}>
-            <div style={S.pHead}>
-              <div style={S.pLeft}>
-                <span style={S.idx}>┌─[06]</span>
-                <span style={S.pTitle}>weather</span>
-              </div>
-              <span style={S.badge}>HANAM</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "baseline", gap: "10px" }}>
-              <span style={{ fontSize: "26px", fontWeight: 700, color: "#ffffff" }}>{curW.temp_C || "--"}°C</span>
-              <span style={S.muted}>FEELS {curW.FeelsLikeC || "--"}° · HUM {curW.humidity || "--"}%</span>
-            </div>
-            <div style={S.listBody}>
-              {wDays.slice(0, 3).map((wd, i) => (
-                <div key={i} style={S.lineRow}>
-                  <span style={{ ...S.muted, width: "36px" }}>{["D+0", "D+1", "D+2"][i]}</span>
-                  <span style={{ color: "#f1f5f9", flex: 1 }}>{wd.mintempC}°C / {wd.maxtempC}°C</span>
-                </div>
-              ))}
-            </div>
-            <div style={S.footLine}>
-              <span style={S.muted}>PM2.5 {pm25 !== null ? pm25 : "--"}</span>
-              <span style={{ color: pmColor, fontWeight: 700, fontSize: "11.5px" }}>{pm25 === null ? "[--]" : pm25 <= 15 ? "[GOOD]" : pm25 <= 35 ? "[MOD]" : "[BAD]"}</span>
-            </div>
-          </div>
-
-          {/* [07] BTOP + NET */}
-          <div style={{ ...S.panel, flex: 1.25 }} onClick={() => run('open -a "Activity Monitor"')}>
-            <div style={S.pHead}>
-              <div style={S.pLeft}>
-                <span style={S.idx}>┌─[07]</span>
-                <span style={S.pTitle}>btop · net</span>
-              </div>
-              <span style={S.muted}>{sys.lip || "-"}</span>
-            </div>
-            <div style={S.listBody}>
-              <div style={S.lineRow}><span style={S.muted}>CPU</span><span style={S.idx}>{asciiBar(sys.cpu, 15)}</span><span>{sys.cpu || 0}%</span></div>
-              <div style={S.lineRow}><span style={S.muted}>GPU</span><span style={{ color: "#60a5fa" }}>{asciiBar(sys.gpu, 15)}</span><span>{sys.gpu || 0}%</span></div>
-              <div style={S.lineRow}><span style={S.muted}>RAM</span><span style={{ color: "#f1f5f9" }}>{asciiBar(memParts[1], 15)}</span><span>{memParts[0]}</span></div>
-              <div style={S.lineRow}><span style={S.muted}>SSD</span><span style={{ color: "#cbd5e1" }}>{asciiBar(diskParts[1], 15)}</span><span>{diskParts[0]}</span></div>
-              <div style={S.secMini}>── top.proc</div>
-              {tops.slice(0, 4).map((t, i) => (
-                <div key={i} style={S.lineRow}><span style={S.muted}>PROC</span><span style={S.lineTxt}>{t}</span></div>
-              ))}
-              <div style={S.secMini}>── sys.meta</div>
-              <div style={S.lineRow}><span style={S.muted}>SWAP</span><span style={S.lineTxt}>{sys.swap || "0M"}</span><span style={S.muted}>UP {sys.up || "-"}</span></div>
-              <div style={S.lineRow}><span style={S.muted}>BATT</span><span style={S.lineTxt}>{sys.chrg === "1" ? "AC:" : ""}{sys.batt || "--"}% ({sys.cycles || "-"}cy)</span></div>
-            </div>
-            <div style={S.footLine}>
-              <span style={S.muted}>PING 8.8.8.8</span>
-              <span style={S.idx}>{sys.ping !== "--" ? `${sys.ping}ms` : "DOWN"}</span>
-            </div>
-          </div>
-
-          {/* [08] TTY0 */}
-          <div style={{ ...S.panel, flex: 1 }} onClick={() => run('open -a "Terminal"')}>
-            <div style={S.pHead}>
-              <div style={S.pLeft}>
-                <span style={S.idx}>┌─[08]</span>
-                <span style={S.pTitle}>tty0</span>
-              </div>
-              <span style={S.badge}>LIVE</span>
-            </div>
-            <div style={S.listBody}>
-              {hist.slice(-4).map((h, i) => (
-                <div key={`h-${i}`} style={S.lineRow}><span style={S.idx}>{sys.ts || "--"} $</span><span style={S.lineTxt}>{h}</span></div>
-              ))}
-              {bg.slice(0, 4).map((p, i) => (
-                <div key={`p-${i}`} style={S.lineRow}><span style={S.muted}>[SYS]</span><span style={S.lineTxt}>{p}</span></div>
-              ))}
-              {socks.slice(0, 6).map((s, i) => (
-                <div key={`s-${i}`} style={S.lineRow}><span style={{ color: "#60a5fa" }}>[TCP]</span><span style={S.lineTxt}>{s}</span></div>
-              ))}
-            </div>
-            <div style={S.footLine}>
-              <span style={S.muted}>LOAD {sys.load || "0.00"}</span>
-              <span style={S.idx}>{sys.ts || "--:--:--"}</span>
             </div>
           </div>
         </div>
 
-        {/* BOTTOM TMUX BAR */}
-        <div style={S.tmuxBar}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={S.tmuxSess} onClick={() => run('open -a "Terminal"')}>[iamlxgan@mac]</span>
-            {[
-              ["0:cal*", 'open -a "Calendar"'],
-              ["1:shifts", 'open "https://iamlxgan.github.io/r770-shifts/?my=logan"'],
-              ["2:fasting", 'open "https://iamlxgan.github.io/24-7/"'],
-              ["3:markets", 'open "https://finance.yahoo.com/"'],
-              ["4:todo", 'open -a "Reminders"'],
-              ["5:techlog", 'open -a "Terminal"'],
-              ["6:weather", 'open "https://weather.naver.com/"'],
-              ["7:btop", 'open -a "Activity Monitor"'],
-              ["8:tty0", 'open -a "Terminal"'],
-              ["9:finder", 'open -a "Finder"'],
-              ["10:settings", 'open -a "System Settings"'],
-            ].map(([label, cmd], i) => (
-              <span key={label} style={i === 0 ? S.tActive : S.tIdle} onClick={() => run(cmd)}>{label}</span>
+        {/* LEFT BOTTOM: [01] SHIFTS */}
+        <div style={{ ...S.panel, gridColumn: 1, gridRow: 2 }}>
+          <div style={S.pHead}>
+            <div style={S.pLeft}>
+              <span style={S.idx}>┌─[01]</span>
+              <span style={S.pTitle}>shifts</span>
+            </div>
+            <span style={S.muted}>5-DAY ROSTER</span>
+          </div>
+          <div style={S.shiftCols}>
+            {shiftDays.map((sd, idx) => (
+              <div key={idx} style={{ ...S.shiftDayBox, ...(idx === 0 ? S.shiftToday : {}) }}>
+                <div style={S.sdHead}>
+                  <span style={{ color: idx === 0 ? "#4ade80" : "#9da7b3" }}>{sd.dow}</span>
+                  <span style={{ color: "#f0f6fc", fontWeight: 700 }}>{sd.dateNum}</span>
+                </div>
+                <div style={S.sdList}>
+                  {sd.list.slice(0, 8).map((item, j) => (
+                    <div key={j} style={S.sdItem}>
+                      <span style={{ color: "#9da7b3" }}>{item.time.replace(":", "")}</span>
+                      <span style={{ color: "#f0f6fc", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "11.5px" }}>
-            <span style={S.muted}>LOAD {sys.load || "0.00"}</span>
-            <span style={S.muted}>│</span>
-            <span style={S.muted}>BAT {sys.chrg === "1" ? "⚡" : ""}{sys.batt || "--"}%</span>
-            <span style={S.muted}>│</span>
-            <span style={S.idx}>{sys.clk || ""}</span>
+        </div>
+
+        {/* RIGHT TOP: [02] WEATHER + [03] TECH.LOG */}
+        <div style={{ ...S.colStack, gridColumn: 2, gridRow: 1 }}>
+          <div style={{ ...S.panel, flex: "0 0 88px" }}>
+            <div style={S.pHead}>
+              <div style={S.pLeft}><span style={S.idx}>┌─[02]</span><span style={S.pTitle}>weather</span></div>
+              <span style={S.muted}>HANAM · KR</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div>
+                <span style={{ fontSize: "24px", fontWeight: 700, color: "#f0f6fc" }}>{curW.temp_C || "--"}°C</span>
+                <span style={{ fontSize: "11px", color: "#9da7b3", marginLeft: "8px" }}>
+                  L {dayW.mintempC || "--"}° / H {dayW.maxtempC || "--"}°
+                </span>
+              </div>
+              <div style={{ textAlign: "right", fontSize: "11px" }}>
+                <div style={{ color: pmColor, fontWeight: 700 }}>PM2.5 {pm25 !== null ? `${pm25}` : "--"} {pmLabel}</div>
+                <div style={{ color: "#9da7b3", marginTop: "2px" }}>HUM {curW.humidity || "--"}% · FEELS {curW.FeelsLikeC || "--"}°</div>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ ...S.panel, flex: "1 1 0px" }}>
+            <div style={S.pHead}>
+              <div style={S.pLeft}><span style={S.idx}>┌─[03]</span><span style={S.pTitle}>tech.log</span></div>
+              <span style={S.muted}>LIVE FEED</span>
+            </div>
+            <div style={S.listBody}>
+              {feed.slice(0, 7).map((f, i) => (
+                <div key={i} style={S.lineRow} onClick={() => f.url && run(`open "${f.url.replace(/"/g, '\"')}"`)}>
+                  <span style={{ color: f.tag === "APPLE" ? "#79c0ff" : f.tag === "KR" ? "#f0883e" : "#4ade80", fontWeight: 700, width: "52px", flexShrink: 0 }}>[{f.tag}]</span>
+                  <span style={S.lineTxt}>{f.title}</span>
+                  <span style={S.muted}>{f.meta}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT BOTTOM: [04] BTOP+NET + [05] TTY0 */}
+        <div style={{ ...S.colStack, gridColumn: 2, gridRow: 2 }}>
+          <div style={{ ...S.panel, flex: "1.15 1 0px" }} onClick={() => run('open -a "Activity Monitor"')}>
+            <div style={S.pHead}>
+              <div style={S.pLeft}><span style={S.idx}>┌─[04]</span><span style={S.pTitle}>btop+net</span></div>
+              <span style={S.muted}>{sys.lip || "-"} · {sys.ping !== "--" ? `${sys.ping}ms` : "OFF"}</span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px" }}>
+              {[
+                ["CPU", `${cpuPct}%`, cpuPct],
+                ["GPU", `${gpuPct}%`, gpuPct],
+                ["RAM", memTxt, Number(memPct) || 0],
+                ["SSD", diskTxt, Number(diskPct) || 0],
+              ].map(([lbl, val, pct]) => (
+                <div key={lbl} style={S.statRow}>
+                  <span style={S.statLbl}>{lbl}</span>
+                  <span style={S.statBar}>{asciiBar(pct, 8)}</span>
+                  <span style={S.statVal}>{val}</span>
+                </div>
+              ))}
+            </div>
+            <div style={S.procList}>
+              {procs.slice(0, 2).map((p, i) => (
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: "10.5px", color: "#9da7b3" }}>
+                  <span style={{ color: "#e6edf3", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "170px" }}>{p.cmd}</span>
+                  <span>{p.cpu}% · {p.mem}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ ...S.panel, flex: "0.85 1 0px" }} onClick={() => run('open -a Terminal')}>
+            <div style={S.pHead}>
+              <div style={S.pLeft}><span style={S.idx}>┌─[05]</span><span style={S.pTitle}>tty0</span></div>
+              <span style={S.muted}>BAT {sys.chrg === "1" ? "AC:" : ""}{sys.batt || "--"}%</span>
+            </div>
+            <div style={S.listBody}>
+              {hist.slice(-2).reverse().map((h, i) => (
+                <div key={`h-${i}`} style={S.lineRow}>
+                  <span style={{ color: "#4ade80", fontWeight: 700 }}>{sys.ts || "00:00:00"} $</span>
+                  <span style={S.lineTxt}>{h}</span>
+                </div>
+              ))}
+              {socks.slice(0, 2).map((s, i) => (
+                <div key={`s-${i}`} style={S.lineRow}>
+                  <span style={{ color: "#79c0ff", fontWeight: 700 }}>[TCP]</span>
+                  <span style={S.lineTxt}>{s}</span>
+                </div>
+              ))}
+              {bg.slice(0, 1).map((p, i) => (
+                <div key={`p-${i}`} style={S.lineRow}>
+                  <span style={{ color: "#9da7b3", fontWeight: 700 }}>[SYS]</span>
+                  <span style={S.lineTxt}>{p}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* BOTTOM: TMUX STATUS BAR */}
+        <div style={{ ...S.tmuxBar, gridColumn: "1 / -1", gridRow: 3 }}>
+          <div style={S.tmuxLeft}>
+            <span style={S.tmuxSess}>[r770]</span>
+            <span style={S.tmuxAct} onClick={() => run('open -a Calendar')}>0:cal*</span>
+            <span style={S.tmuxTab} onClick={() => run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')}>1:shifts</span>
+            <span style={S.tmuxTab} onClick={() => run('open -a "Reminders"')}>2:rem</span>
+            <span style={S.tmuxTab} onClick={() => run('open -a "Activity Monitor"')}>3:btop</span>
+            <span style={S.tmuxTab} onClick={() => run('open -a Terminal')}>4:tty0</span>
+            <span style={S.tmuxTab} onClick={() => run('open -a Finder')}>5:finder</span>
+            <span style={S.tmuxTab} onClick={() => run('open "x-apple.systempreferences:"')}>6:settings</span>
+          </div>
+          <div style={S.tmuxRight}>
+            <span style={{ color: "#4ade80" }}>●</span>
+            <span>{tmuxTime}</span>
           </div>
         </div>
       </div>
@@ -755,94 +694,54 @@ export const render = ({ output, error }) => {
 
 const S = {
   shell: { width: "100%", height: "100%", boxSizing: "border-box", fontWeight: 500 },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "44fr 30fr 26fr",
-    gridTemplateRows: "minmax(0, 1.55fr) minmax(0, 1fr) 30px",
-    gap: "8px",
-    width: "100%",
-    height: "100%",
-  },
-  col: { display: "flex", flexDirection: "column", gap: "8px", minHeight: 0, minWidth: 0 },
-  panel: {
-    background: "#05080d",
-    border: "1px solid rgba(74, 222, 128, 0.42)",
-    borderRadius: "2px",
-    padding: "10px 13px",
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "space-between",
-    overflow: "hidden",
-    minHeight: 0,
-    boxSizing: "border-box",
-  },
-  pHead: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingBottom: "6px",
-    marginBottom: "6px",
-    borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-    flexShrink: 0,
-  },
+  grid: { display: "grid", gridTemplateColumns: "minmax(0, 1.55fr) minmax(0, 0.90fr)", gridTemplateRows: "minmax(0, 1.55fr) minmax(0, 1fr) 30px", gap: "10px", width: "100%", height: "100%" },
+  colStack: { display: "flex", flexDirection: "column", gap: "10px", minHeight: 0, minWidth: 0 },
+  panel: { background: "rgba(10, 14, 20, 0.94)", border: "1px solid rgba(74, 222, 128, 0.34)", borderRadius: "2px", padding: "10px 13px", display: "flex", flexDirection: "column", justifyContent: "space-between", overflow: "hidden", minHeight: 0, boxSizing: "border-box" },
+  pHead: { display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid rgba(255,255,255,0.12)", paddingBottom: "5px", marginBottom: "6px", flexShrink: 0 },
   pLeft: { display: "flex", alignItems: "center", gap: "6px" },
-  idx: { fontSize: "12px", fontWeight: 700, color: "#4ade80" },
-  pTitle: { fontSize: "12px", fontWeight: 700, color: "#ffffff", cursor: "pointer" },
-  badge: {
-    fontSize: "11.5px", fontWeight: 700, color: "#4ade80",
-    background: "rgba(74, 222, 128, 0.16)", border: "1px solid rgba(74, 222, 128, 0.45)",
-    padding: "1px 6px", borderRadius: "4px",
-  },
-  btn: { fontSize: "12px", color: "#cbd5e1", cursor: "pointer", padding: "0 4px" },
-  nav: { fontSize: "13px", color: "#cbd5e1", cursor: "pointer", padding: "0 4px" },
-  monthTxt: { fontSize: "12px", fontWeight: 700, color: "#ffffff" },
-  calSplit: { display: "flex", gap: "12px", flex: 1, minHeight: 0 },
-  calGridWrap: { flex: 1.5, display: "flex", flexDirection: "column", justifyContent: "space-between" },
-  dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", textAlign: "center", fontSize: "11.5px", color: "#a8b3c2", paddingBottom: "4px" },
-  dowCell: { fontWeight: 600 },
-  wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", flex: 1, borderTop: "1px solid rgba(255,255,255,0.06)" },
+  idx: { color: "#4ade80", fontWeight: 700, fontSize: "12px" },
+  pTitle: { color: "#f0f6fc", fontWeight: 700, fontSize: "12px" },
+  monthTxt: { color: "#e6edf3", fontSize: "11.5px", marginLeft: "4px" },
+  nav: { color: "#9da7b3", fontSize: "11.5px", cursor: "pointer", padding: "0 2px" },
+  link: { color: "#9da7b3", fontSize: "11px", cursor: "pointer" },
+  muted: { color: "#9da7b3", fontSize: "10.5px", flexShrink: 0 },
+  calSplit: { display: "flex", gap: "14px", flex: 1, minHeight: 0 },
+  calGridWrap: { flex: 1.38, display: "flex", flexDirection: "column", minHeight: 0 },
+  dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", textAlign: "center", fontSize: "10px", color: "#9da7b3", paddingBottom: "3px" },
+  wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", flex: 1, borderTop: "1px solid rgba(255,255,255,0.08)" },
   dayCell: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", cursor: "pointer", padding: "4px 0 2px" },
-  dayNumWrap: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "2px", padding: "1px 6px", borderRadius: "4px" },
-  famBg: { background: "rgba(63, 185, 80, 0.25)" },
+  dayBadge: { display: "inline-flex", alignItems: "center", gap: "2px", padding: "1px 6px", borderRadius: "2px" },
+  famBg: { background: "rgba(74, 222, 128, 0.28)" },
   todayBg: { background: "#4ade80" },
-  dayNum: { fontSize: "12px", fontWeight: 700 },
-  miniDot: { width: "4px", height: "4px", borderRadius: "50%", background: "#4ade80" },
-  shiftBox: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1px", fontSize: "12px", lineHeight: 1.15, marginTop: "3px", minHeight: "20px" },
-  agendaCol: { flex: 1, borderLeft: "1px solid rgba(255,255,255,0.08)", paddingLeft: "10px", display: "flex", flexDirection: "column", gap: "5px", overflow: "hidden" },
-  secLabel: { fontSize: "11.5px", fontWeight: 700, color: "#4ade80", marginBottom: "2px" },
-  evDone: { fontSize: "12px", color: "#a8b3c2", textDecoration: "line-through", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
-  evRow: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11.5px", whiteSpace: "nowrap", overflow: "hidden" },
-  evDate: { color: "#4ade80", fontWeight: 600, flexShrink: 0 },
-  evTitle: { color: "#ffffff", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
-  dBadge: { fontSize: "12px", color: "#cbd5e1", background: "rgba(255,255,255,0.06)", padding: "0 4px", borderRadius: "3px", flexShrink: 0 },
-  shiftGrid: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "5px", flex: 1, minHeight: 0 },
-  sCol: { background: "rgba(255,255,255,0.03)", borderRadius: "5px", padding: "5px 6px", display: "flex", flexDirection: "column", gap: "4px", overflow: "hidden" },
-  sColToday: { border: "1px solid rgba(74, 222, 128, 0.50)", background: "rgba(63, 185, 80, 0.06)" },
-  sHead: { display: "flex", justifyContent: "space-between", fontSize: "12px", borderBottom: "1px solid rgba(255,255,255,0.06)", paddingBottom: "3px" },
-  sList: { display: "flex", flexDirection: "column", gap: "3px" },
-  sItem: { display: "flex", gap: "4px", fontSize: "12px", whiteSpace: "nowrap", overflow: "hidden" },
-  fastRow: { display: "flex", justifyContent: "space-between", alignItems: "baseline" },
-  monoBar: { fontSize: "12px", letterSpacing: "-0.3px" },
-  listBody: { flex: 1, display: "flex", flexDirection: "column", gap: "5px", overflow: "hidden" },
-  lineRow: { display: "flex", alignItems: "center", gap: "7px", fontSize: "11.5px", whiteSpace: "nowrap", overflow: "hidden", cursor: "pointer" },
-  lineTxt: { color: "#ffffff", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
-  muted: { color: "#a8b3c2", fontSize: "12px", flexShrink: 0 },
-  secMini: { fontSize: "11.5px", color: "#a8b3c2", marginTop: "3px" },
-  footLine: { display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "5px", borderTop: "1px solid rgba(255,255,255,0.07)", fontSize: "12px" },
-  promptFoot: { fontSize: "11.5px", color: "#cbd5e1", cursor: "pointer", paddingTop: "4px" },
-  tmuxBar: {
-    gridColumn: "1 / -1",
-    gridRow: 3,
-    background: "#05080d",
-    border: "1px solid rgba(74, 222, 128, 0.42)",
-    borderRadius: "2px",
-    padding: "0 12px 0 0",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    overflow: "hidden",
-  },
-  tmuxSess: { background: "#4ade80", color: "#0b1116", fontWeight: 700, fontSize: "11.5px", padding: "0 12px", height: "30px", display: "inline-flex", alignItems: "center", cursor: "pointer" },
-  tActive: { color: "#ffffff", fontWeight: 700, fontSize: "11.5px", cursor: "pointer" },
-  tIdle: { color: "#a8b3c2", fontSize: "11.5px", cursor: "pointer" },
+  shiftBox: { display: "flex", flexDirection: "column", alignItems: "center", fontSize: "9.5px", lineHeight: 1.15, marginTop: "2px", minHeight: "22px" },
+  rightCol: { flex: 0.92, borderLeft: "1px solid rgba(255,255,255,0.12)", paddingLeft: "12px", display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" },
+  halfCol: { flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" },
+  subHead: { display: "flex", justifyContent: "space-between", fontSize: "10.5px", color: "#4ade80", fontWeight: 700, marginBottom: "5px", flexShrink: 0 },
+  halfList: { flex: 1, display: "flex", flexDirection: "column", gap: "5px", overflow: "hidden" },
+  evRow: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden" },
+  evTitle: { color: "#f0f6fc", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
+  techDiv: { display: "flex", alignItems: "center", gap: "4px", margin: "6px 0", fontSize: "10.5px", flexShrink: 0, userSelect: "none" },
+  techLine: { color: "rgba(74, 222, 128, 0.45)", overflow: "hidden", whiteSpace: "nowrap" },
+  techTag: { color: "#4ade80", fontWeight: 700, cursor: "pointer", flexShrink: 0 },
+  addBtn: { color: "#f0f6fc", fontWeight: 700, cursor: "pointer", flexShrink: 0, padding: "0 2px" },
+  shiftCols: { display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "7px", flex: 1, minHeight: 0 },
+  shiftDayBox: { background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.10)", borderRadius: "2px", padding: "6px 8px", display: "flex", flexDirection: "column", gap: "4px", overflow: "hidden" },
+  shiftToday: { borderColor: "rgba(74, 222, 128, 0.55)", background: "rgba(74, 222, 128, 0.08)" },
+  sdHead: { display: "flex", justifyContent: "space-between", fontSize: "11px", borderBottom: "1px solid rgba(255,255,255,0.08)", paddingBottom: "3px" },
+  sdList: { display: "flex", flexDirection: "column", gap: "3px" },
+  sdItem: { display: "flex", gap: "5px", fontSize: "11px", whiteSpace: "nowrap", overflow: "hidden" },
+  listBody: { flex: 1, display: "flex", flexDirection: "column", gap: "4px", overflow: "hidden" },
+  lineRow: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", whiteSpace: "nowrap", overflow: "hidden", cursor: "pointer" },
+  lineTxt: { color: "#f0f6fc", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
+  statRow: { display: "flex", alignItems: "center", gap: "5px", fontSize: "10.5px" },
+  statLbl: { color: "#9da7b3", width: "26px" },
+  statBar: { color: "#4ade80", letterSpacing: "-0.5px" },
+  statVal: { color: "#f0f6fc", marginLeft: "auto", fontVariantNumeric: "tabular-nums" },
+  procList: { display: "flex", flexDirection: "column", gap: "2px", borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: "4px" },
+  tmuxBar: { height: "30px", background: "rgba(10, 14, 20, 0.94)", border: "1px solid rgba(74, 222, 128, 0.34)", borderRadius: "2px", padding: "0 12px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11px" },
+  tmuxLeft: { display: "flex", alignItems: "center", gap: "10px" },
+  tmuxSess: { color: "#06080b", background: "#4ade80", padding: "1px 7px", fontWeight: 700 },
+  tmuxAct: { color: "#4ade80", fontWeight: 700, cursor: "pointer" },
+  tmuxTab: { color: "#9da7b3", cursor: "pointer" },
+  tmuxRight: { display: "flex", alignItems: "center", gap: "6px", color: "#f0f6fc" },
 };
