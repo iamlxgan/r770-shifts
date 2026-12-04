@@ -41,12 +41,12 @@ if [ "$NEED_SLOW" -eq 1 ]; then
       LON=$(echo "$LOC" | cut -d, -f2)
       [ -z "$LAT" ] && LAT="37.5393"
       [ -z "$LON" ] && LON="127.2148"
-      curl -sf -m 4 "https://wttr.in/${LAT},${LON}?format=j1" > "$SDIR/wttr.json" 2>/dev/null &
-      curl -sf -m 4 "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LAT}&longitude=${LON}&current=pm2_5" > "$SDIR/aq.json" 2>/dev/null &
+      curl -sf -m 4 "https://wttr.in/$LAT,$LON?format=j1" > "$SDIR/wttr.json" 2>/dev/null &
+      curl -sf -m 4 "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$LAT&longitude=$LON&current=pm2_5" > "$SDIR/aq.json" 2>/dev/null &
       HN_IDS=$(osascript -l JavaScript -e 'try{JSON.parse($.NSString.alloc.initWithDataEncoding($.NSData.dataWithContentsOfFile("/tmp/r770-s/hn.json"),$.NSUTF8StringEncoding).js).slice(0,4).join(" ")}catch(e){""}' 2>/dev/null)
       rm -f "$SDIR"/hn_*.json
       for hid in $HN_IDS; do
-        curl -sf -m 3 "https://hacker-news.firebaseio.com/v0/item/${hid}.json" > "$SDIR/hn_${hid}.json" 2>/dev/null &
+        curl -sf -m 3 "https://hacker-news.firebaseio.com/v0/item/$hid.json" > "$SDIR/hn_$hid.json" 2>/dev/null &
       done
       wait
 
