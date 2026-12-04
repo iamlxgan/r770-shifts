@@ -752,7 +752,7 @@ export const render = ({ output, error }) => {
         {/* BOTTOM: TMUX STATUS BAR */}
         <div style={{ ...S.tmuxBar, gridColumn: "1 / -1", gridRow: 3 }}>
           <div style={S.tmuxLeft}>
-            <span style={S.tmuxSess}>iamlxgan@mac</span>
+            <span style={{ ...S.tmuxSess, cursor: "pointer" }} onClick={() => run('open -a Terminal')}>iamlxgan@mac</span>
             <span style={S.tmuxAct} onClick={() => run('open -a Calendar')}>0:cal*</span>
             <span style={S.tmuxTab} onClick={() => run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')}>1:shifts</span>
             <span style={S.tmuxTab} onClick={() => run('open "https://weather.naver.com"')}>2:weather</span>
@@ -760,6 +760,8 @@ export const render = ({ output, error }) => {
             <span style={S.tmuxTab} onClick={() => run('open -a "Activity Monitor"')}>4:btop</span>
             <span style={S.tmuxTab} onClick={() => run('open -a Terminal')}>5:tty0</span>
             <span style={S.tmuxTab} onClick={() => run('open -a "Reminders"')}>6:rem</span>
+            <span style={S.tmuxTab} onClick={() => run('open -a Finder')}>7:finder</span>
+            <span style={S.tmuxTab} onClick={() => run('open "x-apple.systempreferences:"')}>8:settings</span>
           </div>
           <div style={S.tmuxRight}>
             <span style={{ color: "#4ade80" }}>●</span>
