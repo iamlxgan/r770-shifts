@@ -560,6 +560,7 @@ function DashboardView({ output, error }) {
 
   return (
     <div style={{ ...S.win, background: winBg }}>
+      <style>{`@keyframes r770blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }`}</style>
       {/* macOS iTerm2 Title Bar */}
       <div style={S.titleBar}>
         <div style={S.lights}>
@@ -568,7 +569,8 @@ function DashboardView({ output, error }) {
           <span style={{ ...S.dot, background: "#27c93f" }} />
         </div>
         <div style={S.winTitle}>-zsh — iamlxgan@mac</div>
-        <div style={S.titleRight}>
+        <div style={{ ...S.titleRight, width: "auto", alignItems: "center" }}>
+          <span style={{ color: "#8e8e93", fontSize: "10.5px" }}>{pad(now.getMonth() + 1)}/{pad(now.getDate())} {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][now.getDay()]} {pad(now.getHours())}:{pad(now.getMinutes())}</span>
           <span style={{ cursor: "pointer", color: dimMode ? "#99c794" : "#8e8e93" }} onClick={() => setDimMode((d) => !d)}>[dim]</span>
           <span style={{ color: "#8e8e93", cursor: "pointer" }} onClick={() => run('open -a Terminal')}>⌘3</span>
         </div>
@@ -636,10 +638,10 @@ function DashboardView({ output, error }) {
 
           {/* C-Struct Style Upcoming Events */}
           <div style={S.codeBlock}>
-            <div style={S.cmt}>/* upcoming_schedule */</div>
-            <div><span style={S.kw}>struct</span> <span style={S.tp}>event</span> fam[] = &#123;</div>
+            <div style={S.codeLine}><span style={S.ln}> 1</span><span style={S.cmt}>/* upcoming_schedule */</span></div>
+            <div style={S.codeLine}><span style={S.ln}> 2</span><span><span style={S.kw}>struct</span> <span style={S.tp}>event</span> fam[] = &#123;</span></div>
             {upcomingEvents.length === 0 ? (
-              <div style={S.cmt}>    /* no upcoming events */</div>
+              <div style={S.codeLine}><span style={S.ln}> 3</span><span style={S.cmt}>    /* no upcoming events */</span></div>
             ) : (
               upcomingEvents.slice(0, 4).map((ev, i) => {
                 const dDiff = Math.round((new Date(ev.start + "T00:00:00") - new Date(todayKey + "T00:00:00")) / 86400000);
@@ -647,6 +649,7 @@ function DashboardView({ output, error }) {
                 const dTag = isBlog ? "BLOG" : dDiff === 0 ? "D-DAY" : dDiff > 0 ? `D-${dDiff}` : "RUN";
                 return (
                   <div key={i} style={S.codeRow} onClick={() => run('open -a Calendar')}>
+                    <span style={S.ln}>{String(i + 3).padStart(2, " ")}</span>
                     <span style={{ color: isBlog ? "#f99157" : dDiff <= 1 ? "#99c794" : "#5fb3b3", minWidth: "52px", flexShrink: 0 }}>{"  "}{dTag},</span>
                     <span style={S.codeStr}>"{ev.title}"</span>
                     <span style={S.cmt}>{ev.start.slice(5)}</span>
@@ -654,13 +657,14 @@ function DashboardView({ output, error }) {
                 );
               })
             )}
-            <div>&#125;;</div>
+            <div style={S.codeLine}><span style={S.ln}>{String(Math.max(1, upcomingEvents.slice(0, 4).length) + 3).padStart(2, " ")}</span><span>&#125;;</span></div>
           </div>
 
           {/* C-Struct Style Reminders */}
           <div style={{ ...S.codeBlock, marginTop: "6px", flex: 1 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span style={S.ln}> 8</span>
                 <span style={S.cmt}>/* reminders */</span>
                 <span style={{ cursor: "pointer", color: remTab === "todo" ? "#99c794" : "#6b7280", fontWeight: 700 }} onClick={() => setRemTab("todo")}>
                   {remTab === "todo" ? `[To Do(${todoCnt})]` : `To Do(${todoCnt})`}
@@ -671,19 +675,20 @@ function DashboardView({ output, error }) {
               </div>
               <span style={{ color: "#5fb3b3", cursor: "pointer" }} onClick={() => addReminder(remTab === "personal" ? "To Do Personal" : "To Do")}>[+ add]</span>
             </div>
-            <div><span style={S.kw}>enum</span> <span style={S.tp}>todo</span> items[] = &#123;</div>
+            <div style={S.codeLine}><span style={S.ln}> 9</span><span><span style={S.kw}>enum</span> <span style={S.tp}>todo</span> items[] = &#123;</span></div>
             {remList.length === 0 ? (
-              <div style={S.cmt}>    /* all tasks clear */</div>
+              <div style={S.codeLine}><span style={S.ln}>10</span><span style={S.cmt}>    /* all tasks clear */</span></div>
             ) : (
               remList.slice(0, 4).map((r, i) => (
                 <div key={r.id || i} style={S.codeRow} onClick={() => r.id && completeReminder(r.id)}>
+                  <span style={S.ln}>{i + 10}</span>
                   <span style={{ color: "#99c794", flexShrink: 0 }}>{"  "}[ ],</span>
                   <span style={S.codeStr}>"{r.name}"</span>
                   {r.dueStr && <span style={S.cmt}>{r.dueStr}</span>}
                 </div>
               ))
             )}
-            <div>&#125;;</div>
+            <div style={S.codeLine}><span style={S.ln}>{Math.max(1, remList.slice(0, 4).length) + 10}</span><span>&#125;;</span></div>
           </div>
 
           {/* Vim Status Bar */}
@@ -861,6 +866,8 @@ const S = {
   todayMark: { background: "#99c794" },
   shiftMini: { display: "flex", flexDirection: "column", alignItems: "center", fontSize: "10px", lineHeight: 1.15, marginTop: "1px" },
   codeBlock: { fontSize: "12px", lineHeight: 1.42, borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: "6px", overflow: "hidden" },
+  codeLine: { display: "flex", alignItems: "center", gap: "6px" },
+  ln: { color: "#4b5263", fontSize: "10.5px", width: "16px", textAlign: "right", flexShrink: 0, userSelect: "none" },
   codeRow: { display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden" },
   codeStr: { color: "#99c794", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
   vimBar: { margin: "4px -14px 0", height: "22px", background: "#c5c8c6", color: "#1d1f21", fontSize: "11.5px", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 10px", flexShrink: 0 },
@@ -871,5 +878,5 @@ const S = {
   termWarn: { color: "#fac863", fontWeight: 700 },
   termSubLinks: { display: "flex", gap: "12px", paddingLeft: "12px", fontSize: "11.5px", marginTop: "1px" },
   promptLine: { display: "flex", alignItems: "center", fontSize: "12.5px", paddingTop: "2px", cursor: "pointer", flexShrink: 0 },
-  cursor: { display: "inline-block", width: "7px", height: "13px", background: "#d8dee9", marginLeft: "2px" },
+  cursor: { display: "inline-block", width: "7px", height: "13px", background: "#d8dee9", marginLeft: "2px", animation: "r770blink 1.1s infinite" },
 };
