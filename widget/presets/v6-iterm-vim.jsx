@@ -33,6 +33,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
       curl -sf -m 4 "https://ipinfo.io/json" > "$SDIR/ip.json" 2>/dev/null &
       curl -sf -m 4 -A "Mozilla/5.0" "https://feeds.macrumors.com/MacRumors-All" > "$SDIR/mr.xml" 2>/dev/null &
       curl -sf -m 4 -A "Mozilla/5.0" "https://www.yna.co.kr/rss/news.xml" > "$SDIR/yna.xml" 2>/dev/null &
+      curl -sfL -m 4 -A "Mozilla/5.0" "https://feeds.feedburner.com/geeknews-feed" > "$SDIR/comm.xml" 2>/dev/null &
       curl -sf -m 4 "https://hacker-news.firebaseio.com/v0/topstories.json" > "$SDIR/hn.json" 2>/dev/null &
       wait
 
@@ -81,7 +82,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
       var feed = [];
       try {
         var rss = readLocal("/tmp/r770-s/mr.xml");
-        rss.split("<item>").slice(1, 5).forEach(function(it) {
+        rss.split("<item>").slice(1, 6).forEach(function(it) {
           var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
           var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
           t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
@@ -89,7 +90,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
         });
       } catch (e) {}
       try {
-        var ids = readJson("/tmp/r770-s/hn.json", []).slice(0, 4);
+        var ids = readJson("/tmp/r770-s/hn.json", []).slice(0, 5);
         ids.forEach(function(id) {
           var obj = readJson("/tmp/r770-s/hn_" + id + ".json", null);
           if (obj && obj.title) feed.push({ tag: "HN " + (obj.score ? "▲" + obj.score : ""), title: decodeHtml(obj.title), url: obj.url || ("https://news.ycombinator.com/item?id=" + id) });
@@ -102,6 +103,15 @@ if [ "$NEED_SLOW" -eq 1 ]; then
           var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
           t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
           if (t) feed.push({ tag: "KR", title: t, url: l.trim() });
+        });
+      } catch (e) {}
+      try {
+        var cm = readLocal("/tmp/r770-s/comm.xml");
+        cm.split("<entry>").slice(1, 6).forEach(function(it) {
+          var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
+          var l = (it.match(/<link[^>]*href=['"]([^'"]+)['"]/) || [])[1] || "";
+          t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
+          if (t) feed.push({ tag: "COMM", title: t, url: l.trim() });
         });
       } catch (e) {}
       JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, wttr: wttr, aq: aq, city: curCity, feed: feed });
@@ -350,7 +360,7 @@ let lastGoodRoot = null;
 function DashboardView({ output, error }) {
   const [remTab, setRemTab] = React.useState("todo");
   const [monthOffset, setMonthOffset] = React.useState(0);
-  const [feedFilter, setFeedFilter] = React.useState("ALL");
+  const [feedFilter, setFeedFilter] = React.useState("TOP5");
   const [dimMode, setDimMode] = React.useState(false);
 
   if (error) {
@@ -533,9 +543,14 @@ function DashboardView({ output, error }) {
     return { pid: parts[0] || "", cpu: parts[1] || "0", mem: parts[2] || "0", cmd: parts.slice(3).join(" ") || "" };
   }).filter((p) => p.cmd);
 
-  const filteredFeed = feedFilter === "ALL"
-    ? feed
-    : feed.filter((f) => (feedFilter === "HN" ? String(f.tag || "").startsWith("HN") : f.tag === feedFilter));
+  const filteredFeed = (() => {
+    if (feedFilter === "TOP5") {
+      const pick = (tag, n) => feed.filter((f) => (tag === "HN" ? String(f.tag || "").startsWith("HN") : f.tag === tag)).slice(0, n);
+      return [...pick("HN", 2), ...pick("APPLE", 1), ...pick("KR", 1), ...pick("COMM", 1)];
+    }
+    return feed.filter((f) => (feedFilter === "HN" ? String(f.tag || "").startsWith("HN") : f.tag === feedFilter));
+  })();
+  const cpuHistArr = String(sys.chist || "").split(",").filter(Boolean).map(Number);
   const todayCouple = coupleForDay(todayKey);
   const todayShiftTxt = todayCouple.length
     ? todayCouple.map((p) => `${p.color === "#79c0ff" ? "L" : "R"}:${p.label}`).join(" · ")
@@ -729,54 +744,84 @@ function DashboardView({ output, error }) {
             ))}
           </div>
 
-          {/* Tech Feed as compiler warnings/notes */}
-          <div style={{ ...S.termSec, flex: 1, minHeight: 0, overflow: "hidden" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "2px" }}>
+          {/* Tech Feed as compiler warnings/notes (Top 5) */}
+          <div style={S.termSec}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "3px" }}>
               <div>
                 <span style={S.termFile}>tech.c:</span>{" "}
                 <span style={S.termWarn}>warning:</span>{" "}
-                <span style={{ color: "#8e8e93" }}>live stream</span>
+                <span style={{ color: "#8e8e93" }}>top 5</span>
               </div>
-              <div style={{ display: "flex", gap: "6px", fontSize: "10px" }}>
-                {["ALL", "APPLE", "HN", "KR"].map((tf) => (
+              <div style={{ display: "flex", gap: "6px", fontSize: "11px" }}>
+                {["TOP5", "APPLE", "HN", "KR", "COMM"].map((tf) => (
                   <span key={tf} style={{ cursor: "pointer", color: feedFilter === tf ? "#99c794" : "#636366", fontWeight: 700 }} onClick={() => setFeedFilter(tf)}>[{tf}]</span>
                 ))}
               </div>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "3px", overflow: "hidden" }}>
-              {filteredFeed.slice(0, 8).map((f, i) => (
+              {filteredFeed.slice(0, 5).map((f, i) => (
                 <div key={i} style={{ ...S.termLine, cursor: "pointer" }} onClick={() => f.url && run(`open "${f.url.replace(/"/g, '\"')}"`)}>
-                  <span style={{ color: f.tag === "APPLE" ? "#6699cc" : f.tag === "KR" ? "#f99157" : "#99c794", minWidth: "74px", display: "inline-block" }}>[{f.tag}]</span>
+                  <span style={{ color: f.tag === "APPLE" ? "#6699cc" : f.tag === "KR" ? "#f99157" : f.tag === "COMM" ? "#c594c5" : "#99c794", minWidth: "78px", display: "inline-block" }}>[{f.tag}]</span>
                   <span style={{ color: "#d8dee9" }}>{f.title}</span>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* System & History bottom output */}
-          <div style={S.termSec}>
-            <div style={S.termLine}>
-              <span style={S.termFile}>btop:</span>{" "}
-              <span style={S.termNote}>note:</span>{" "}
-              <span>CPU {cpuPct}% · GPU {gpuPct}% · RAM {memTxt} · SSD {diskTxt} · {sys.net || "↓0K ↑0K"} · BAT {sys.batt || "--"}%</span>
+          {/* Expanded btop + live CPU SVG graph */}
+          <div style={{ ...S.termSec, flex: 1, justifyContent: "space-between", minHeight: 0 }} onClick={() => run('open -a "Activity Monitor"')}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <span style={S.termFile}>btop.c:</span>{" "}
+                <span style={S.termNote}>note:</span>{" "}
+                <span style={{ color: "#8e8e93" }}>{sys.lip || "-"} · {sys.ping !== "--" ? `${sys.ping}ms` : "OFF"} · {sys.net || "↓0K ↑0K"} · BAT {sys.batt || "--"}%</span>
+              </div>
+              <SparkSvg arr={cpuHistArr.length >= 2 ? cpuHistArr : [10, 22, 18, 28, cpuPct]} up={cpuPct < 70} />
             </div>
-            {procs.slice(0, 2).map((p, i) => (
-              <div key={i} style={{ ...S.termLine, color: "#8e8e93", paddingLeft: "10px" }}>
-                {p.pid} {p.cmd.slice(0, 36)} ({p.cpu}% / {p.mem}%)
-              </div>
-            ))}
-            {hist.slice(-1).map((h, i) => (
-              <div key={i} style={{ ...S.termLine, color: "#99c794", paddingLeft: "10px" }}>
-                $ {h}
-              </div>
-            ))}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 14px", fontSize: "11.5px", margin: "4px 0" }}>
+              {[
+                ["CPU", `${cpuPct}%`, cpuPct, "#99c794"],
+                ["GPU", `${gpuPct}%`, gpuPct, "#5fb3b3"],
+                ["RAM", memTxt, Number(memPct) || 0, "#6699cc"],
+                ["SSD", diskTxt, Number(diskPct) || 0, "#fac863"],
+              ].map(([lbl, val, pct, col]) => (
+                <div key={lbl} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  <span style={{ color: "#8e8e93", width: "28px" }}>{lbl}</span>
+                  <span style={{ color: col, letterSpacing: "-0.5px" }}>{asciiBar(pct, 10)}</span>
+                  <span style={{ color: "#d8dee9", marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>{val}</span>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10.5px", color: "#8e8e93" }}>
+              <span>SWAP {sys.swap || "0M"}</span>
+              <span>LOAD <b style={{ color: "#99c794" }}>{sys.load || "0.00"}</b></span>
+              <span>CORES {sys.cores || "8"}C</span>
+              <span>UP {sys.up || "--"}</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "2px", borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: "4px" }}>
+              {procs.slice(0, 3).map((p, i) => (
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "#8e8e93" }}>
+                  <span style={{ color: "#d8dee9", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "240px" }}>{p.pid} {p.cmd}</span>
+                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.cpu}% · {p.mem}%</span>
+                </div>
+              ))}
+            </div>
           </div>
 
-          {/* Prompt Line at very bottom */}
-          <div style={S.promptLine} onClick={() => run('open -a Terminal')}>
-            <span style={{ color: "#99c794", fontWeight: 700 }}>iamlxgan@MacBook</span>
-            <span style={{ color: "#d8dee9" }}>:/Users/iamlxgan/r770% </span>
-            <span style={S.cursor}> </span>
+          {/* Terminal-style ~/bin app launcher + prompt */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "3px", flexShrink: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "11px" }}>
+              <span style={{ color: "#6b7280" }}>~/bin:</span>
+              <span style={{ color: "#5fb3b3", cursor: "pointer" }} onClick={() => run('open -a Finder')}>./finder</span>
+              <span style={{ color: "#5fb3b3", cursor: "pointer" }} onClick={() => run('open "x-apple.systempreferences:"')}>./settings</span>
+              <span style={{ color: "#99c794", cursor: "pointer", fontWeight: 700 }} onClick={() => run('open -a "피클" 2>/dev/null || open -a "Pickle"')}>./pickle</span>
+              <span style={{ color: "#5fb3b3", cursor: "pointer" }} onClick={() => run('open -a Terminal')}>./tty0</span>
+            </div>
+            <div style={S.promptLine} onClick={() => run('open -a Terminal')}>
+              <span style={{ color: "#99c794", fontWeight: 700 }}>iamlxgan@MacBook</span>
+              <span style={{ color: "#d8dee9" }}>:/Users/iamlxgan/r770% </span>
+              <span style={S.cursor}> </span>
+            </div>
           </div>
         </div>
       </div>
@@ -799,32 +844,32 @@ const S = {
   panes: { flex: 1, display: "flex", minHeight: 0 },
   leftPane: { width: "51%", display: "flex", flexDirection: "column", borderRight: "1px solid #38383a", padding: "10px 14px 0", boxSizing: "border-box", minHeight: 0 },
   rightPane: { width: "49%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "10px 14px 8px", boxSizing: "border-box", minHeight: 0, gap: "8px" },
-  calHead: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "11.5px", marginBottom: "6px", flexShrink: 0 },
-  cmt: { color: "#6b7280", fontSize: "10.5px" },
+  calHead: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12.5px", marginBottom: "6px", flexShrink: 0 },
+  cmt: { color: "#6b7280", fontSize: "11.5px" },
   kw: { color: "#c594c5" },
   tp: { color: "#fac863" },
-  vimMonth: { color: "#d8dee9", fontWeight: 700, width: "68px", display: "inline-block" },
+  vimMonth: { color: "#d8dee9", fontWeight: 700, width: "74px", display: "inline-block" },
   navBtn: { color: "#8e8e93", cursor: "pointer" },
-  linkTxt: { color: "#99c794", cursor: "pointer", fontSize: "11px" },
+  linkTxt: { color: "#99c794", cursor: "pointer", fontSize: "12px" },
   calGrid: { display: "flex", flexDirection: "column", flex: 1.25, minHeight: 0, marginBottom: "8px" },
-  dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", textAlign: "center", fontSize: "9.5px", color: "#6b7280", paddingBottom: "3px" },
+  dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", textAlign: "center", fontSize: "10.5px", color: "#6b7280", paddingBottom: "3px" },
   wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", flex: 1, borderTop: "1px solid rgba(255,255,255,0.06)" },
   dayCell: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "2px 0", cursor: "pointer" },
   todayCell: { border: "1px solid rgba(153, 199, 148, 0.45)", borderRadius: "2px", background: "rgba(153, 199, 148, 0.06)" },
-  dayNumRow: { display: "inline-flex", alignItems: "center", gap: "2px", padding: "0 5px", borderRadius: "2px", fontSize: "11px" },
+  dayNumRow: { display: "inline-flex", alignItems: "center", gap: "2px", padding: "0 5px", borderRadius: "2px", fontSize: "12px" },
   famMark: { background: "rgba(153, 199, 148, 0.22)" },
   todayMark: { background: "#99c794" },
-  shiftMini: { display: "flex", flexDirection: "column", alignItems: "center", fontSize: "9px", lineHeight: 1.15, marginTop: "1px" },
-  codeBlock: { fontSize: "11px", lineHeight: 1.4, borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: "6px", overflow: "hidden" },
+  shiftMini: { display: "flex", flexDirection: "column", alignItems: "center", fontSize: "10px", lineHeight: 1.15, marginTop: "1px" },
+  codeBlock: { fontSize: "12px", lineHeight: 1.42, borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: "6px", overflow: "hidden" },
   codeRow: { display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden" },
   codeStr: { color: "#99c794", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
-  vimBar: { margin: "4px -14px 0", height: "20px", background: "#c5c8c6", color: "#1d1f21", fontSize: "11px", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 10px", flexShrink: 0 },
-  termSec: { display: "flex", flexDirection: "column", gap: "2px", fontSize: "11px", lineHeight: 1.38, borderBottom: "1px solid rgba(255,255,255,0.06)", paddingBottom: "6px" },
+  vimBar: { margin: "4px -14px 0", height: "22px", background: "#c5c8c6", color: "#1d1f21", fontSize: "11.5px", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 10px", flexShrink: 0 },
+  termSec: { display: "flex", flexDirection: "column", gap: "2px", fontSize: "12px", lineHeight: 1.4, borderBottom: "1px solid rgba(255,255,255,0.06)", paddingBottom: "6px" },
   termLine: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "#d8dee9" },
   termFile: { color: "#d8dee9", fontWeight: 700 },
   termNote: { color: "#5fb3b3", fontWeight: 700 },
   termWarn: { color: "#fac863", fontWeight: 700 },
-  termSubLinks: { display: "flex", gap: "12px", paddingLeft: "12px", fontSize: "10.5px", marginTop: "1px" },
-  promptLine: { display: "flex", alignItems: "center", fontSize: "11.5px", paddingTop: "2px", cursor: "pointer", flexShrink: 0 },
+  termSubLinks: { display: "flex", gap: "12px", paddingLeft: "12px", fontSize: "11.5px", marginTop: "1px" },
+  promptLine: { display: "flex", alignItems: "center", fontSize: "12.5px", paddingTop: "2px", cursor: "pointer", flexShrink: 0 },
   cursor: { display: "inline-block", width: "7px", height: "13px", background: "#d8dee9", marginLeft: "2px" },
 };
