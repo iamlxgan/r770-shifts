@@ -130,9 +130,8 @@ try {
   var lists = app.lists();
   for (var i = 0; i < lists.length; i++) {
     var l = lists[i]; var lname = l.name();
-    var low = String(lname || "").toLowerCase();
-    var target = (low === "to do") ? todoOut : (low === "personal") ? personalOut : null;
-    if (!target) continue;
+    var low = String(lname || "").trim().toLowerCase();
+    var target = (low === "to do" || low === "todo") ? todoOut : personalOut;
     var items = l.reminders.whose({ completed: false })();
     for (var j = 0; j < items.length; j++) {
       var r = items[j]; var d = null;
@@ -785,7 +784,7 @@ const S = {
   pLeft: { display: "flex", alignItems: "center", gap: "6px" },
   idx: { color: "#4ade80", fontWeight: 700, fontSize: "12px" },
   pTitle: { color: "#f0f6fc", fontWeight: 700, fontSize: "12px" },
-  monthTxt: { color: "#e6edf3", fontSize: "11.5px", marginLeft: "4px" },
+  monthTxt: { color: "#e6edf3", fontSize: "11.5px", marginLeft: "4px", width: "116px", display: "inline-block", flexShrink: 0 },
   nav: { color: "#9da7b3", fontSize: "11.5px", cursor: "pointer", padding: "0 2px" },
   link: { color: "#9da7b3", fontSize: "11px", cursor: "pointer" },
   muted: { color: "#9da7b3", fontSize: "10.5px", flexShrink: 0 },
