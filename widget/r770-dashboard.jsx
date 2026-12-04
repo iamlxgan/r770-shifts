@@ -131,7 +131,8 @@ try {
   for (var i = 0; i < lists.length; i++) {
     var l = lists[i]; var lname = l.name();
     var low = String(lname || "").trim().toLowerCase();
-    var target = (low === "to do" || low === "todo") ? todoOut : personalOut;
+    var target = (low === "to do") ? todoOut : (low === "to do personal") ? personalOut : null;
+    if (!target) continue;
     var items = l.reminders.whose({ completed: false })();
     for (var j = 0; j < items.length; j++) {
       var r = items[j]; var d = null;
@@ -584,7 +585,7 @@ function DashboardView({ output, error }) {
                     <span style={{ cursor: "pointer", color: remTab === "todo" ? "#06080b" : "#9da7b3", background: remTab === "todo" ? "#4ade80" : "transparent", padding: "0 4px", borderRadius: "2px", fontWeight: 700 }} onClick={() => setRemTab("todo")}>To Do</span>
                     <span style={{ cursor: "pointer", color: remTab === "personal" ? "#06080b" : "#9da7b3", background: remTab === "personal" ? "#4ade80" : "transparent", padding: "0 4px", borderRadius: "2px", fontWeight: 700 }} onClick={() => setRemTab("personal")}>Personal</span>
                   </div>
-                  <span style={S.addBtn} onClick={() => addReminder(remTab === "personal" ? "Personal" : "To Do")}>[+ ADD]</span>
+                  <span style={S.addBtn} onClick={() => addReminder(remTab === "personal" ? "To Do Personal" : "To Do")}>[+ ADD]</span>
                 </div>
                 <div style={S.halfList}>
                   {remList.length === 0 ? (
