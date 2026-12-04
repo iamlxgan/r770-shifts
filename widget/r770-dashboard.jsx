@@ -440,10 +440,9 @@ export const render = ({ output, error }) => {
   return (
     <div style={S.shell}>
       <div style={S.grid}>
-        {/* LEFT COL */}
-        <div style={S.col}>
+        {/* LEFT COL -> DIRECT GRID CELLS */}
           {/* [00] CAL */}
-          <div style={{ ...S.panel, flex: "1.55 1 0px" }}>
+          <div style={{ ...S.panel, gridColumn: 1, gridRow: 1 }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[00]</span>
@@ -512,7 +511,7 @@ export const render = ({ output, error }) => {
           </div>
 
           {/* [01] SHIFTS */}
-          <div style={{ ...S.panel, flex: "1 1 0px" }}>
+          <div style={{ ...S.panel, gridColumn: 1, gridRow: 2 }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[01]</span>
@@ -540,11 +539,9 @@ export const render = ({ output, error }) => {
               ))}
             </div>
           </div>
-        </div>
 
-        {/* CENTER COL */}
-        <div style={S.col}>
-          <div style={{ flex: "1.55 1 0px", display: "flex", flexDirection: "column", gap: "8px", minHeight: 0, overflow: "hidden" }}>
+        {/* CENTER COL -> DIRECT GRID CELLS */}
+          <div style={{ gridColumn: 2, gridRow: 1, display: "flex", flexDirection: "column", gap: "8px", minHeight: 0, overflow: "hidden" }}>
           {/* [02] FASTING */}
           <div style={{ ...S.panel, flex: "1.05 1 0px" }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
             <div style={S.pHead}>
@@ -621,7 +618,7 @@ export const render = ({ output, error }) => {
           </div>
 
           {/* [05] TECH.LOG */}
-          <div style={{ ...S.panel, flex: "1 1 0px" }}>
+          <div style={{ ...S.panel, gridColumn: 2, gridRow: 2 }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[05]</span>
@@ -638,10 +635,9 @@ export const render = ({ output, error }) => {
               ))}
             </div>
           </div>
-        </div>
 
         {/* RIGHT COL */}
-        <div style={S.col}>
+        <div style={{ ...S.col, gridColumn: 3, gridRow: "1 / 3" }}>
           {/* [06] WEATHER */}
           <div style={{ ...S.panel, flex: "0 0 172px" }} onClick={() => run('open "https://weather.naver.com/"')}>
             <div style={S.pHead}>
@@ -762,7 +758,7 @@ const S = {
   grid: {
     display: "grid",
     gridTemplateColumns: "44fr 30fr 26fr",
-    gridTemplateRows: "1fr 30px",
+    gridTemplateRows: "minmax(0, 1.55fr) minmax(0, 1fr) 30px",
     gap: "8px",
     width: "100%",
     height: "100%",
@@ -836,6 +832,7 @@ const S = {
   promptFoot: { fontSize: "11.5px", color: "#cbd5e1", cursor: "pointer", paddingTop: "4px" },
   tmuxBar: {
     gridColumn: "1 / -1",
+    gridRow: 3,
     background: "#05080d",
     border: "1px solid rgba(74, 222, 128, 0.42)",
     borderRadius: "2px",
