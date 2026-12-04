@@ -1,4 +1,4 @@
-import { run } from "uebersicht";
+import { React, run } from "uebersicht";
 
 export const command = `
 SLOW_CACHE="/tmp/r770-dash-slow.json"
@@ -325,7 +325,10 @@ function openCalDate(y, m, d) {
 
 let lastGoodRoot = null;
 
-export const render = ({ output, error }) => {
+function DashboardView({ output, error }) {
+  const [remTab, setRemTab] = React.useState("todo");
+  const [monthOffset, setMonthOffset] = React.useState(0);
+
   if (error) {
     return (
       <div style={{ padding: "12px", background: "#06080b", border: "1px solid #f85149", color: "#f85149", fontSize: "12px" }}>
@@ -360,7 +363,6 @@ export const render = ({ output, error }) => {
   const remoteEvs = (slow.fam && Array.isArray(slow.fam.events)) ? slow.fam.events : [];
   const localEvs = (root.localFam && Array.isArray(root.localFam.events)) ? root.localFam.events : [];
   const rem = root.rem || { todo: [], personal: [] };
-  const remTab = root.remTab === "personal" ? "personal" : "todo";
   const remList = Array.isArray(rem[remTab]) ? rem[remTab] : [];
   const sys = root.sys || {};
   const wttr = slow.wttr || {};
@@ -369,7 +371,6 @@ export const render = ({ output, error }) => {
   const hist = Array.isArray(root.hist) ? root.hist : [];
   const socks = Array.isArray(root.socks) ? root.socks : [];
   const bg = Array.isArray(root.bg) ? root.bg : [];
-  const monthOffset = Number(root.off || 0) || 0;
 
   const myGroups = prefs.myGroups || {};
   const myColors = prefs.myColors || {};
@@ -514,9 +515,9 @@ export const render = ({ output, error }) => {
               <span style={S.idx}>┌─[00]</span>
               <span style={S.pTitle}>cal</span>
               <span style={S.monthTxt}>{MONTHS_EN[month].toUpperCase()} {year}</span>
-              <span style={S.nav} onClick={() => run(`echo ${monthOffset - 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`)}>[&lt;]</span>
-              <span style={S.nav} onClick={() => run(`echo ${monthOffset + 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`)}>[&gt;]</span>
-              <span style={S.nav} onClick={reloadDash}>[SYNC]</span>
+              <span style={S.nav} onClick={() => setMonthOffset((m) => m - 1)}>[&lt;]</span>
+              <span style={S.nav} onClick={() => setMonthOffset((m) => m + 1)}>[&gt;]</span>
+              <span style={S.nav} onClick={() => { setMonthOffset(0); reloadDash(); }}>[SYNC]</span>
             </div>
             <span style={S.link} onClick={() => run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')}>[WEB ↗]</span>
           </div>
@@ -581,8 +582,8 @@ export const render = ({ output, error }) => {
                 <div style={S.subHead}>
                   <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                     <span style={S.techTag} onClick={() => run('open -a "Reminders"')}>[REMINDERS]</span>
-                    <span style={{ cursor: "pointer", color: remTab === "todo" ? "#06080b" : "#9da7b3", background: remTab === "todo" ? "#4ade80" : "transparent", padding: "0 4px", borderRadius: "2px", fontWeight: 700 }} onClick={() => run('echo todo > /tmp/r770-rem-tab && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"')}>To Do</span>
-                    <span style={{ cursor: "pointer", color: remTab === "personal" ? "#06080b" : "#9da7b3", background: remTab === "personal" ? "#4ade80" : "transparent", padding: "0 4px", borderRadius: "2px", fontWeight: 700 }} onClick={() => run('echo personal > /tmp/r770-rem-tab && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"')}>Personal</span>
+                    <span style={{ cursor: "pointer", color: remTab === "todo" ? "#06080b" : "#9da7b3", background: remTab === "todo" ? "#4ade80" : "transparent", padding: "0 4px", borderRadius: "2px", fontWeight: 700 }} onClick={() => setRemTab("todo")}>To Do</span>
+                    <span style={{ cursor: "pointer", color: remTab === "personal" ? "#06080b" : "#9da7b3", background: remTab === "personal" ? "#4ade80" : "transparent", padding: "0 4px", borderRadius: "2px", fontWeight: 700 }} onClick={() => setRemTab("personal")}>Personal</span>
                   </div>
                   <span style={S.addBtn} onClick={() => addReminder(remTab === "personal" ? "Personal" : "To Do")}>[+ ADD]</span>
                 </div>
@@ -771,7 +772,9 @@ export const render = ({ output, error }) => {
       </div>
     </div>
   );
-};
+}
+
+export const render = (props) => <DashboardView {...props} />;
 
 const S = {
   shell: { width: "100%", height: "100%", boxSizing: "border-box", fontWeight: 500 },
