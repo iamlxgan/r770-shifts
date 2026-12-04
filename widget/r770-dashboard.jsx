@@ -146,7 +146,8 @@ CPU=$(ps -A -o %cpu= 2>/dev/null | awk -v c="$CORES" '{s+=$1} END {printf "%.0f"
 GPU=$(ioreg -r -d 1 -w 0 -c "IOAccelerator" 2>/dev/null | tr ',' '\n' | grep '"Device Utilization %"' | head -n1 | awk -F= '{print $2}' | tr -d ' ')
 [ -z "$GPU" ] && GPU="0"
 TOTAL_MEM=$(sysctl -n hw.memsize 2>/dev/null)
-MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" '/page size of/{ps=$(NF-1)} /Pages active:/{gsub(/\./,"",$NF);a=$NF} /Pages wired down:/{gsub(/\./,"",$NF);w=$NF} /Pages occupied by compressor:/{gsub(/\./,"",$NF);c=$NF} END{used=(a+w+c)*ps/1073741824; tot=total/1073741824; pct=(tot>0)?(used/tot*100):0; printf "%.1f/%.0fG|%.0f", used, tot, pct}')
+PSZ=$(pagesize 2>/dev/null || echo 16384)
+MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" -v ps="$PSZ" '/Pages active:/{gsub(/\./,"",$NF);a=$NF} /Pages wired down:/{gsub(/\./,"",$NF);w=$NF} /Pages occupied by compressor:/{gsub(/\./,"",$NF);c=$NF} END{used=(a+w+c)*ps/1073741824; tot=total/1073741824; pct=(tot>0)?(used/tot*100):0; printf "%.1f/%.0fG|%.0f", used, tot, pct}')
 DISK_INFO=$(df -H /System/Volumes/Data 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); printf "%s/%s|%s", $3, $2, $5}')
 [ -z "$DISK_INFO" ] && DISK_INFO=$(df -H / 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); printf "%s/%s|%s", $3, $2, $5}')
 SWAP=$(sysctl -n vm.swapusage 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="used") print $(i+2)}')
@@ -183,7 +184,8 @@ var d = fh.readDataToEndOfFile;
 var s = $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
 JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean));
 ' 2>/dev/null || echo "[]")
-TOPS=$(ps -Arco pcpu=,comm= -r 2>/dev/null | head -n 4 | osascript -l JavaScript -e '
+HIST_C=$( (cat /tmp/r770-cpu-hist 2>/dev/null; echo "$CPU") | tail -n 14 | tr "\n" "," | sed "s/,$//" ); printf "%s\n" "$HIST_C" | tr "," "\n" > /tmp/r770-cpu-hist 2>/dev/null
+TOPS=$(ps -Arco pid=,pcpu=,pmem=,comm= -r 2>/dev/null | head -n 4 | osascript -l JavaScript -e '
 ObjC.import("Foundation");
 var fh = $.NSFileHandle.fileHandleWithStandardInput;
 var d = fh.readDataToEndOfFile;
@@ -200,9 +202,9 @@ JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean)
 [ -z "$TOPS" ] && TOPS="[]"
 [ -z "$BGPROCS" ] && BGPROCS="[]"
 
-printf '{"slow":%s,"localFam":%s,"off":%s,"rem":%s,"sys":{"cpu":"%s","gpu":"%s","mem":"%s","disk":"%s","swap":"%s","batt":"%s","chrg":"%s","cycles":"%s","up":"%s","load":"%s","lip":"%s","ping":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s,"bg":%s}' \
+printf '{"slow":%s,"localFam":%s,"off":%s,"rem":%s,"sys":{"cpu":"%s","chist":"%s","cores":"%s","gpu":"%s","mem":"%s","disk":"%s","swap":"%s","batt":"%s","chrg":"%s","cycles":"%s","up":"%s","load":"%s","lip":"%s","ping":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s,"bg":%s}' \
   "$SLOW_JSON" "$F_LOCAL" "$OFF" "$REM_JSON" \
-  "$CPU" "$GPU" "$MEM_INFO" "$DISK_INFO" "$SWAP" "$BATT" "$CHRG" "$CYCLES" "$UP" "$LOAD" "$LIP" "$PING" "$NOW_CLK" "$TS" \
+  "$CPU" "$HIST_C" "$CORES" "$GPU" "$MEM_INFO" "$DISK_INFO" "$SWAP" "$BATT" "$CHRG" "$CYCLES" "$UP" "$LOAD" "$LIP" "$PING" "$NOW_CLK" "$TS" \
   "$HIST" "$SOCKS" "$TOPS" "$BGPROCS"
 `;
 
@@ -275,7 +277,7 @@ function asciiBar(pct, len = 14) {
 }
 
 function reloadDash() {
-  run('rm -f /tmp/r770-dash-slow.json && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"');
+  run('echo 0 > /tmp/r770-cal-offset && rm -f /tmp/r770-dash-slow.json && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"');
 }
 
 function completeReminder(id) {
@@ -322,9 +324,12 @@ export const render = ({ output, error }) => {
   }
 
   const slow = root.slow || {};
-  const shiftsObj = (slow.shifts && slow.shifts.shifts) || {};
+  const shiftsRoot = slow.shifts || {};
+  const shiftsObj = shiftsRoot.shifts || {};
+  const membersArr = Array.isArray(shiftsRoot.members) ? shiftsRoot.members : [];
   const prefs = slow.prefs || {};
-  const famObj = { ...(slow.fam || {}), ...(root.localFam || {}) };
+  const remoteEvs = (slow.fam && Array.isArray(slow.fam.events)) ? slow.fam.events : [];
+  const localEvs = (root.localFam && Array.isArray(root.localFam.events)) ? root.localFam.events : [];
   const rem = root.rem || { total: 0, items: [] };
   const sys = root.sys || {};
   const wttr = slow.wttr || {};
@@ -363,56 +368,75 @@ export const render = ({ output, error }) => {
     weeks.push(row);
   }
 
+  const memberMeta = {};
+  membersArr.forEach((m) => { if (m && m.id) memberMeta[m.id] = m; });
+
   function dayShifts(dk) {
-    const dayMap = shiftsObj[dk] || {};
     const out = [];
-    Object.keys(dayMap).forEach((name) => {
-      const s = dayMap[name];
-      if (!s || !s.start) return;
+    Object.keys(shiftsObj).forEach((mid) => {
+      const mMap = shiftsObj[mid] || {};
+      const s = mMap[dk];
+      if (!s || s.type !== "work" || !s.start) return;
+      const meta = memberMeta[mid] || {};
+      const name = meta.name || (mid.charAt(0).toUpperCase() + mid.slice(1));
       const g = findGroup(name, myGroups);
-      if (!visible.includes(g)) return;
-      out.push({ name, time: s.start, g, color: myColors[g] || DEFAULT_COLORS[g] || "#cbd5e1" });
+      out.push({ name, time: s.start, g, color: myColors[g] || meta.color || DEFAULT_COLORS[g] || "#cbd5e1" });
     });
     out.sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
     return out;
   }
 
   function coupleForDay(dk) {
-    const dayMap = shiftsObj[dk] || {};
-    let l1 = "", l2 = "";
-    Object.keys(dayMap).forEach((n) => {
-      const s = dayMap[n];
-      if (!s || !s.start) return;
-      if (!l1 && loganG.some((x) => x.toLowerCase() === n.toLowerCase())) l1 = s.start.replace(":", "");
-      if (!l2 && lillyG.some((x) => x.toLowerCase() === n.toLowerCase())) l2 = s.start.replace(":", "");
-    });
+    const lEntry = (shiftsObj.logan && shiftsObj.logan[dk]) || null;
+    const rEntry = (shiftsObj.lilly && shiftsObj.lilly[dk]) || null;
+    const lTime = lEntry && lEntry.type === "work" && lEntry.start ? lEntry.start.replace(":", "") : "";
+    const rTime = rEntry && rEntry.type === "work" && rEntry.start ? rEntry.start.replace(":", "") : "";
     const list = [];
-    if (l1) list.push({ label: l1, color: "#f0f6fc" });
-    if (l2) list.push({ label: l2, color: "#9da7b3" });
+    if (lTime && rTime) {
+      if (lTime <= rTime) {
+        list.push({ label: lTime, color: "#79c0ff" });
+        list.push({ label: rTime, color: "#ff7b72" });
+      } else {
+        list.push({ label: rTime, color: "#ff7b72" });
+        list.push({ label: lTime, color: "#79c0ff" });
+      }
+    } else if (lTime) {
+      list.push({ label: lTime, color: "#79c0ff" });
+    } else if (rTime) {
+      list.push({ label: rTime, color: "#ff7b72" });
+    }
     return list;
   }
 
+  const baseRemote = localEvs.length > 0 ? remoteEvs.filter((ev) => ev && ev.type === "blog") : remoteEvs;
+  const seenEv = {};
   const allEvents = [];
-  Object.keys(famObj).forEach((id) => {
-    const ev = famObj[id];
-    if (ev && ev.start && ev.title) allEvents.push(ev);
+  localEvs.concat(baseRemote).forEach((ev) => {
+    if (!ev || !ev.start || !ev.title) return;
+    const k = `${ev.start}|${ev.title}`;
+    if (seenEv[k]) return;
+    seenEv[k] = true;
+    allEvents.push(ev);
   });
+
   const familyByDay = {};
   const dotByDay = {};
   allEvents.forEach((ev) => {
     const s = ev.start;
     const e = ev.end || ev.start;
+    const tp = ev.type || "family";
+    if (tp !== "family") {
+      if (s.startsWith(monthPrefix)) {
+        if (!dotByDay[s]) dotByDay[s] = {};
+        dotByDay[s][tp === "blog" ? "blog" : "todo"] = true;
+      }
+      return;
+    }
     const cur = new Date(s + "T00:00:00");
     const endD = new Date(e + "T00:00:00");
     while (cur <= endD && cur.getFullYear() <= year + 1) {
       const dk = fmtD(cur);
-      if (dk.startsWith(monthPrefix)) {
-        if (ev.kind === "family") familyByDay[dk] = true;
-        else {
-          if (!dotByDay[dk]) dotByDay[dk] = {};
-          dotByDay[dk][ev.kind === "todo" ? "todo" : "blog"] = true;
-        }
-      }
+      if (dk.startsWith(monthPrefix)) familyByDay[dk] = true;
       cur.setDate(cur.getDate() + 1);
     }
   });
@@ -442,7 +466,10 @@ export const render = ({ output, error }) => {
   const [diskTxt, diskPct] = String(sys.disk || "0/0G|0").split("|");
   const cpuPct = Math.min(100, Number(sys.cpu) || 0);
   const gpuPct = Math.min(100, Number(sys.gpu) || 0);
-  const procs = Array.isArray(sys.procs) ? sys.procs : [];
+  const procs = (Array.isArray(root.tops) ? root.tops : []).map((line) => {
+    const parts = String(line || "").trim().split(/\s+/);
+    return { pid: parts[0] || "", cpu: parts[1] || "0", mem: parts[2] || "0", cmd: parts.slice(3).join(" ") || "" };
+  }).filter((p) => p.cmd);
 
   const tmuxTime = `${pad(now.getHours())}:${pad(now.getMinutes())} · ${pad(now.getMonth() + 1)}/${pad(now.getDate())} ${["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][now.getDay()]}`;
 
@@ -613,7 +640,16 @@ export const render = ({ output, error }) => {
         <div style={{ ...S.colStack, gridColumn: 2, gridRow: 2 }}>
           <div style={{ ...S.panel, flex: "1.28 1 0px" }} onClick={() => run('open -a "Activity Monitor"')}>
             <div style={S.pHead}>
-              <div style={S.pLeft}><span style={S.idx}>┌─[04]</span><span style={S.pTitle}>btop+net</span></div>
+              <div style={S.pLeft}>
+                <span style={S.idx}>┌─[04]</span>
+                <span style={S.pTitle}>btop+net</span>
+                <span style={{ color: "#4ade80", fontSize: "11px", letterSpacing: "1px", marginLeft: "4px" }}>
+                  {(String(sys.chist || "").split(",").filter(Boolean).map((v) => {
+                    const b = ["▁","▂","▃","▄","▅","▆","▇","█"];
+                    return b[Math.min(7, Math.floor((Number(v) || 0) / 13))];
+                  }).join("")) || "▁▂▃▂▁"}
+                </span>
+              </div>
               <span style={S.muted}>{sys.lip || "-"} · {sys.ping !== "--" ? `${sys.ping}ms` : "OFF"}</span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "5px 14px" }}>
@@ -681,7 +717,7 @@ export const render = ({ output, error }) => {
         {/* BOTTOM: TMUX STATUS BAR */}
         <div style={{ ...S.tmuxBar, gridColumn: "1 / -1", gridRow: 3 }}>
           <div style={S.tmuxLeft}>
-            <span style={S.tmuxSess}>[r770]</span>
+            <span style={S.tmuxSess}>iamlxgan@mac</span>
             <span style={S.tmuxAct} onClick={() => run('open -a Calendar')}>0:cal*</span>
             <span style={S.tmuxTab} onClick={() => run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')}>1:shifts</span>
             <span style={S.tmuxTab} onClick={() => run('open -a "Reminders"')}>2:rem</span>
