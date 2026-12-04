@@ -85,7 +85,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
     var feed = [];
     try {
       var rss = fetchStr("https://feeds.macrumors.com/MacRumors-All");
-      rss.split("<item>").slice(1, 4).forEach(function(it) {
+      rss.split("<item>").slice(1, 5).forEach(function(it) {
         var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
         var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
         t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
@@ -93,7 +93,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
       });
     } catch (e) {}
     try {
-      var ids = fetchJson("https://hacker-news.firebaseio.com/v0/topstories.json", []).slice(0, 3);
+      var ids = fetchJson("https://hacker-news.firebaseio.com/v0/topstories.json", []).slice(0, 4);
       ids.forEach(function(id) {
         var obj = fetchJson("https://hacker-news.firebaseio.com/v0/item/" + id + ".json", null);
         if (obj && obj.title) feed.push({ tag: "HN " + (obj.score ? "▲" + obj.score : ""), title: decodeHtml(obj.title), url: obj.url || ("https://news.ycombinator.com/item?id=" + id) });
@@ -101,7 +101,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
     } catch (e) {}
     try {
       var yna = fetchStr("https://www.yna.co.kr/rss/news.xml");
-      yna.split("<item>").slice(1, 4).forEach(function(it) {
+      yna.split("<item>").slice(1, 6).forEach(function(it) {
         var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
         var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
         t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
@@ -598,7 +598,7 @@ export const render = ({ output, error }) => {
               <span style={S.muted}>LIVE FEED</span>
             </div>
             <div style={S.listBody}>
-              {feed.slice(0, 7).map((f, i) => (
+              {feed.slice(0, 13).map((f, i) => (
                 <div key={i} style={S.lineRow} onClick={() => f.url && run(`open "${f.url.replace(/"/g, '\"')}"`)}>
                   <span style={{ color: f.tag === "APPLE" ? "#79c0ff" : f.tag === "KR" ? "#f0883e" : "#4ade80", fontWeight: 700, width: "52px", flexShrink: 0 }}>[{f.tag}]</span>
                   <span style={S.lineTxt}>{f.title}</span>
