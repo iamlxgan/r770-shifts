@@ -599,8 +599,8 @@ export const render = ({ output, error }) => {
             </div>
             <div style={S.listBody}>
               {feed.slice(0, 13).map((f, i) => (
-                <div key={i} style={S.lineRow} onClick={() => f.url && run(`open "${f.url.replace(/"/g, '\"')}"`)}>
-                  <span style={{ color: f.tag === "APPLE" ? "#79c0ff" : f.tag === "KR" ? "#f0883e" : "#4ade80", fontWeight: 700, width: "52px", flexShrink: 0 }}>[{f.tag}]</span>
+                <div key={i} style={{ ...S.lineRow, gap: "8px", paddingBottom: "3px", borderBottom: "1px solid rgba(255,255,255,0.05)" }} onClick={() => f.url && run(`open "${f.url.replace(/"/g, '\"')}"`)}>
+                  <span style={{ color: f.tag === "APPLE" ? "#79c0ff" : f.tag === "KR" ? "#f0883e" : "#4ade80", fontWeight: 700, width: "80px", flexShrink: 0, whiteSpace: "nowrap", overflow: "hidden", fontVariantNumeric: "tabular-nums" }}>[{f.tag}]</span>
                   <span style={S.lineTxt}>{f.title}</span>
                   <span style={S.muted}>{f.meta}</span>
                 </div>
