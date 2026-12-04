@@ -119,11 +119,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
       ' > "$SLOW_TMP" 2>/dev/null && [ -s "$SLOW_TMP" ] && mv "$SLOW_TMP" "$SLOW_CACHE"
       rm -f "$SLOW_LOCK"
     }
-    if [ "$HAS_CACHE" -eq 0 ]; then
-      fetch_slow
-    else
-      fetch_slow >/dev/null 2>&1 &
-    fi
+    fetch_slow >/dev/null 2>&1 &
   fi
 fi
 
