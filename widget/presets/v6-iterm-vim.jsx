@@ -646,9 +646,9 @@ function DashboardView({ output, error }) {
                 return (
                   <div key={i} style={S.codeRow} onClick={() => run('open -a Calendar')}>
                     <span style={S.ln}>{String(i + 3).padStart(2, " ")}</span>
-                    <span style={{ color: isBlog ? "#f99157" : dDiff <= 1 ? "#99c794" : "#5fb3b3", minWidth: "52px", flexShrink: 0 }}>{"  "}{dTag},</span>
+                    <span style={{ color: isBlog ? "#f99157" : dDiff <= 1 ? "#99c794" : "#5fb3b3", width: "52px", paddingLeft: "12px", display: "inline-block", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{dTag},</span>
                     <span style={S.codeStr}>"{ev.title}"</span>
-                    <span style={S.cmt}>{ev.start.slice(5)}</span>
+                    <span style={{ ...S.cmt, width: "42px", textAlign: "right", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{ev.start.slice(5)}</span>
                   </div>
                 );
               })
@@ -678,9 +678,9 @@ function DashboardView({ output, error }) {
               remList.slice(0, 4).map((r, i) => (
                 <div key={r.id || i} style={S.codeRow} onClick={() => r.id && completeReminder(r.id)}>
                   <span style={S.ln}>{i + 10}</span>
-                  <span style={{ color: "#99c794", flexShrink: 0 }}>{"  "}[ ],</span>
+                  <span style={{ color: "#99c794", width: "52px", paddingLeft: "12px", display: "inline-block", flexShrink: 0 }}>[ ],</span>
                   <span style={S.codeStr}>"{r.name}"</span>
-                  {r.dueStr && <span style={S.cmt}>{r.dueStr}</span>}
+                  {r.dueStr && <span style={{ ...S.cmt, width: "42px", textAlign: "right", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{r.dueStr}</span>}
                 </div>
               ))
             )}
