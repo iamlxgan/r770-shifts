@@ -3,122 +3,117 @@ import { run } from "uebersicht";
 export const command = `
 SLOW_CACHE="/tmp/r770-dash-slow.json"
 SLOW_TMP="/tmp/r770-dash-slow.tmp"
+SLOW_LOCK="/tmp/r770-dash-slow.lock"
 NOW_SEC=$(date +%s)
 NEED_SLOW=1
-if [ -f "$SLOW_CACHE" ]; then
+HAS_CACHE=0
+if [ -s "$SLOW_CACHE" ]; then
+  HAS_CACHE=1
   MOD_SEC=$(stat -f %m "$SLOW_CACHE" 2>/dev/null || echo 0)
   DIFF=$((NOW_SEC - MOD_SEC))
-  if [ "$DIFF" -lt 180 ] && [ -s "$SLOW_CACHE" ]; then
+  if [ "$DIFF" -lt 180 ]; then
     NEED_SLOW=0
   fi
 fi
 
 if [ "$NEED_SLOW" -eq 1 ]; then
-  (
-    MKT_DIR="/tmp/r770-mkt"
-    mkdir -p "$MKT_DIR"
-    for sym in AAPL TSLA NVDA 005930.KS 000660.KS KRW=X; do
-      curl -sf -m 4 -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v8/finance/chart/$sym?interval=1d&range=1mo" > "$MKT_DIR/$sym.json" 2>/dev/null &
-    done
-    wait
+  LOCK_OK=1
+  if [ -f "$SLOW_LOCK" ]; then
+    L_SEC=$(stat -f %m "$SLOW_LOCK" 2>/dev/null || echo 0)
+    [ $((NOW_SEC - L_SEC)) -lt 20 ] && LOCK_OK=0
+  fi
+  if [ "$LOCK_OK" -eq 1 ]; then
+    touch "$SLOW_LOCK"
+    fetch_slow() {
+      SDIR="/tmp/r770-s"
+      mkdir -p "$SDIR"
+      curl -sf -m 4 "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12" > "$SDIR/shifts.json" 2>/dev/null &
+      curl -sf -m 4 "https://textdb.dev/api/data/86c4483f-52fc-4b2e-9254-b4c665ac32d0" > "$SDIR/prefs.json" 2>/dev/null &
+      curl -sf -m 4 "https://textdb.dev/api/data/3fb19d8e-6756-4655-9827-39c0c27c7da9" > "$SDIR/fam.json" 2>/dev/null &
+      curl -sf -m 4 "https://ipinfo.io/json" > "$SDIR/ip.json" 2>/dev/null &
+      curl -sf -m 4 -A "Mozilla/5.0" "https://feeds.macrumors.com/MacRumors-All" > "$SDIR/mr.xml" 2>/dev/null &
+      curl -sf -m 4 -A "Mozilla/5.0" "https://www.yna.co.kr/rss/news.xml" > "$SDIR/yna.xml" 2>/dev/null &
+      curl -sf -m 4 "https://hacker-news.firebaseio.com/v0/topstories.json" > "$SDIR/hn.json" 2>/dev/null &
+      wait
 
-    osascript -l JavaScript -e '
-    ObjC.import("Foundation");
-    function readLocal(p) {
+      LOC=$(osascript -l JavaScript -e 'try{var j=JSON.parse($.NSString.alloc.initWithDataEncoding($.NSData.dataWithContentsOfFile("/tmp/r770-s/ip.json"),$.NSUTF8StringEncoding).js);j.loc||""}catch(e){""}' 2>/dev/null)
+      LAT=$(echo "$LOC" | cut -d, -f1)
+      LON=$(echo "$LOC" | cut -d, -f2)
+      [ -z "$LAT" ] && LAT="37.5393"
+      [ -z "$LON" ] && LON="127.2148"
+      curl -sf -m 4 "https://wttr.in/${LAT},${LON}?format=j1" > "$SDIR/wttr.json" 2>/dev/null &
+      curl -sf -m 4 "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LAT}&longitude=${LON}&current=pm2_5" > "$SDIR/aq.json" 2>/dev/null &
+      HN_IDS=$(osascript -l JavaScript -e 'try{JSON.parse($.NSString.alloc.initWithDataEncoding($.NSData.dataWithContentsOfFile("/tmp/r770-s/hn.json"),$.NSUTF8StringEncoding).js).slice(0,4).join(" ")}catch(e){""}' 2>/dev/null)
+      rm -f "$SDIR"/hn_*.json
+      for hid in $HN_IDS; do
+        curl -sf -m 3 "https://hacker-news.firebaseio.com/v0/item/${hid}.json" > "$SDIR/hn_${hid}.json" 2>/dev/null &
+      done
+      wait
+
+      osascript -l JavaScript -e '
+      ObjC.import("Foundation");
+      function readLocal(p) {
+        try {
+          var d = $.NSData.dataWithContentsOfFile(p);
+          if (!d) return "";
+          return $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
+        } catch (e) { return ""; }
+      }
+      function readJson(p, fb) {
+        try { var s = readLocal(p); return s ? JSON.parse(s) : fb; } catch (e) { return fb; }
+      }
+      function decodeHtml(s) {
+        return String(s || "")
+          .replace(/&#039;|&#39;|&apos;/g, String.fromCharCode(39))
+          .replace(/&quot;/g, String.fromCharCode(34))
+          .replace(/&#36;/g, "$")
+          .replace(/&amp;/g, "&")
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">");
+      }
+      var shifts = readJson("/tmp/r770-s/shifts.json", {});
+      var prefs = readJson("/tmp/r770-s/prefs.json", {});
+      var fam = readJson("/tmp/r770-s/fam.json", {});
+      var ipInfo = readJson("/tmp/r770-s/ip.json", {});
+      var curCity = (ipInfo && ipInfo.city) ? String(ipInfo.city).toUpperCase() : "HANAM";
+      var wttr = readJson("/tmp/r770-s/wttr.json", null);
+      var aq = readJson("/tmp/r770-s/aq.json", null);
+      var feed = [];
       try {
-        var d = $.NSData.dataWithContentsOfFile(p);
-        if (!d) return "";
-        return $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
-      } catch (e) { return ""; }
-    }
-    function fetchStr(url) {
-      try {
-        var nsUrl = $.NSURL.URLWithString(url);
-        var data = $.NSData.dataWithContentsOfURL(nsUrl);
-        if (!data) return "";
-        return $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
-      } catch (e) { return ""; }
-    }
-    function fetchJson(url, fb) {
-      try { var s = fetchStr(url); return s ? JSON.parse(s) : fb; } catch (e) { return fb; }
-    }
-    function decodeHtml(s) {
-      return String(s || "")
-        .replace(/&#039;|&#39;|&apos;/g, String.fromCharCode(39))
-        .replace(/&quot;/g, String.fromCharCode(34))
-        .replace(/&#36;/g, "$")
-        .replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">");
-    }
-    var shifts = fetchJson("https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12", {});
-    var prefs = fetchJson("https://textdb.dev/api/data/86c4483f-52fc-4b2e-9254-b4c665ac32d0", {});
-    var fam = fetchJson("https://textdb.dev/api/data/3fb19d8e-6756-4655-9827-39c0c27c7da9", {});
-    var fast = fetchJson("https://textdb.dev/api/data/4ccae21c-6cb1-453f-aa64-637a3b1152e6", {});
-    var ipInfo = fetchJson("https://ipinfo.io/json", null);
-    var locParts = (ipInfo && ipInfo.loc) ? String(ipInfo.loc).split(",") : [];
-    var curLat = locParts[0] || "37.5393";
-    var curLon = locParts[1] || "127.2148";
-    var curCity = (ipInfo && ipInfo.city) ? String(ipInfo.city).toUpperCase() : "HANAM";
-    var wttrUrl = (locParts.length === 2) ? ("https://wttr.in/" + curLat + "," + curLon + "?format=j1") : "https://wttr.in/Hanam?format=j1";
-    var wttr = fetchJson(wttrUrl, null);
-    if (!wttr || !wttr.current_condition) wttr = fetchJson("https://wttr.in/Hanam?format=j1", null);
-    var aq = fetchJson("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + curLat + "&longitude=" + curLon + "&current=pm2_5", null);
-    var tickers = [
-      ["AAPL", "AAPL", "$"],
-      ["TSLA", "TSLA", "$"],
-      ["NVDA", "NVDA", "$"],
-      ["005930.KS", "005930.KS", "₩"],
-      ["000660.KS", "000660.KS", "₩"],
-      ["KRW=X", "USD/KRW", "₩"]
-    ];
-    var markets = [];
-    tickers.forEach(function(tk) {
-      try {
-        var raw = readLocal("/tmp/r770-mkt/" + tk[0] + ".json");
-        if (!raw) return;
-        var j = JSON.parse(raw);
-        var res0 = j.chart && j.chart.result && j.chart.result[0];
-        var m = res0 && res0.meta;
-        var closes = (res0 && res0.indicators && res0.indicators.quote && res0.indicators.quote[0] && res0.indicators.quote[0].close) || [];
-        closes = closes.filter(function(v) { return typeof v === "number" && isFinite(v); });
-        if (m && m.regularMarketPrice) {
-          var p = Number(m.regularMarketPrice);
-          var prev = closes.length >= 2 ? closes[closes.length - 2] : Number(m.chartPreviousClose || p);
-          var chg = prev ? ((p - prev) / prev) * 100 : 0;
-          markets.push({ sym: tk[0], name: tk[1], cur: tk[2], price: p, chg: chg, hist: closes.slice(-14) });
-        }
+        var rss = readLocal("/tmp/r770-s/mr.xml");
+        rss.split("<item>").slice(1, 5).forEach(function(it) {
+          var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
+          var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
+          t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
+          if (t) feed.push({ tag: "APPLE", title: t, url: l.trim() });
+        });
       } catch (e) {}
-    });
-    var feed = [];
-    try {
-      var rss = fetchStr("https://feeds.macrumors.com/MacRumors-All");
-      rss.split("<item>").slice(1, 5).forEach(function(it) {
-        var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
-        var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
-        t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
-        if (t) feed.push({ tag: "APPLE", title: t, url: l.trim() });
-      });
-    } catch (e) {}
-    try {
-      var ids = fetchJson("https://hacker-news.firebaseio.com/v0/topstories.json", []).slice(0, 4);
-      ids.forEach(function(id) {
-        var obj = fetchJson("https://hacker-news.firebaseio.com/v0/item/" + id + ".json", null);
-        if (obj && obj.title) feed.push({ tag: "HN " + (obj.score ? "▲" + obj.score : ""), title: decodeHtml(obj.title), url: obj.url || ("https://news.ycombinator.com/item?id=" + id) });
-      });
-    } catch (e) {}
-    try {
-      var yna = fetchStr("https://www.yna.co.kr/rss/news.xml");
-      yna.split("<item>").slice(1, 6).forEach(function(it) {
-        var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
-        var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
-        t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
-        if (t) feed.push({ tag: "KR", title: t, url: l.trim() });
-      });
-    } catch (e) {}
-    JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, fast: fast, wttr: wttr, aq: aq, city: curCity, markets: markets, feed: feed });
-    ' > "$SLOW_TMP" 2>/dev/null && mv "$SLOW_TMP" "$SLOW_CACHE"
-  ) >/dev/null 2>&1 &
+      try {
+        var ids = readJson("/tmp/r770-s/hn.json", []).slice(0, 4);
+        ids.forEach(function(id) {
+          var obj = readJson("/tmp/r770-s/hn_" + id + ".json", null);
+          if (obj && obj.title) feed.push({ tag: "HN " + (obj.score ? "▲" + obj.score : ""), title: decodeHtml(obj.title), url: obj.url || ("https://news.ycombinator.com/item?id=" + id) });
+        });
+      } catch (e) {}
+      try {
+        var yna = readLocal("/tmp/r770-s/yna.xml");
+        yna.split("<item>").slice(1, 6).forEach(function(it) {
+          var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
+          var l = (it.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1] || "";
+          t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
+          if (t) feed.push({ tag: "KR", title: t, url: l.trim() });
+        });
+      } catch (e) {}
+      JSON.stringify({ shifts: shifts, prefs: prefs, fam: fam, wttr: wttr, aq: aq, city: curCity, feed: feed });
+      ' > "$SLOW_TMP" 2>/dev/null && [ -s "$SLOW_TMP" ] && mv "$SLOW_TMP" "$SLOW_CACHE"
+      rm -f "$SLOW_LOCK"
+    }
+    if [ "$HAS_CACHE" -eq 0 ]; then
+      fetch_slow
+    else
+      fetch_slow >/dev/null 2>&1 &
+    fi
+  fi
 fi
 
 SLOW_JSON=$(cat "$SLOW_CACHE" 2>/dev/null || echo "{}")
