@@ -326,10 +326,10 @@ function SparkSvg({ arr, up }) {
   );
 }
 
-function asciiBar(pct, len = 14) {
+function asciiBar(pct, len = 10) {
   const c = Math.min(100, Math.max(0, Math.round(Number(pct) || 0)));
   const on = Math.round((c / 100) * len);
-  return `[${"|".repeat(on)}${".".repeat(Math.max(0, len - on))}]`;
+  return `${"█".repeat(on)}${"░".repeat(Math.max(0, len - on))}`;
 }
 
 function reloadDash() {
@@ -603,7 +603,7 @@ function DashboardView({ output, error }) {
 
           {/* Simple Minimal Calendar Grid */}
           <div style={S.calGrid}>
-            <div style={S.dowRow}>{DAYS_EN.map((d) => <div key={d}>{d}</div>)}</div>
+            <div style={S.dowRow}>{DAYS_EN.map((d, idx) => <div key={d} style={{ color: idx === 5 ? "#6699cc" : idx === 6 ? "#ec5f67" : "#6b7280" }}>{d}</div>)}</div>
             {weeks.map((wk, r) => (
               <div key={r} style={S.wkRow}>
                 {wk.map((day, c) => {
@@ -616,7 +616,7 @@ function DashboardView({ output, error }) {
                   return (
                     <div key={c} style={{ ...S.dayCell, ...(isToday ? S.todayCell : {}) }} onClick={() => openCalDate(year, month, day)}>
                       <div style={{ ...S.dayNumRow, ...(fam ? S.famMark : {}), ...(isToday ? S.todayMark : {}) }}>
-                        <span style={{ color: isToday ? "#1e1e20" : "#d8dee9", fontWeight: isToday ? 700 : 500 }}>{day}</span>
+                        <span style={{ color: isToday ? "#1e1e20" : c === 5 ? "#79c0ff" : c === 6 ? "#ff7b72" : "#d8dee9", fontWeight: isToday ? 700 : 500 }}>{day}</span>
                         {dt.todo && <span style={{ width: "3px", height: "3px", borderRadius: "50%", background: "#99c794" }} />}
                         {dt.blog && <span style={{ width: "3px", height: "3px", borderRadius: "50%", background: "#f99157" }} />}
                       </div>
@@ -685,6 +685,8 @@ function DashboardView({ output, error }) {
               ))
             )}
             <div style={S.codeLine}><span style={S.ln}>{Math.max(1, remList.slice(0, 4).length) + 10}</span><span>&#125;;</span></div>
+            <div style={S.tilde}>~</div>
+            <div style={S.tilde}>~</div>
           </div>
 
           {/* Vim Status Bar */}
@@ -813,10 +815,10 @@ function DashboardView({ output, error }) {
           <div style={{ display: "flex", flexDirection: "column", gap: "3px", flexShrink: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "11.5px" }}>
               <span style={{ color: "#6b7280" }}>~/bin:</span>
-              <span style={{ color: "#c594c5", cursor: "pointer", fontWeight: 700 }} onClick={() => run('open -a Siri')}>./siri</span>
+              <span style={{ color: "#c594c5", cursor: "pointer", fontWeight: 700 }} onClick={() => run('defaults write com.apple.Siri TypeToSiriEnabled -bool true && open -a Siri')}>./siri</span>
               <span style={{ color: "#99c794", cursor: "pointer", fontWeight: 700 }} onClick={() => run('open -a "피클" 2>/dev/null || open -a "Pickle"')}>./pickle</span>
-              <span style={{ color: "#5fb3b3", cursor: "pointer" }} onClick={() => run('open -a Finder')}>./finder</span>
-              <span style={{ color: "#5fb3b3", cursor: "pointer" }} onClick={() => run('open "x-apple.systempreferences:"')}>./settings</span>
+              <span style={{ color: "#5fb3b3", cursor: "pointer" }} onClick={() => run('if pgrep -x caffeinate >/dev/null; then pkill -x caffeinate; osascript -e \'display notification "잠자기 방지 OFF" with title "caffeinate"\'; else caffeinate -d >/dev/null 2>&1 & osascript -e \'display notification "화면 켜짐 유지 ON" with title "caffeinate"\'; fi')}>./caffeinate</span>
+              <span style={{ color: "#fac863", cursor: "pointer" }} onClick={() => run('open "x-apple.systempreferences:"')}>./settings</span>
               <span style={{ color: "#8e8e93", cursor: "pointer", marginLeft: "auto" }} onClick={() => run('open -a Terminal')}>./tty0</span>
             </div>
             <div style={S.promptLine} onClick={() => run('open -a Terminal')}>
@@ -842,10 +844,10 @@ const S = {
   titleRight: { display: "flex", gap: "10px", fontSize: "11px", flex: 1, justifyContent: "flex-end" },
   tabBar: { height: "24px", background: "#232325", borderBottom: "1px solid #141416", display: "flex", fontSize: "11px", flexShrink: 0 },
   tabActive: { flex: 1, background: "#23252a", color: "#a0a5af", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", borderRight: "1px solid #38383a", cursor: "pointer" },
-  tabInactive: { flex: 1, background: "#121316", color: "#e1e6f0", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", cursor: "pointer" },
+  tabInactive: { flex: 1, background: "#121316", color: "#e1e6f0", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", borderTop: "2px solid #99c794", cursor: "pointer" },
   panes: { flex: 1, display: "flex", minHeight: 0 },
   leftPane: { width: "50%", display: "flex", flexDirection: "column", borderRight: "1px solid #38383a", padding: "10px 14px 0", boxSizing: "border-box", minHeight: 0 },
-  rightPane: { width: "50%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "10px 14px 8px", boxSizing: "border-box", minHeight: 0, gap: "8px" },
+  rightPane: { width: "50%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "10px 14px 20px", boxSizing: "border-box", minHeight: 0, gap: "8px" },
   calHead: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12.5px", marginBottom: "6px", flexShrink: 0 },
   cmt: { color: "#6b7280", fontSize: "11.5px" },
   kw: { color: "#c594c5" },
@@ -864,6 +866,7 @@ const S = {
   shiftMini: { display: "flex", flexDirection: "column", alignItems: "center", fontSize: "10px", lineHeight: 1.15, marginTop: "1px" },
   codeBlock: { fontSize: "12px", lineHeight: 1.42, borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: "6px", overflow: "hidden" },
   codeLine: { display: "flex", alignItems: "center", gap: "6px" },
+  tilde: { color: "#6699cc", opacity: 0.45, fontSize: "12px", lineHeight: 1.25, paddingLeft: "2px" },
   ln: { color: "#4b5263", fontSize: "10.5px", width: "16px", textAlign: "right", flexShrink: 0, userSelect: "none" },
   codeRow: { display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden" },
   codeStr: { color: "#99c794", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
