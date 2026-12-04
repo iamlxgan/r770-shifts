@@ -443,7 +443,7 @@ export const render = ({ output, error }) => {
         {/* LEFT COL */}
         <div style={S.col}>
           {/* [00] CAL */}
-          <div style={{ ...S.panel, flex: 1.55 }}>
+          <div style={{ ...S.panel, flex: "1.55 1 0px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[00]</span>
@@ -512,7 +512,7 @@ export const render = ({ output, error }) => {
           </div>
 
           {/* [01] SHIFTS */}
-          <div style={{ ...S.panel, flex: 1 }}>
+          <div style={{ ...S.panel, flex: "1 1 0px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[01]</span>
@@ -544,9 +544,9 @@ export const render = ({ output, error }) => {
 
         {/* CENTER COL */}
         <div style={S.col}>
-          <div style={{ flex: 1.55, display: "flex", flexDirection: "column", gap: "8px", minHeight: 0 }}>
+          <div style={{ flex: "1.55 1 0px", display: "flex", flexDirection: "column", gap: "8px", minHeight: 0, overflow: "hidden" }}>
           {/* [02] FASTING */}
-          <div style={{ ...S.panel, flex: 1.05 }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
+          <div style={{ ...S.panel, flex: "1.05 1 0px" }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[02]</span>
@@ -567,7 +567,7 @@ export const render = ({ output, error }) => {
           </div>
 
           {/* [03] MARKETS */}
-          <div style={{ ...S.panel, flex: 1.75 }}>
+          <div style={{ ...S.panel, flex: "1.75 1 0px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[03]</span>
@@ -597,7 +597,7 @@ export const render = ({ output, error }) => {
           </div>
 
           {/* [04] REMINDERS */}
-          <div style={{ ...S.panel, flex: 1.45 }}>
+          <div style={{ ...S.panel, flex: "1.45 1 0px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[04]</span>
@@ -621,7 +621,7 @@ export const render = ({ output, error }) => {
           </div>
 
           {/* [05] TECH.LOG */}
-          <div style={{ ...S.panel, flex: 1 }}>
+          <div style={{ ...S.panel, flex: "1 1 0px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[05]</span>
