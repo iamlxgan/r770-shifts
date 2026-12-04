@@ -565,7 +565,7 @@ function DashboardView({ output, error }) {
           <span style={{ ...S.dot, background: "#27c93f" }} />
         </div>
         <div style={S.winTitle}>-zsh — iamlxgan@mac</div>
-        <div style={{ ...S.titleRight, width: "auto", alignItems: "center" }}>
+        <div style={{ ...S.titleRight, alignItems: "center" }}>
           <span style={{ color: "#8e8e93", fontSize: "10.5px" }}>{pad(now.getMonth() + 1)}/{pad(now.getDate())} {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][now.getDay()]} {pad(now.getHours())}:{pad(now.getMinutes())}</span>
           <span style={{ cursor: "pointer", color: dimMode ? "#99c794" : "#8e8e93" }} onClick={() => setDimMode((d) => !d)}>[dim]</span>
           <span style={{ color: "#8e8e93", cursor: "pointer" }} onClick={() => run('open -a Terminal')}>⌘3</span>
@@ -770,7 +770,7 @@ function DashboardView({ output, error }) {
           </div>
 
           {/* Expanded btop + live CPU SVG graph */}
-          <div style={{ ...S.termSec, flex: 1, justifyContent: "space-between", minHeight: 0 }} onClick={() => run('open -a "Activity Monitor"')}>
+          <div style={{ ...S.termSec, flex: 1, justifyContent: "flex-start", gap: "9px", minHeight: 0 }} onClick={() => run('open -a "Activity Monitor"')}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
                 <span style={S.termFile}>btop.c:</span>{" "}
@@ -836,16 +836,16 @@ export const render = (props) => <DashboardView {...props} />;
 const S = {
   win: { width: "100%", height: "100%", borderRadius: "8px", border: "1px solid #3c3c3e", boxShadow: "0 24px 60px rgba(0,0,0,0.68)", display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box" },
   titleBar: { height: "26px", background: "#2d2d2f", borderBottom: "1px solid #1b1b1d", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 12px", flexShrink: 0 },
-  lights: { display: "flex", gap: "7px", alignItems: "center", width: "60px" },
+  lights: { display: "flex", gap: "7px", alignItems: "center", flex: 1 },
   dot: { width: "11px", height: "11px", borderRadius: "50%", display: "inline-block" },
-  winTitle: { color: "#b5b5b8", fontSize: "11.5px", fontWeight: 600 },
-  titleRight: { display: "flex", gap: "10px", fontSize: "11px", width: "60px", justifyContent: "flex-end" },
+  winTitle: { color: "#b5b5b8", fontSize: "11.5px", fontWeight: 600, textAlign: "center" },
+  titleRight: { display: "flex", gap: "10px", fontSize: "11px", flex: 1, justifyContent: "flex-end" },
   tabBar: { height: "24px", background: "#232325", borderBottom: "1px solid #141416", display: "flex", fontSize: "11px", flexShrink: 0 },
   tabActive: { flex: 1, background: "#1e1e20", color: "#d8dee9", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", borderRight: "1px solid #38383a", cursor: "pointer" },
   tabInactive: { flex: 1, background: "#2a2a2c", color: "#8e8e93", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", cursor: "pointer" },
   panes: { flex: 1, display: "flex", minHeight: 0 },
-  leftPane: { width: "51%", display: "flex", flexDirection: "column", borderRight: "1px solid #38383a", padding: "10px 14px 0", boxSizing: "border-box", minHeight: 0 },
-  rightPane: { width: "49%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "10px 14px 8px", boxSizing: "border-box", minHeight: 0, gap: "8px" },
+  leftPane: { width: "50%", display: "flex", flexDirection: "column", borderRight: "1px solid #38383a", padding: "10px 14px 0", boxSizing: "border-box", minHeight: 0 },
+  rightPane: { width: "50%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "10px 14px 8px", boxSizing: "border-box", minHeight: 0, gap: "8px" },
   calHead: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12.5px", marginBottom: "6px", flexShrink: 0 },
   cmt: { color: "#6b7280", fontSize: "11.5px" },
   kw: { color: "#c594c5" },
