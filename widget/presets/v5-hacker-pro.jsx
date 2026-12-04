@@ -243,10 +243,10 @@ export const refreshFrequency = 5000;
 
 export const className = `
   position: fixed;
-  top: 28px;
-  left: 16px;
-  right: 16px;
-  bottom: 84px;
+  top: 46px;
+  left: 44px;
+  right: 44px;
+  bottom: 102px;
   font-family: "SF Mono", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace;
   color: #f1f5f9;
   user-select: none;
@@ -719,7 +719,7 @@ function DashboardView({ output, error }) {
               </div>
             </div>
             <div style={S.listBody}>
-              {filteredFeed.slice(0, 13).map((f, i) => (
+              {filteredFeed.slice(0, 10).map((f, i) => (
                 <div key={i} style={{ ...S.lineRow, gap: "8px", paddingBottom: "3px", borderBottom: "1px solid rgba(255,255,255,0.05)" }} onClick={() => f.url && run(`open "${f.url.replace(/"/g, '\"')}"`)}>
                   <span style={{ color: f.tag === "APPLE" ? "#79c0ff" : f.tag === "KR" ? "#f0883e" : "#4ade80", fontWeight: 700, width: "80px", flexShrink: 0, whiteSpace: "nowrap", overflow: "hidden", fontVariantNumeric: "tabular-nums" }}>[{f.tag}]</span>
                   <span style={S.lineTxt}>{f.title}</span>
@@ -843,9 +843,9 @@ export const render = (props) => <DashboardView {...props} />;
 
 const S = {
   shell: { width: "100%", height: "100%", boxSizing: "border-box", fontWeight: 500 },
-  grid: { display: "grid", gridTemplateColumns: "minmax(0, 1.55fr) minmax(0, 0.90fr)", gridTemplateRows: "minmax(0, 1.55fr) minmax(0, 1fr) 30px", gap: "10px", width: "100%", height: "100%" },
-  colStack: { display: "flex", flexDirection: "column", gap: "10px", minHeight: 0, minWidth: 0 },
-  panel: { background: "rgba(10, 14, 20, 0.94)", border: "1px solid rgba(74, 222, 128, 0.34)", borderRadius: "2px", padding: "10px 13px", display: "flex", flexDirection: "column", justifyContent: "space-between", overflow: "hidden", minHeight: 0, boxSizing: "border-box" },
+  grid: { display: "grid", gridTemplateColumns: "minmax(0, 1.55fr) minmax(0, 0.90fr)", gridTemplateRows: "minmax(0, 1.55fr) minmax(0, 1fr) 30px", gap: "14px", width: "100%", height: "100%" },
+  colStack: { display: "flex", flexDirection: "column", gap: "14px", minHeight: 0, minWidth: 0 },
+  panel: { background: "rgba(10, 14, 20, 0.92)", border: "1px solid rgba(74, 222, 128, 0.34)", borderRadius: "4px", padding: "12px 15px", boxShadow: "0 12px 32px rgba(0, 0, 0, 0.45)", display: "flex", flexDirection: "column", justifyContent: "space-between", overflow: "hidden", minHeight: 0, boxSizing: "border-box" },
   pHead: { display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid rgba(255,255,255,0.12)", paddingBottom: "5px", marginBottom: "6px", flexShrink: 0 },
   pLeft: { display: "flex", alignItems: "center", gap: "6px" },
   idx: { color: "#4ade80", fontWeight: 700, fontSize: "12px" },
