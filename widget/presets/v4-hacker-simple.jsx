@@ -495,7 +495,7 @@ export const render = ({ output, error }) => {
             <div style={S.rightCol}>
               <div style={S.halfCol}>
                 <div style={S.subHead}>
-                  <span>SCHEDULE</span>
+                  <span style={S.techTag} onClick={() => run('open -a Calendar')}>[SCHEDULE]</span>
                   <span style={S.muted}>{upcomingEvents.length} ITEMS</span>
                 </div>
                 <div style={S.halfList}>
@@ -507,7 +507,7 @@ export const render = ({ output, error }) => {
                       const dTag = dDiff === 0 ? "D+0" : dDiff > 0 ? `D+${dDiff}` : "RUN";
                       return (
                         <div key={i} style={S.evRow} onClick={() => run('open -a Calendar')}>
-                          <span style={{ color: dDiff <= 1 ? "#4ade80" : "#9da7b3", fontWeight: 700, width: "30px", flexShrink: 0 }}>{dTag}</span>
+                          <span style={{ color: dDiff <= 1 ? "#4ade80" : "#9da7b3", fontWeight: 700, width: "32px", flexShrink: 0 }}>[{dTag}]</span>
                           <span style={S.evTitle}>{ev.title}</span>
                           <span style={S.muted}>{ev.start.slice(5)}</span>
                         </div>
@@ -517,22 +517,20 @@ export const render = ({ output, error }) => {
                 </div>
               </div>
 
-              <div style={S.techDiv}>
-                <span style={S.techLine}>├─</span>
-                <span style={S.techTag} onClick={() => run('open -a "Reminders"')}>[REMINDERS]</span>
-                <span style={{ ...S.techLine, flex: 1 }}>────────</span>
-                <span style={S.addBtn} onClick={addReminder}>[+]</span>
-                <span style={S.techLine}>─┤</span>
-              </div>
+              <div style={S.cleanDiv} />
 
               <div style={S.halfCol}>
+                <div style={S.subHead}>
+                  <span style={S.techTag} onClick={() => run('open -a "Reminders"')}>[REMINDERS]</span>
+                  <span style={S.addBtn} onClick={addReminder}>[+ ADD]</span>
+                </div>
                 <div style={S.halfList}>
                   {(rem.items || []).length === 0 ? (
                     <div style={S.muted}>all tasks clear</div>
                   ) : (
                     (rem.items || []).slice(0, 4).map((r, i) => (
                       <div key={r.id || i} style={S.evRow} onClick={() => r.id && completeReminder(r.id)}>
-                        <span style={{ color: "#9da7b3", flexShrink: 0 }}>[ ]</span>
+                        <span style={{ color: "#4ade80", flexShrink: 0 }}>[ ]</span>
                         <span style={S.evTitle}>{r.name}</span>
                         <span style={S.muted}>{r.dueStr || r.list}</span>
                       </div>
@@ -613,12 +611,12 @@ export const render = ({ output, error }) => {
 
         {/* RIGHT BOTTOM: [04] BTOP+NET + [05] TTY0 */}
         <div style={{ ...S.colStack, gridColumn: 2, gridRow: 2 }}>
-          <div style={{ ...S.panel, flex: "1.15 1 0px" }} onClick={() => run('open -a "Activity Monitor"')}>
+          <div style={{ ...S.panel, flex: "1.28 1 0px" }} onClick={() => run('open -a "Activity Monitor"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}><span style={S.idx}>┌─[04]</span><span style={S.pTitle}>btop+net</span></div>
               <span style={S.muted}>{sys.lip || "-"} · {sys.ping !== "--" ? `${sys.ping}ms` : "OFF"}</span>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "5px 14px" }}>
               {[
                 ["CPU", `${cpuPct}%`, cpuPct],
                 ["GPU", `${gpuPct}%`, gpuPct],
@@ -627,22 +625,32 @@ export const render = ({ output, error }) => {
               ].map(([lbl, val, pct]) => (
                 <div key={lbl} style={S.statRow}>
                   <span style={S.statLbl}>{lbl}</span>
-                  <span style={S.statBar}>{asciiBar(pct, 8)}</span>
+                  <span style={S.statBar}>{asciiBar(pct, 9)}</span>
                   <span style={S.statVal}>{val}</span>
                 </div>
               ))}
             </div>
+            <div style={S.metaStrip}>
+              <span>SWAP <b style={{ color: "#f0f6fc" }}>{sys.swap || "0M"}</b></span>
+              <span>LOAD <b style={{ color: "#4ade80" }}>{sys.load || "0.00"}</b></span>
+              <span>CORES <b style={{ color: "#f0f6fc" }}>{sys.cores || "8"}C</b></span>
+              <span>UP <b style={{ color: "#f0f6fc" }}>{sys.up || "--"}</b></span>
+            </div>
             <div style={S.procList}>
-              {procs.slice(0, 2).map((p, i) => (
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9.5px", color: "#4ade80", fontWeight: 700, marginBottom: "1px" }}>
+                <span>PID · PROCESS</span>
+                <span>CPU · MEM</span>
+              </div>
+              {procs.slice(0, 3).map((p, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: "10.5px", color: "#9da7b3" }}>
-                  <span style={{ color: "#e6edf3", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "170px" }}>{p.cmd}</span>
-                  <span>{p.cpu}% · {p.mem}%</span>
+                  <span style={{ color: "#e6edf3", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "240px" }}>{p.pid ? `${p.pid} ` : ""}{p.cmd}</span>
+                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.cpu}% · {p.mem}%</span>
                 </div>
               ))}
             </div>
           </div>
 
-          <div style={{ ...S.panel, flex: "0.85 1 0px" }} onClick={() => run('open -a Terminal')}>
+          <div style={{ ...S.panel, flex: "0.72 1 0px" }} onClick={() => run('open -a Terminal')}>
             <div style={S.pHead}>
               <div style={S.pLeft}><span style={S.idx}>┌─[05]</span><span style={S.pTitle}>tty0</span></div>
               <span style={S.muted}>BAT {sys.chrg === "1" ? "AC:" : ""}{sys.batt || "--"}%</span>
@@ -720,7 +728,7 @@ const S = {
   halfList: { flex: 1, display: "flex", flexDirection: "column", gap: "5px", overflow: "hidden" },
   evRow: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden" },
   evTitle: { color: "#f0f6fc", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
-  techDiv: { display: "flex", alignItems: "center", gap: "4px", margin: "6px 0", fontSize: "10.5px", flexShrink: 0, userSelect: "none" },
+  cleanDiv: { borderTop: "1px dashed rgba(74, 222, 128, 0.38)", margin: "7px 0", flexShrink: 0 },
   techLine: { color: "rgba(74, 222, 128, 0.45)", overflow: "hidden", whiteSpace: "nowrap" },
   techTag: { color: "#4ade80", fontWeight: 700, cursor: "pointer", flexShrink: 0 },
   addBtn: { color: "#f0f6fc", fontWeight: 700, cursor: "pointer", flexShrink: 0, padding: "0 2px" },
@@ -737,6 +745,7 @@ const S = {
   statLbl: { color: "#9da7b3", width: "26px" },
   statBar: { color: "#4ade80", letterSpacing: "-0.5px" },
   statVal: { color: "#f0f6fc", marginLeft: "auto", fontVariantNumeric: "tabular-nums" },
+  metaStrip: { display: "flex", justifyContent: "space-between", fontSize: "10px", color: "#9da7b3", borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: "4px" },
   procList: { display: "flex", flexDirection: "column", gap: "2px", borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: "4px" },
   tmuxBar: { height: "30px", background: "rgba(10, 14, 20, 0.94)", border: "1px solid rgba(74, 222, 128, 0.34)", borderRadius: "2px", padding: "0 12px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11px" },
   tmuxLeft: { display: "flex", alignItems: "center", gap: "10px" },
