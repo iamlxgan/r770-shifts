@@ -200,11 +200,6 @@ if [ -n "$RX_B" ] && [ -n "$TX_B" ]; then
 fi
 NOW_CLK=$(date "+%m/%d %a %H:%M KST")
 TS=$(date "+%H:%M:%S")
-MEMO_TXT=$(cat /tmp/r770-memo.txt 2>/dev/null | head -n 1 | tr '"' ' ')
-POMO_END=$(cat /tmp/r770-pomo-end 2>/dev/null || echo 0)
-POMO_REM=$((POMO_END - NOW_SEC))
-[ "$POMO_REM" -lt 0 ] && POMO_REM=0
-CMD_OUT=$(cat /tmp/r770-cmd-out 2>/dev/null | head -n 1 | tr '"' ' ')
 HIST=$(tail -n 8 "$HOME/.zsh_history" 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | tail -n 4 | osascript -l JavaScript -e '
 ObjC.import("Foundation");
 var fh = $.NSFileHandle.fileHandleWithStandardInput;
@@ -245,8 +240,8 @@ JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean)
 [ -z "$TOPS" ] && TOPS="[]"
 [ -z "$BGPROCS" ] && BGPROCS="[]"
 
-printf '{"slow":%s,"localFam":%s,"off":%s,"remTab":"%s","rem":%s,"memo":"%s","pomo":%s,"cmdOut":"%s","sys":{"cpu":"%s","chist":"%s","cores":"%s","gpu":"%s","mem":"%s","disk":"%s","swap":"%s","batt":"%s","chrg":"%s","cycles":"%s","up":"%s","load":"%s","lip":"%s","ping":"%s","net":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s,"bg":%s}' \
-  "$SLOW_JSON" "$F_LOCAL" "$OFF" "$REM_TAB" "$REM_JSON" "$MEMO_TXT" "$POMO_REM" "$CMD_OUT" \
+printf '{"slow":%s,"localFam":%s,"off":%s,"remTab":"%s","rem":%s,"sys":{"cpu":"%s","chist":"%s","cores":"%s","gpu":"%s","mem":"%s","disk":"%s","swap":"%s","batt":"%s","chrg":"%s","cycles":"%s","up":"%s","load":"%s","lip":"%s","ping":"%s","net":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s,"bg":%s}' \
+  "$SLOW_JSON" "$F_LOCAL" "$OFF" "$REM_TAB" "$REM_JSON" \
   "$CPU" "$HIST_C" "$CORES" "$GPU" "$MEM_INFO" "$DISK_INFO" "$SWAP" "$BATT" "$CHRG" "$CYCLES" "$UP" "$LOAD" "$LIP" "$PING" "$NET_SPD" "$NOW_CLK" "$TS" \
   "$HIST" "$SOCKS" "$TOPS" "$BGPROCS"
 `;
@@ -349,23 +344,6 @@ function completeReminder(id) {
 function addReminder(listName) {
   const ln = listName || "To Do";
   run(`osascript -e 'tell application "System Events"' -e 'activate' -e 'set t to text returned of (display dialog "새 미리알림 (${ln})" default answer "" with title "Reminders" buttons {"취소", "추가"} default button "추가")' -e 'end tell' -e 'if t is not "" then' -e 'tell application "Reminders"' -e 'try' -e 'tell list "${ln}" to make new reminder with properties {name:t}' -e 'on error' -e 'try' -e 'tell default list to make new reminder with properties {name:t}' -e 'on error' -e 'tell list 1 to make new reminder with properties {name:t}' -e 'end try' -e 'end try' -e 'end tell' -e 'end if' 2>/dev/null && sleep 0.3 && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`);
-}
-
-function editMemo(cur) {
-  const safe = String(cur || "").replace(/'/g, "");
-  run(`osascript -e 'tell application "System Events"' -e 'activate' -e 'set t to text returned of (display dialog "빠른 메모 (비우면 삭제)" default answer "${safe}" with title "Scratchpad" buttons {"취소", "저장"} default button "저장")' -e 'end tell' -e 'do shell script "printf %s " & quoted form of t & " > /tmp/r770-memo.txt"' 2>/dev/null`);
-}
-
-function togglePomo(remSec) {
-  if (Number(remSec) > 0) {
-    run('rm -f /tmp/r770-pomo-end');
-  } else {
-    run('echo $(( $(date +%s) + 1500 )) > /tmp/r770-pomo-end');
-  }
-}
-
-function runPromptCmd() {
-  run(`osascript -e 'tell application "System Events"' -e 'activate' -e 'set res to display dialog "터미널 명령어 실행 (비우면 Terminal 열기)" default answer "" with title "iamlxgan@MacBook" buttons {"취소", "Terminal 열기", "실행"} default button "실행"' -e 'end tell' -e 'set btn to button returned of res' -e 'set c to text returned of res' -e 'if btn is "Terminal 열기" or c is "" then' -e 'tell application "Terminal" to activate' -e 'else' -e 'set out to do shell script c & " 2>&1 | head -n 1"' -e 'do shell script "printf %s " & quoted form of out & " > /tmp/r770-cmd-out"' -e 'end if' 2>/dev/null`);
 }
 
 function openCalDate(y, m, d) {
@@ -579,7 +557,6 @@ function DashboardView({ output, error }) {
 
   return (
     <div style={{ ...S.win, background: winBg }}>
-      <style>{`@keyframes r770blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }`}</style>
       {/* macOS iTerm2 Title Bar */}
       <div style={S.titleBar}>
         <div style={S.lights}>
@@ -832,30 +809,17 @@ function DashboardView({ output, error }) {
             </div>
           </div>
 
-          {/* Terminal-style ~/bin app launcher + memo/cmd/pomo + prompt */}
+          {/* Terminal-style ~/bin app launcher + prompt */}
           <div style={{ display: "flex", flexDirection: "column", gap: "3px", flexShrink: 0 }}>
-            {root.memo && (
-              <div style={{ ...S.termLine, color: "#fac863", fontSize: "11px", cursor: "pointer" }} onClick={() => editMemo(root.memo)}>
-                # memo: {root.memo}
-              </div>
-            )}
-            {root.cmdOut && (
-              <div style={{ ...S.termLine, color: "#5fb3b3", fontSize: "11px" }}>
-                &gt; {root.cmdOut}
-              </div>
-            )}
-            <div style={{ display: "flex", alignItems: "center", gap: "9px", fontSize: "11px", flexWrap: "nowrap", overflow: "hidden" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "11.5px" }}>
               <span style={{ color: "#6b7280" }}>~/bin:</span>
               <span style={{ color: "#c594c5", cursor: "pointer", fontWeight: 700 }} onClick={() => run('open -a Siri')}>./siri</span>
               <span style={{ color: "#99c794", cursor: "pointer", fontWeight: 700 }} onClick={() => run('open -a "피클" 2>/dev/null || open -a "Pickle"')}>./pickle</span>
               <span style={{ color: "#5fb3b3", cursor: "pointer" }} onClick={() => run('open -a Finder')}>./finder</span>
               <span style={{ color: "#5fb3b3", cursor: "pointer" }} onClick={() => run('open "x-apple.systempreferences:"')}>./settings</span>
-              <span style={{ color: "#fac863", cursor: "pointer" }} onClick={() => editMemo(root.memo)}>./memo</span>
-              <span style={{ color: Number(root.pomo) > 0 ? "#ec5f67" : "#8e8e93", cursor: "pointer", marginLeft: "auto", fontVariantNumeric: "tabular-nums" }} onClick={() => togglePomo(root.pomo)}>
-                [{Number(root.pomo) > 0 ? `${pad(Math.floor(Number(root.pomo) / 60))}:${pad(Number(root.pomo) % 60)}` : "25:00"}]
-              </span>
+              <span style={{ color: "#8e8e93", cursor: "pointer", marginLeft: "auto" }} onClick={() => run('open -a Terminal')}>./tty0</span>
             </div>
-            <div style={S.promptLine} onClick={runPromptCmd}>
+            <div style={S.promptLine} onClick={() => run('open -a Terminal')}>
               <span style={{ color: "#99c794", fontWeight: 700 }}>iamlxgan@MacBook</span>
               <span style={{ color: "#d8dee9" }}>:/Users/iamlxgan/r770% </span>
               <span style={S.cursor}> </span>
@@ -911,5 +875,5 @@ const S = {
   termWarn: { color: "#fac863", fontWeight: 700 },
   termSubLinks: { display: "flex", gap: "12px", paddingLeft: "12px", fontSize: "11.5px", marginTop: "1px" },
   promptLine: { display: "flex", alignItems: "center", fontSize: "12.5px", paddingTop: "2px", cursor: "pointer", flexShrink: 0 },
-  cursor: { display: "inline-block", width: "7px", height: "13px", background: "#d8dee9", marginLeft: "2px", animation: "r770blink 1.1s infinite" },
+  cursor: { display: "inline-block", width: "7px", height: "13px", background: "#d8dee9", marginLeft: "2px" },
 };
