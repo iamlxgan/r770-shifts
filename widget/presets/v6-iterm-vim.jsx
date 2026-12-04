@@ -591,19 +591,18 @@ function DashboardView({ output, error }) {
           {/* Simple Calendar Header */}
           <div style={S.calHead}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={S.cmt}>/*</span>
+              <span style={S.kw}>const</span>
               <span style={S.vimMonth}>{MONTHS_EN[month].slice(0, 3).toUpperCase()} {year}</span>
-              <span style={S.cmt}>*/</span>
               <span style={S.navBtn} onClick={() => setMonthOffset((m) => m - 1)}>[&lt;]</span>
               <span style={S.navBtn} onClick={() => setMonthOffset((m) => m + 1)}>[&gt;]</span>
-              <span style={S.navBtn} onClick={() => { setMonthOffset(0); reloadDash(); }}>[sync]</span>
+              <span style={{ ...S.navBtn, color: "#c594c5" }} onClick={() => { setMonthOffset(0); reloadDash(); }}>[sync]</span>
             </div>
-            <span style={S.linkTxt} onClick={() => run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')}>"my-shift" ↗</span>
+            <span style={{ ...S.linkTxt, color: "#c594c5" }} onClick={() => run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')}>"my-shift" ↗</span>
           </div>
 
           {/* Simple Minimal Calendar Grid */}
           <div style={S.calGrid}>
-            <div style={S.dowRow}>{DAYS_EN.map((d, idx) => <div key={d} style={{ color: idx === 5 ? "#6699cc" : idx === 6 ? "#ec5f67" : "#6b7280" }}>{d}</div>)}</div>
+            <div style={S.dowRow}>{DAYS_EN.map((d, idx) => <div key={d} style={{ color: idx === ((now.getDay() + 6) % 7) ? "#c594c5" : idx === 5 ? "#6699cc" : idx === 6 ? "#ec5f67" : "#6b7280", fontWeight: idx === ((now.getDay() + 6) % 7) ? 700 : 400 }}>{d}</div>)}</div>
             {weeks.map((wk, r) => (
               <div key={r} style={S.wkRow}>
                 {wk.map((day, c) => {
@@ -635,7 +634,7 @@ function DashboardView({ output, error }) {
           {/* C-Struct Style Upcoming Events */}
           <div style={S.codeBlock}>
             <div style={S.codeLine}><span style={S.ln}> 1</span><span style={S.cmt}>/* upcoming_schedule */</span></div>
-            <div style={S.codeLine}><span style={S.ln}> 2</span><span><span style={S.kw}>struct</span> <span style={S.tp}>event</span> fam[] = &#123;</span></div>
+            <div style={S.codeLine}><span style={S.ln}> 2</span><span><span style={S.kw}>struct</span> <span style={S.tp}>event</span> <span style={{ color: "#6699cc" }}>fam</span>[] <span style={{ color: "#5fb3b3" }}>= &#123;</span></span></div>
             {upcomingEvents.length === 0 ? (
               <div style={S.codeLine}><span style={S.ln}> 3</span><span style={S.cmt}>    /* no upcoming events */</span></div>
             ) : (
@@ -646,7 +645,7 @@ function DashboardView({ output, error }) {
                 return (
                   <div key={i} style={S.codeRow} onClick={() => run('open -a Calendar')}>
                     <span style={S.ln}>{String(i + 3).padStart(2, " ")}</span>
-                    <span style={{ color: isBlog ? "#f99157" : dDiff <= 1 ? "#99c794" : "#5fb3b3", width: "52px", paddingLeft: "12px", display: "inline-block", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{dTag},</span>
+                    <span style={{ color: isBlog ? "#f99157" : dDiff <= 1 ? "#99c794" : "#c594c5", width: "52px", paddingLeft: "12px", display: "inline-block", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{dTag},</span>
                     <span style={S.codeStr}>"{ev.title}"</span>
                     <span style={{ ...S.cmt, width: "42px", textAlign: "right", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{ev.start.slice(5)}</span>
                   </div>
@@ -662,23 +661,23 @@ function DashboardView({ output, error }) {
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <span style={S.ln}> 8</span>
                 <span style={S.cmt}>/* reminders */</span>
-                <span style={{ cursor: "pointer", color: remTab === "todo" ? "#99c794" : "#6b7280", fontWeight: 700 }} onClick={() => setRemTab("todo")}>
+                <span style={{ cursor: "pointer", color: remTab === "todo" ? "#c594c5" : "#6b7280", fontWeight: 700 }} onClick={() => setRemTab("todo")}>
                   {remTab === "todo" ? `[To Do(${todoCnt})]` : `To Do(${todoCnt})`}
                 </span>
-                <span style={{ cursor: "pointer", color: remTab === "personal" ? "#99c794" : "#6b7280", fontWeight: 700 }} onClick={() => setRemTab("personal")}>
+                <span style={{ cursor: "pointer", color: remTab === "personal" ? "#c594c5" : "#6b7280", fontWeight: 700 }} onClick={() => setRemTab("personal")}>
                   {remTab === "personal" ? `[Personal(${personalCnt})]` : `Personal(${personalCnt})`}
                 </span>
               </div>
-              <span style={{ color: "#5fb3b3", cursor: "pointer" }} onClick={() => addReminder(remTab === "personal" ? "To Do Personal" : "To Do")}>[+ add]</span>
+              <span style={{ color: "#c594c5", cursor: "pointer" }} onClick={() => addReminder(remTab === "personal" ? "To Do Personal" : "To Do")}>[+ add]</span>
             </div>
-            <div style={S.codeLine}><span style={S.ln}> 9</span><span><span style={S.kw}>enum</span> <span style={S.tp}>todo</span> items[] = &#123;</span></div>
+            <div style={S.codeLine}><span style={S.ln}> 9</span><span><span style={S.kw}>enum</span> <span style={S.tp}>todo</span> <span style={{ color: "#6699cc" }}>items</span>[] <span style={{ color: "#5fb3b3" }}>= &#123;</span></span></div>
             {remList.length === 0 ? (
               <div style={S.codeLine}><span style={S.ln}>10</span><span style={S.cmt}>    /* all tasks clear */</span></div>
             ) : (
               remList.slice(0, 4).map((r, i) => (
                 <div key={r.id || i} style={S.codeRow} onClick={() => r.id && completeReminder(r.id)}>
                   <span style={S.ln}>{i + 10}</span>
-                  <span style={{ color: "#99c794", width: "52px", paddingLeft: "12px", display: "inline-block", flexShrink: 0 }}>[ ],</span>
+                  <span style={{ color: "#c594c5", width: "52px", paddingLeft: "12px", display: "inline-block", flexShrink: 0 }}>[ ],</span>
                   <span style={S.codeStr}>"{r.name}"</span>
                   {r.dueStr && <span style={{ ...S.cmt, width: "42px", textAlign: "right", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{r.dueStr}</span>}
                 </div>
@@ -873,7 +872,7 @@ const S = {
   vimBar: { margin: "4px -14px 0", height: "22px", background: "#c5c8c6", color: "#1d1f21", fontSize: "11.5px", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 10px", flexShrink: 0 },
   termSec: { display: "flex", flexDirection: "column", gap: "2px", fontSize: "12px", lineHeight: 1.4, borderBottom: "1px solid rgba(255,255,255,0.06)", paddingBottom: "6px" },
   termLine: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "#d8dee9" },
-  termFile: { color: "#d8dee9", fontWeight: 700 },
+  termFile: { color: "#c594c5", fontWeight: 700 },
   termNote: { color: "#5fb3b3", fontWeight: 700 },
   termWarn: { color: "#fac863", fontWeight: 700 },
   termSubLinks: { display: "flex", gap: "12px", paddingLeft: "12px", fontSize: "11.5px", marginTop: "1px" },
