@@ -18,7 +18,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
     MKT_DIR="/tmp/r770-mkt"
     mkdir -p "$MKT_DIR"
     for sym in AAPL TSLA NVDA 005930.KS 000660.KS KRW=X; do
-      curl -sf -m 4 -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v8/finance/chart/$sym?interval=1d&range=2d" > "$MKT_DIR/$sym.json" 2>/dev/null &
+      curl -sf -m 4 -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v8/finance/chart/$sym?interval=1d&range=7d" > "$MKT_DIR/$sym.json" 2>/dev/null &
     done
     wait
 
@@ -60,8 +60,8 @@ if [ "$NEED_SLOW" -eq 1 ]; then
       ["AAPL", "AAPL", "$"],
       ["TSLA", "TSLA", "$"],
       ["NVDA", "NVDA", "$"],
-      ["005930.KS", "삼성전자", "₩"],
-      ["000660.KS", "하이닉스", "₩"],
+      ["005930.KS", "005930.KS", "₩"],
+      ["000660.KS", "000660.KS", "₩"],
       ["KRW=X", "USD/KRW", "₩"]
     ];
     var markets = [];
@@ -70,12 +70,15 @@ if [ "$NEED_SLOW" -eq 1 ]; then
         var raw = readLocal("/tmp/r770-mkt/" + tk[0] + ".json");
         if (!raw) return;
         var j = JSON.parse(raw);
-        var m = j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
+        var res0 = j.chart && j.chart.result && j.chart.result[0];
+        var m = res0 && res0.meta;
+        var closes = (res0 && res0.indicators && res0.indicators.quote && res0.indicators.quote[0] && res0.indicators.quote[0].close) || [];
+        closes = closes.filter(function(v) { return typeof v === "number" && isFinite(v); });
         if (m && m.regularMarketPrice) {
           var p = Number(m.regularMarketPrice);
-          var prev = Number(m.chartPreviousClose || p);
+          var prev = closes.length >= 2 ? closes[closes.length - 2] : Number(m.chartPreviousClose || p);
           var chg = prev ? ((p - prev) / prev) * 100 : 0;
-          markets.push({ sym: tk[0], name: tk[1], cur: tk[2], price: p, chg: chg });
+          markets.push({ sym: tk[0], name: tk[1], cur: tk[2], price: p, chg: chg, hist: closes.slice(-6) });
         }
       } catch (e) {}
     });
@@ -232,6 +235,15 @@ function dDayStr(todayKey, targetKey) {
   if (diff === 0) return "D-DAY";
   if (diff > 0) return `D-${diff}`;
   return "";
+}
+
+function sparkline(arr) {
+  if (!Array.isArray(arr) || arr.length === 0) return "------";
+  const blocks = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+  const min = Math.min(...arr);
+  const max = Math.max(...arr);
+  const span = max - min || 1;
+  return arr.map((v) => blocks[Math.min(7, Math.max(0, Math.round(((v - min) / span) * 7)))]).join("");
 }
 
 function asciiBar(pct, len = 14) {
@@ -412,13 +424,13 @@ export const render = ({ output, error }) => {
           <div style={{ ...S.panel, flex: 1.55 }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[00]</span>
+                <span style={S.idx}>┌─[00]</span>
                 <span style={S.pTitle}>cal</span>
-                <span style={S.nav} onClick={() => run(`echo ${monthOffset - 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`)}>‹</span>
+                <span style={S.nav} onClick={() => run(`echo ${monthOffset - 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`)}>[&lt;]</span>
                 <span style={S.monthTxt}>{MONTHS_EN[month]} {year}</span>
-                <span style={S.nav} onClick={() => run(`echo ${monthOffset + 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`)}>›</span>
+                <span style={S.nav} onClick={() => run(`echo ${monthOffset + 1} > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`)}>[&gt;]</span>
               </div>
-              <span style={S.btn} onClick={() => run('bash "$HOME/Library/Application Support/Übersicht/sync-cal.sh" >/dev/null 2>&1; echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"')}>↻</span>
+              <span style={S.btn} onClick={() => run('bash "$HOME/Library/Application Support/Übersicht/sync-cal.sh" >/dev/null 2>&1; echo 0 > /tmp/r770-cal-offset && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"')}>[SYNC]</span>
             </div>
             <div style={S.calSplit}>
               <div style={S.calGridWrap}>
@@ -481,11 +493,11 @@ export const render = ({ output, error }) => {
           <div style={{ ...S.panel, flex: 1 }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[01]</span>
+                <span style={S.idx}>┌─[01]</span>
                 <span style={S.pTitle} onClick={() => run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')}>shifts</span>
                 <span style={S.badge}>TODAY {shiftDays[0] ? shiftDays[0].list.length : 0}</span>
               </div>
-              <span style={S.btn} onClick={reloadDash}>↻</span>
+              <span style={S.btn} onClick={reloadDash}>[SYNC]</span>
             </div>
             <div style={S.shiftGrid}>
               {shiftDays.map((sd, idx) => (
@@ -514,10 +526,10 @@ export const render = ({ output, error }) => {
           <div style={{ ...S.panel, flex: "0 0 112px" }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[02]</span>
+                <span style={S.idx}>┌─[02]</span>
                 <span style={S.pTitle}>fasting · 17:7</span>
               </div>
-              <span style={S.badge}>{isEating ? "EATING" : "FASTING"}</span>
+              <span style={S.badge}>STATE:{isEating ? "EATING" : "FASTING"}</span>
             </div>
             <div style={S.fastRow}>
               <span style={{ color: isEating ? "#58a6ff" : "#3fb950", fontWeight: 700, fontSize: "14px" }}>
@@ -535,24 +547,25 @@ export const render = ({ output, error }) => {
           <div style={{ ...S.panel, flex: "0 0 182px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[03]</span>
+                <span style={S.idx}>┌─[03]</span>
                 <span style={S.pTitle}>markets</span>
               </div>
-              <span style={S.badge}>{fx ? `USD ₩${Math.round(fx.price).toLocaleString()}` : "FX --"}</span>
+              <span style={S.badge}>{fx ? `FX ₩${Math.round(fx.price).toLocaleString()}` : "FX --"}</span>
             </div>
             <div style={S.listBody}>
               {stocks.length === 0 ? (
-                <div style={S.lineRow}><span style={S.muted}>loading tickers...</span></div>
+                <div style={S.lineRow}><span style={S.muted}>fetching tickers...</span></div>
               ) : (
                 stocks.map((st, i) => {
                   const up = st.chg >= 0;
-                  const pStr = st.cur === "₩" ? `${Math.round(st.price).toLocaleString()}원` : `$${st.price.toFixed(2)}`;
+                  const pStr = st.cur === "₩" ? `₩${Math.round(st.price).toLocaleString()}` : `$${st.price.toFixed(2)}`;
                   const cStr = `${up ? "+" : ""}${st.chg.toFixed(2)}%`;
                   return (
                     <div key={i} style={S.lineRow} onClick={() => run(`open "https://finance.yahoo.com/quote/${st.sym}"`)}>
                       <span style={{ color: "#e6edf3", fontWeight: 600, width: "68px", flexShrink: 0 }}>{st.name}</span>
+                      <span style={{ color: up ? "#3fb950" : "#ff7b72", fontSize: "10px", letterSpacing: "0.5px" }}>{sparkline(st.hist)}</span>
                       <span style={{ color: "#c9d1d9", flex: 1, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{pStr}</span>
-                      <span style={{ color: up ? "#3fb950" : "#ff7b72", fontWeight: 700, width: "64px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cStr}</span>
+                      <span style={{ color: up ? "#3fb950" : "#ff7b72", fontWeight: 700, width: "60px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cStr}</span>
                     </div>
                   );
                 })
@@ -564,7 +577,7 @@ export const render = ({ output, error }) => {
           <div style={{ ...S.panel, flex: "0 0 162px" }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[04]</span>
+                <span style={S.idx}>┌─[04]</span>
                 <span style={S.pTitle} onClick={() => run('open -a "Reminders"')}>reminders</span>
               </div>
               <span style={S.badge}>{rem.total} OPEN</span>
@@ -587,7 +600,7 @@ export const render = ({ output, error }) => {
           <div style={{ ...S.panel, flex: 1 }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[05]</span>
+                <span style={S.idx}>┌─[05]</span>
                 <span style={S.pTitle}>tech.log</span>
               </div>
               <span style={S.badge}>200 OK</span>
@@ -609,26 +622,26 @@ export const render = ({ output, error }) => {
           <div style={{ ...S.panel, flex: "0 0 172px" }} onClick={() => run('open "https://weather.naver.com/"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[06]</span>
+                <span style={S.idx}>┌─[06]</span>
                 <span style={S.pTitle}>weather</span>
               </div>
               <span style={S.badge}>HANAM</span>
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: "10px" }}>
-              <span style={{ fontSize: "26px", fontWeight: 700, color: "#e6edf3" }}>{curW.temp_C || "--"}°</span>
-              <span style={S.muted}>체감 {curW.FeelsLikeC || "--"}° · 습도 {curW.humidity || "--"}%</span>
+              <span style={{ fontSize: "26px", fontWeight: 700, color: "#e6edf3" }}>{curW.temp_C || "--"}°C</span>
+              <span style={S.muted}>FEELS {curW.FeelsLikeC || "--"}° · HUM {curW.humidity || "--"}%</span>
             </div>
             <div style={S.listBody}>
               {wDays.slice(0, 3).map((wd, i) => (
                 <div key={i} style={S.lineRow}>
-                  <span style={{ ...S.muted, width: "36px" }}>{["오늘", "내일", "모레"][i]}</span>
-                  <span style={{ color: "#c9d1d9", flex: 1 }}>{wd.mintempC}° / {wd.maxtempC}°</span>
+                  <span style={{ ...S.muted, width: "36px" }}>{["D+0", "D+1", "D+2"][i]}</span>
+                  <span style={{ color: "#c9d1d9", flex: 1 }}>{wd.mintempC}°C / {wd.maxtempC}°C</span>
                 </div>
               ))}
             </div>
             <div style={S.footLine}>
               <span style={S.muted}>PM2.5 {pm25 !== null ? pm25 : "--"}</span>
-              <span style={{ color: pmColor, fontWeight: 700, fontSize: "10.5px" }}>{pm25 === null ? "--" : pm25 <= 15 ? "좋음" : pm25 <= 35 ? "보통" : "나쁨"}</span>
+              <span style={{ color: pmColor, fontWeight: 700, fontSize: "10.5px" }}>{pm25 === null ? "[--]" : pm25 <= 15 ? "[GOOD]" : pm25 <= 35 ? "[MOD]" : "[BAD]"}</span>
             </div>
           </div>
 
@@ -636,7 +649,7 @@ export const render = ({ output, error }) => {
           <div style={{ ...S.panel, flex: 1.25 }} onClick={() => run('open -a "Activity Monitor"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[07]</span>
+                <span style={S.idx}>┌─[07]</span>
                 <span style={S.pTitle}>btop · net</span>
               </div>
               <span style={S.muted}>{sys.lip || "-"}</span>
@@ -652,7 +665,7 @@ export const render = ({ output, error }) => {
               ))}
               <div style={S.secMini}>── sys.meta</div>
               <div style={S.lineRow}><span style={S.muted}>SWAP</span><span style={S.lineTxt}>{sys.swap || "0M"}</span><span style={S.muted}>UP {sys.up || "-"}</span></div>
-              <div style={S.lineRow}><span style={S.muted}>BATT</span><span style={S.lineTxt}>{sys.chrg === "1" ? "⚡" : ""}{sys.batt || "--"}% ({sys.cycles || "-"}cy)</span></div>
+              <div style={S.lineRow}><span style={S.muted}>BATT</span><span style={S.lineTxt}>{sys.chrg === "1" ? "AC:" : ""}{sys.batt || "--"}% ({sys.cycles || "-"}cy)</span></div>
             </div>
             <div style={S.footLine}>
               <span style={S.muted}>PING 8.8.8.8</span>
@@ -664,14 +677,14 @@ export const render = ({ output, error }) => {
           <div style={{ ...S.panel, flex: 1 }} onClick={() => run('open -a "Terminal"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
-                <span style={S.idx}>[08]</span>
+                <span style={S.idx}>┌─[08]</span>
                 <span style={S.pTitle}>tty0</span>
               </div>
-              <span style={S.badge}>● LIVE</span>
+              <span style={S.badge}>LIVE</span>
             </div>
             <div style={S.listBody}>
               {hist.slice(-4).map((h, i) => (
-                <div key={`h-${i}`} style={S.lineRow}><span style={S.idx}>$</span><span style={S.lineTxt}>{h}</span></div>
+                <div key={`h-${i}`} style={S.lineRow}><span style={S.idx}>{sys.ts || "--"} $</span><span style={S.lineTxt}>{h}</span></div>
               ))}
               {bg.slice(0, 4).map((p, i) => (
                 <div key={`p-${i}`} style={S.lineRow}><span style={S.muted}>[SYS]</span><span style={S.lineTxt}>{p}</span></div>
@@ -732,9 +745,9 @@ const S = {
   },
   col: { display: "flex", flexDirection: "column", gap: "8px", minHeight: 0, minWidth: 0 },
   panel: {
-    background: "rgba(10, 14, 20, 0.88)",
-    border: "1px solid rgba(255, 255, 255, 0.18)",
-    borderRadius: "8px",
+    background: "rgba(10, 14, 20, 0.90)",
+    border: "1px solid rgba(63, 185, 80, 0.28)",
+    borderRadius: "2px",
     padding: "10px 13px",
     display: "flex",
     flexDirection: "column",
@@ -799,9 +812,9 @@ const S = {
   promptFoot: { fontSize: "10.5px", color: "#8b949e", cursor: "pointer", paddingTop: "4px" },
   tmuxBar: {
     gridColumn: "1 / -1",
-    background: "rgba(10, 14, 20, 0.92)",
-    border: "1px solid rgba(255, 255, 255, 0.18)",
-    borderRadius: "8px",
+    background: "rgba(10, 14, 20, 0.94)",
+    border: "1px solid rgba(63, 185, 80, 0.28)",
+    borderRadius: "2px",
     padding: "0 12px 0 0",
     display: "flex",
     alignItems: "center",
