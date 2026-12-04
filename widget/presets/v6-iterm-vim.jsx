@@ -552,8 +552,8 @@ function DashboardView({ output, error }) {
   const todayShiftTxt = todayCouple.length
     ? todayCouple.map((p) => `${p.color === "#79c0ff" ? "L" : "R"}:${p.label}`).join(" · ")
     : "TODAY: OFF";
-  const winBg = dimMode ? "rgba(22, 23, 26, 0.84)" : "rgba(24, 25, 28, 0.96)";
-  const rightBg = dimMode ? "rgba(38, 40, 46, 0.84)" : "rgba(38, 40, 46, 0.96)";
+  const winBg = dimMode ? "rgba(35, 37, 42, 0.84)" : "rgba(35, 37, 42, 0.96)";
+  const rightBg = dimMode ? "rgba(18, 19, 22, 0.88)" : "rgba(18, 19, 22, 0.97)";
 
   return (
     <div style={{ ...S.win, background: winBg }}>
@@ -841,8 +841,8 @@ const S = {
   winTitle: { color: "#b5b5b8", fontSize: "11.5px", fontWeight: 600, textAlign: "center" },
   titleRight: { display: "flex", gap: "10px", fontSize: "11px", flex: 1, justifyContent: "flex-end" },
   tabBar: { height: "24px", background: "#232325", borderBottom: "1px solid #141416", display: "flex", fontSize: "11px", flexShrink: 0 },
-  tabActive: { flex: 1, background: "#18191c", color: "#d8dee9", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", borderRight: "1px solid #38383a", cursor: "pointer" },
-  tabInactive: { flex: 1, background: "#26282e", color: "#8e8e93", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", cursor: "pointer" },
+  tabActive: { flex: 1, background: "#23252a", color: "#a0a5af", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", borderRight: "1px solid #38383a", cursor: "pointer" },
+  tabInactive: { flex: 1, background: "#121316", color: "#e1e6f0", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", cursor: "pointer" },
   panes: { flex: 1, display: "flex", minHeight: 0 },
   leftPane: { width: "50%", display: "flex", flexDirection: "column", borderRight: "1px solid #38383a", padding: "10px 14px 0", boxSizing: "border-box", minHeight: 0 },
   rightPane: { width: "50%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "10px 14px 8px", boxSizing: "border-box", minHeight: 0, gap: "8px" },
