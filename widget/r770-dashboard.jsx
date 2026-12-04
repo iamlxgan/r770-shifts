@@ -44,8 +44,9 @@ if [ "$NEED_SLOW" -eq 1 ]; then
     }
     function decodeHtml(s) {
       return String(s || "")
-        .replace(/&#039;|&#39;|&apos;/g, "\\x27")
-        .replace(/&quot;/g, "\\"")
+        .replace(/&#039;|&#39;|&apos;/g, String.fromCharCode(39))
+        .replace(/&quot;/g, String.fromCharCode(34))
+        .replace(/&#36;/g, "$")
         .replace(/&amp;/g, "&")
         .replace(/&lt;/g, "<")
         .replace(/&gt;/g, ">");
@@ -147,7 +148,7 @@ GPU=$(ioreg -r -d 1 -w 0 -c "IOAccelerator" 2>/dev/null | tr ',' '\n' | grep '"D
 [ -z "$GPU" ] && GPU="0"
 TOTAL_MEM=$(sysctl -n hw.memsize 2>/dev/null)
 PSZ=$(pagesize 2>/dev/null || echo 16384)
-MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" -v ps="$PSZ" '/Pages active:/{gsub(/\./,"",$NF);a=$NF} /Pages wired down:/{gsub(/\./,"",$NF);w=$NF} /Pages occupied by compressor:/{gsub(/\./,"",$NF);c=$NF} END{used=(a+w+c)*ps/1073741824; tot=total/1073741824; pct=(tot>0)?(used/tot*100):0; printf "%.1f/%.0fG|%.0f", used, tot, pct}')
+MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" -v ps="$PSZ" '/Pages active:/{gsub(/[^0-9]/,"",$NF);a=$NF} /Pages wired down:/{gsub(/[^0-9]/,"",$NF);w=$NF} /Pages occupied by compressor:/{gsub(/[^0-9]/,"",$NF);c=$NF} END{used=(a+w+c)*ps/1073741824; tot=total/1073741824; pct=(tot>0)?(used/tot*100):0; printf "%.1f/%.0fG|%.0f", used, tot, pct}')
 DISK_INFO=$(df -H /System/Volumes/Data 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); printf "%s/%s|%s", $3, $2, $5}')
 [ -z "$DISK_INFO" ] && DISK_INFO=$(df -H / 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); printf "%s/%s|%s", $3, $2, $5}')
 SWAP=$(sysctl -n vm.swapusage 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="used") print $(i+2)}')
@@ -225,6 +226,24 @@ export const className = `
 const DAYS_EN = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DOW_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DEFAULT_COLORS = {
+  logan: "#79c0ff",
+  lilly: "#ff7b72",
+  hanna: "#4ade80",
+  cindy: "#e3b341",
+  boris: "#d2a8ff",
+  mia: "#ffa657",
+  scarlett: "#a5d6ff",
+};
+
+function findGroup(name, myGroups) {
+  const low = String(name || "").toLowerCase();
+  for (const g of Object.keys(myGroups || {})) {
+    const arr = Array.isArray(myGroups[g]) ? myGroups[g] : [];
+    if (arr.some((x) => String(x || "").toLowerCase() === low)) return g;
+  }
+  return low || "other";
+}
 
 function pad(n) { return String(n).padStart(2, "0"); }
 function fmtKey(y, m, d) { return `${y}-${pad(m + 1)}-${pad(d)}`; }
@@ -534,7 +553,7 @@ export const render = ({ output, error }) => {
                       const dTag = dDiff === 0 ? "D+0" : dDiff > 0 ? `D+${dDiff}` : "RUN";
                       return (
                         <div key={i} style={S.evRow} onClick={() => run('open -a Calendar')}>
-                          <span style={{ color: dDiff <= 1 ? "#4ade80" : "#9da7b3", fontWeight: 700, width: "32px", flexShrink: 0 }}>[{dTag}]</span>
+                          <span style={{ color: dDiff <= 1 ? "#4ade80" : "#9da7b3", fontWeight: 700, minWidth: "48px", flexShrink: 0 }}>[{dTag}]</span>
                           <span style={S.evTitle}>{ev.title}</span>
                           <span style={S.muted}>{ev.start.slice(5)}</span>
                         </div>
@@ -679,8 +698,8 @@ export const render = ({ output, error }) => {
               </div>
               {procs.slice(0, 3).map((p, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: "10.5px", color: "#9da7b3" }}>
-                  <span style={{ color: "#e6edf3", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "240px" }}>{p.pid ? `${p.pid} ` : ""}{p.cmd}</span>
-                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.cpu}% · {p.mem}%</span>
+                  <span style={{ color: "#e6edf3", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "230px" }}>{p.pid ? `${p.pid} ` : ""}{p.cmd}</span>
+                  <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>{p.cpu}% · {p.mem}%</span>
                 </div>
               ))}
             </div>
@@ -720,11 +739,11 @@ export const render = ({ output, error }) => {
             <span style={S.tmuxSess}>iamlxgan@mac</span>
             <span style={S.tmuxAct} onClick={() => run('open -a Calendar')}>0:cal*</span>
             <span style={S.tmuxTab} onClick={() => run('open "https://iamlxgan.github.io/r770-shifts/?my=logan"')}>1:shifts</span>
-            <span style={S.tmuxTab} onClick={() => run('open -a "Reminders"')}>2:rem</span>
-            <span style={S.tmuxTab} onClick={() => run('open -a "Activity Monitor"')}>3:btop</span>
-            <span style={S.tmuxTab} onClick={() => run('open -a Terminal')}>4:tty0</span>
-            <span style={S.tmuxTab} onClick={() => run('open -a Finder')}>5:finder</span>
-            <span style={S.tmuxTab} onClick={() => run('open "x-apple.systempreferences:"')}>6:settings</span>
+            <span style={S.tmuxTab} onClick={() => run('open "https://weather.naver.com"')}>2:weather</span>
+            <span style={S.tmuxTab} onClick={() => run('open "https://news.ycombinator.com"')}>3:tech.log</span>
+            <span style={S.tmuxTab} onClick={() => run('open -a "Activity Monitor"')}>4:btop</span>
+            <span style={S.tmuxTab} onClick={() => run('open -a Terminal')}>5:tty0</span>
+            <span style={S.tmuxTab} onClick={() => run('open -a "Reminders"')}>6:rem</span>
           </div>
           <div style={S.tmuxRight}>
             <span style={{ color: "#4ade80" }}>●</span>
