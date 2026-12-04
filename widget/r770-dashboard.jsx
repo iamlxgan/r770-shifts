@@ -544,8 +544,9 @@ export const render = ({ output, error }) => {
 
         {/* CENTER COL */}
         <div style={S.col}>
+          <div style={{ flex: 1.55, display: "flex", flexDirection: "column", gap: "8px", minHeight: 0 }}>
           {/* [02] FASTING */}
-          <div style={{ ...S.panel, flex: "0 0 112px" }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
+          <div style={{ ...S.panel, flex: 1.05 }} onClick={() => run('open "https://iamlxgan.github.io/24-7/"')}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[02]</span>
@@ -566,7 +567,7 @@ export const render = ({ output, error }) => {
           </div>
 
           {/* [03] MARKETS */}
-          <div style={{ ...S.panel, flex: "0 0 182px" }}>
+          <div style={{ ...S.panel, flex: 1.75 }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[03]</span>
@@ -596,7 +597,7 @@ export const render = ({ output, error }) => {
           </div>
 
           {/* [04] REMINDERS */}
-          <div style={{ ...S.panel, flex: "0 0 162px" }}>
+          <div style={{ ...S.panel, flex: 1.45 }}>
             <div style={S.pHead}>
               <div style={S.pLeft}>
                 <span style={S.idx}>┌─[04]</span>
@@ -616,6 +617,7 @@ export const render = ({ output, error }) => {
             <div style={S.promptFoot} onClick={addReminder}>
               <span style={S.idx}>iamlxgan@mac</span>:<span style={{ color: "#60a5fa" }}>~/todo</span>$ + add █
             </div>
+          </div>
           </div>
 
           {/* [05] TECH.LOG */}
