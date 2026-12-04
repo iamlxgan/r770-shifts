@@ -215,7 +215,7 @@ export const className = `
   right: 16px;
   bottom: 84px;
   font-family: "SF Mono", "JetBrains Mono", Menlo, Monaco, "Courier New", monospace;
-  color: #c9d1d9;
+  color: #f1f5f9;
   user-select: none;
   -webkit-font-smoothing: antialiased;
 `;
@@ -275,7 +275,7 @@ let lastGoodRoot = null;
 export const render = ({ output, error }) => {
   if (error) {
     return (
-      <div style={{ padding: "16px", background: "rgba(10,14,20,0.9)", color: "#ff7b72", borderRadius: "8px", border: "1px solid #ff7b72", fontSize: "12px" }}>
+      <div style={{ padding: "16px", background: "rgba(10,14,20,0.9)", color: "#ff8a80", borderRadius: "8px", border: "1px solid #ff8a80", fontSize: "12px" }}>
         ERR: {String(error)}
       </div>
     );
@@ -410,7 +410,7 @@ export const render = ({ output, error }) => {
   const curW = (wttr && wttr.current_condition && wttr.current_condition[0]) || {};
   const wDays = (wttr && wttr.weather) || [];
   const pm25 = aq && aq.current && aq.current.pm2_5 !== undefined ? Math.round(Number(aq.current.pm2_5)) : null;
-  const pmColor = pm25 === null ? "#6e7681" : pm25 <= 15 ? "#3fb950" : pm25 <= 35 ? "#58a6ff" : "#ff7b72";
+  const pmColor = pm25 === null ? "#a8b3c2" : pm25 <= 15 ? "#4ade80" : pm25 <= 35 ? "#60a5fa" : "#ff8a80";
 
   const memParts = (sys.mem || "0/0G|0").split("|");
   const diskParts = (sys.disk || "0/0|0").split("|");
@@ -451,14 +451,14 @@ export const render = ({ output, error }) => {
                       const rT = rS && rS.type === "work" ? rS.start.replace(":", "") : "";
                       const sRows = [];
                       if (lT && rT) {
-                        if (lT <= rT) { sRows.push({ t: lT, c: "#58a6ff" }); sRows.push({ t: rT, c: "#ff7b72" }); }
-                        else { sRows.push({ t: rT, c: "#ff7b72" }); sRows.push({ t: lT, c: "#58a6ff" }); }
-                      } else if (lT) sRows.push({ t: lT, c: "#58a6ff" });
-                      else if (rT) sRows.push({ t: rT, c: "#ff7b72" });
+                        if (lT <= rT) { sRows.push({ t: lT, c: "#60a5fa" }); sRows.push({ t: rT, c: "#ff8a80" }); }
+                        else { sRows.push({ t: rT, c: "#ff8a80" }); sRows.push({ t: lT, c: "#60a5fa" }); }
+                      } else if (lT) sRows.push({ t: lT, c: "#60a5fa" });
+                      else if (rT) sRows.push({ t: rT, c: "#ff8a80" });
                       return (
                         <div key={c} style={S.dayCell} onClick={() => openCalDate(year, month, day)}>
                           <div style={{ ...S.dayNumWrap, ...(fam ? S.famBg : {}), ...(isToday ? S.todayBg : {}) }}>
-                            <span style={{ ...S.dayNum, color: isToday ? "#0b1116" : "#e6edf3" }}>{day}</span>
+                            <span style={{ ...S.dayNum, color: isToday ? "#0b1116" : "#ffffff" }}>{day}</span>
                             {(dt.per || dt.wrk || dt.fam || dt.blg) && <span style={S.miniDot} />}
                           </div>
                           <div style={S.shiftBox}>
@@ -503,14 +503,14 @@ export const render = ({ output, error }) => {
               {shiftDays.map((sd, idx) => (
                 <div key={idx} style={{ ...S.sCol, ...(idx === 0 ? S.sColToday : {}) }}>
                   <div style={S.sHead}>
-                    <span style={{ color: idx === 0 ? "#3fb950" : "#6e7681" }}>{sd.dow}</span>
-                    <span style={{ color: "#e6edf3", fontWeight: 700 }}>{sd.dateNum}</span>
+                    <span style={{ color: idx === 0 ? "#4ade80" : "#a8b3c2" }}>{sd.dow}</span>
+                    <span style={{ color: "#ffffff", fontWeight: 700 }}>{sd.dateNum}</span>
                   </div>
                   <div style={S.sList}>
                     {sd.list.slice(0, 8).map((item, j) => (
                       <div key={j} style={S.sItem}>
-                        <span style={{ color: "#6e7681" }}>{item.time.replace(":", "")}</span>
-                        <span style={{ color: "#c9d1d9", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
+                        <span style={{ color: "#a8b3c2" }}>{item.time.replace(":", "")}</span>
+                        <span style={{ color: "#f1f5f9", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
                       </div>
                     ))}
                   </div>
@@ -532,13 +532,13 @@ export const render = ({ output, error }) => {
               <span style={S.badge}>STATE:{isEating ? "EATING" : "FASTING"}</span>
             </div>
             <div style={S.fastRow}>
-              <span style={{ color: isEating ? "#58a6ff" : "#3fb950", fontWeight: 700, fontSize: "14px" }}>
+              <span style={{ color: isEating ? "#60a5fa" : "#4ade80", fontWeight: 700, fontSize: "14px" }}>
                 {remH}h {pad(remM)}m left
               </span>
               <span style={S.muted}>WINDOW 12:00~19:00 · {loganKcal} kcal</span>
             </div>
             <div style={S.monoBar}>
-              <span style={{ color: isEating ? "#58a6ff" : "#3fb950" }}>{asciiBar(fastPct, 26)}</span>
+              <span style={{ color: isEating ? "#60a5fa" : "#4ade80" }}>{asciiBar(fastPct, 26)}</span>
               <span style={S.muted}> {Math.round(fastPct)}%</span>
             </div>
           </div>
@@ -562,10 +562,10 @@ export const render = ({ output, error }) => {
                   const cStr = `${up ? "+" : ""}${st.chg.toFixed(2)}%`;
                   return (
                     <div key={i} style={S.lineRow} onClick={() => run(`open "https://finance.yahoo.com/quote/${st.sym}"`)}>
-                      <span style={{ color: "#e6edf3", fontWeight: 600, width: "68px", flexShrink: 0 }}>{st.name}</span>
-                      <span style={{ color: up ? "#3fb950" : "#ff7b72", fontSize: "10px", letterSpacing: "0.5px" }}>{sparkline(st.hist)}</span>
-                      <span style={{ color: "#c9d1d9", flex: 1, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{pStr}</span>
-                      <span style={{ color: up ? "#3fb950" : "#ff7b72", fontWeight: 700, width: "60px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cStr}</span>
+                      <span style={{ color: "#ffffff", fontWeight: 600, width: "68px", flexShrink: 0 }}>{st.name}</span>
+                      <span style={{ color: up ? "#4ade80" : "#ff8a80", fontSize: "12px", letterSpacing: "0.5px" }}>{sparkline(st.hist)}</span>
+                      <span style={{ color: "#f1f5f9", flex: 1, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{pStr}</span>
+                      <span style={{ color: up ? "#4ade80" : "#ff8a80", fontWeight: 700, width: "60px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cStr}</span>
                     </div>
                   );
                 })
@@ -592,7 +592,7 @@ export const render = ({ output, error }) => {
               ))}
             </div>
             <div style={S.promptFoot} onClick={addReminder}>
-              <span style={S.idx}>iamlxgan@mac</span>:<span style={{ color: "#58a6ff" }}>~/todo</span>$ + add █
+              <span style={S.idx}>iamlxgan@mac</span>:<span style={{ color: "#60a5fa" }}>~/todo</span>$ + add █
             </div>
           </div>
 
@@ -608,7 +608,7 @@ export const render = ({ output, error }) => {
             <div style={S.listBody}>
               {feed.slice(0, 8).map((f, i) => (
                 <div key={i} style={S.lineRow} onClick={() => f.url && run(`open "${f.url.replace(/"/g, '\\"')}"`)}>
-                  <span style={{ color: f.tag === "APPLE" ? "#58a6ff" : f.tag === "KR" ? "#d29922" : "#3fb950", fontWeight: 700, flexShrink: 0 }}>[{f.tag}]</span>
+                  <span style={{ color: f.tag === "APPLE" ? "#60a5fa" : f.tag === "KR" ? "#d29922" : "#4ade80", fontWeight: 700, flexShrink: 0 }}>[{f.tag}]</span>
                   <span style={S.lineTxt}>{f.title}</span>
                 </div>
               ))}
@@ -628,20 +628,20 @@ export const render = ({ output, error }) => {
               <span style={S.badge}>HANAM</span>
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: "10px" }}>
-              <span style={{ fontSize: "26px", fontWeight: 700, color: "#e6edf3" }}>{curW.temp_C || "--"}°C</span>
+              <span style={{ fontSize: "26px", fontWeight: 700, color: "#ffffff" }}>{curW.temp_C || "--"}°C</span>
               <span style={S.muted}>FEELS {curW.FeelsLikeC || "--"}° · HUM {curW.humidity || "--"}%</span>
             </div>
             <div style={S.listBody}>
               {wDays.slice(0, 3).map((wd, i) => (
                 <div key={i} style={S.lineRow}>
                   <span style={{ ...S.muted, width: "36px" }}>{["D+0", "D+1", "D+2"][i]}</span>
-                  <span style={{ color: "#c9d1d9", flex: 1 }}>{wd.mintempC}°C / {wd.maxtempC}°C</span>
+                  <span style={{ color: "#f1f5f9", flex: 1 }}>{wd.mintempC}°C / {wd.maxtempC}°C</span>
                 </div>
               ))}
             </div>
             <div style={S.footLine}>
               <span style={S.muted}>PM2.5 {pm25 !== null ? pm25 : "--"}</span>
-              <span style={{ color: pmColor, fontWeight: 700, fontSize: "10.5px" }}>{pm25 === null ? "[--]" : pm25 <= 15 ? "[GOOD]" : pm25 <= 35 ? "[MOD]" : "[BAD]"}</span>
+              <span style={{ color: pmColor, fontWeight: 700, fontSize: "11.5px" }}>{pm25 === null ? "[--]" : pm25 <= 15 ? "[GOOD]" : pm25 <= 35 ? "[MOD]" : "[BAD]"}</span>
             </div>
           </div>
 
@@ -656,9 +656,9 @@ export const render = ({ output, error }) => {
             </div>
             <div style={S.listBody}>
               <div style={S.lineRow}><span style={S.muted}>CPU</span><span style={S.idx}>{asciiBar(sys.cpu, 15)}</span><span>{sys.cpu || 0}%</span></div>
-              <div style={S.lineRow}><span style={S.muted}>GPU</span><span style={{ color: "#58a6ff" }}>{asciiBar(sys.gpu, 15)}</span><span>{sys.gpu || 0}%</span></div>
-              <div style={S.lineRow}><span style={S.muted}>RAM</span><span style={{ color: "#c9d1d9" }}>{asciiBar(memParts[1], 15)}</span><span>{memParts[0]}</span></div>
-              <div style={S.lineRow}><span style={S.muted}>SSD</span><span style={{ color: "#8b949e" }}>{asciiBar(diskParts[1], 15)}</span><span>{diskParts[0]}</span></div>
+              <div style={S.lineRow}><span style={S.muted}>GPU</span><span style={{ color: "#60a5fa" }}>{asciiBar(sys.gpu, 15)}</span><span>{sys.gpu || 0}%</span></div>
+              <div style={S.lineRow}><span style={S.muted}>RAM</span><span style={{ color: "#f1f5f9" }}>{asciiBar(memParts[1], 15)}</span><span>{memParts[0]}</span></div>
+              <div style={S.lineRow}><span style={S.muted}>SSD</span><span style={{ color: "#cbd5e1" }}>{asciiBar(diskParts[1], 15)}</span><span>{diskParts[0]}</span></div>
               <div style={S.secMini}>── top.proc</div>
               {tops.slice(0, 4).map((t, i) => (
                 <div key={i} style={S.lineRow}><span style={S.muted}>PROC</span><span style={S.lineTxt}>{t}</span></div>
@@ -690,7 +690,7 @@ export const render = ({ output, error }) => {
                 <div key={`p-${i}`} style={S.lineRow}><span style={S.muted}>[SYS]</span><span style={S.lineTxt}>{p}</span></div>
               ))}
               {socks.slice(0, 6).map((s, i) => (
-                <div key={`s-${i}`} style={S.lineRow}><span style={{ color: "#58a6ff" }}>[TCP]</span><span style={S.lineTxt}>{s}</span></div>
+                <div key={`s-${i}`} style={S.lineRow}><span style={{ color: "#60a5fa" }}>[TCP]</span><span style={S.lineTxt}>{s}</span></div>
               ))}
             </div>
             <div style={S.footLine}>
@@ -720,7 +720,7 @@ export const render = ({ output, error }) => {
               <span key={label} style={i === 0 ? S.tActive : S.tIdle} onClick={() => run(cmd)}>{label}</span>
             ))}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "10.5px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "11.5px" }}>
             <span style={S.muted}>LOAD {sys.load || "0.00"}</span>
             <span style={S.muted}>│</span>
             <span style={S.muted}>BAT {sys.chrg === "1" ? "⚡" : ""}{sys.batt || "--"}%</span>
@@ -734,7 +734,7 @@ export const render = ({ output, error }) => {
 };
 
 const S = {
-  shell: { width: "100%", height: "100%", boxSizing: "border-box" },
+  shell: { width: "100%", height: "100%", boxSizing: "border-box", fontWeight: 500 },
   grid: {
     display: "grid",
     gridTemplateColumns: "44fr 30fr 26fr",
@@ -745,8 +745,8 @@ const S = {
   },
   col: { display: "flex", flexDirection: "column", gap: "8px", minHeight: 0, minWidth: 0 },
   panel: {
-    background: "rgba(10, 14, 20, 0.90)",
-    border: "1px solid rgba(63, 185, 80, 0.28)",
+    background: "#05080d",
+    border: "1px solid rgba(74, 222, 128, 0.42)",
     borderRadius: "2px",
     padding: "10px 13px",
     display: "flex",
@@ -766,54 +766,54 @@ const S = {
     flexShrink: 0,
   },
   pLeft: { display: "flex", alignItems: "center", gap: "6px" },
-  idx: { fontSize: "11px", fontWeight: 700, color: "#3fb950" },
-  pTitle: { fontSize: "11px", fontWeight: 700, color: "#e6edf3", cursor: "pointer" },
+  idx: { fontSize: "12px", fontWeight: 700, color: "#4ade80" },
+  pTitle: { fontSize: "12px", fontWeight: 700, color: "#ffffff", cursor: "pointer" },
   badge: {
-    fontSize: "9.5px", fontWeight: 700, color: "#3fb950",
-    background: "rgba(63, 185, 80, 0.12)", border: "1px solid rgba(63, 185, 80, 0.32)",
+    fontSize: "11.5px", fontWeight: 700, color: "#4ade80",
+    background: "rgba(74, 222, 128, 0.16)", border: "1px solid rgba(74, 222, 128, 0.45)",
     padding: "1px 6px", borderRadius: "4px",
   },
-  btn: { fontSize: "11px", color: "#8b949e", cursor: "pointer", padding: "0 4px" },
-  nav: { fontSize: "13px", color: "#8b949e", cursor: "pointer", padding: "0 4px" },
-  monthTxt: { fontSize: "11px", fontWeight: 700, color: "#e6edf3" },
+  btn: { fontSize: "12px", color: "#cbd5e1", cursor: "pointer", padding: "0 4px" },
+  nav: { fontSize: "13px", color: "#cbd5e1", cursor: "pointer", padding: "0 4px" },
+  monthTxt: { fontSize: "12px", fontWeight: 700, color: "#ffffff" },
   calSplit: { display: "flex", gap: "12px", flex: 1, minHeight: 0 },
   calGridWrap: { flex: 1.5, display: "flex", flexDirection: "column", justifyContent: "space-between" },
-  dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", textAlign: "center", fontSize: "9.5px", color: "#6e7681", paddingBottom: "4px" },
+  dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", textAlign: "center", fontSize: "11.5px", color: "#a8b3c2", paddingBottom: "4px" },
   dowCell: { fontWeight: 600 },
   wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", flex: 1, borderTop: "1px solid rgba(255,255,255,0.06)" },
   dayCell: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", cursor: "pointer", padding: "4px 0 2px" },
   dayNumWrap: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "2px", padding: "1px 6px", borderRadius: "4px" },
   famBg: { background: "rgba(63, 185, 80, 0.25)" },
-  todayBg: { background: "#3fb950" },
-  dayNum: { fontSize: "11px", fontWeight: 700 },
-  miniDot: { width: "4px", height: "4px", borderRadius: "50%", background: "#3fb950" },
-  shiftBox: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1px", fontSize: "9px", lineHeight: 1.15, marginTop: "3px", minHeight: "20px" },
+  todayBg: { background: "#4ade80" },
+  dayNum: { fontSize: "12px", fontWeight: 700 },
+  miniDot: { width: "4px", height: "4px", borderRadius: "50%", background: "#4ade80" },
+  shiftBox: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1px", fontSize: "12px", lineHeight: 1.15, marginTop: "3px", minHeight: "20px" },
   agendaCol: { flex: 1, borderLeft: "1px solid rgba(255,255,255,0.08)", paddingLeft: "10px", display: "flex", flexDirection: "column", gap: "5px", overflow: "hidden" },
-  secLabel: { fontSize: "9.5px", fontWeight: 700, color: "#3fb950", marginBottom: "2px" },
-  evDone: { fontSize: "10px", color: "#6e7681", textDecoration: "line-through", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
-  evRow: { display: "flex", alignItems: "center", gap: "6px", fontSize: "10.5px", whiteSpace: "nowrap", overflow: "hidden" },
-  evDate: { color: "#3fb950", fontWeight: 600, flexShrink: 0 },
-  evTitle: { color: "#e6edf3", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
-  dBadge: { fontSize: "9px", color: "#8b949e", background: "rgba(255,255,255,0.06)", padding: "0 4px", borderRadius: "3px", flexShrink: 0 },
+  secLabel: { fontSize: "11.5px", fontWeight: 700, color: "#4ade80", marginBottom: "2px" },
+  evDone: { fontSize: "12px", color: "#a8b3c2", textDecoration: "line-through", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  evRow: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11.5px", whiteSpace: "nowrap", overflow: "hidden" },
+  evDate: { color: "#4ade80", fontWeight: 600, flexShrink: 0 },
+  evTitle: { color: "#ffffff", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
+  dBadge: { fontSize: "12px", color: "#cbd5e1", background: "rgba(255,255,255,0.06)", padding: "0 4px", borderRadius: "3px", flexShrink: 0 },
   shiftGrid: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "5px", flex: 1, minHeight: 0 },
   sCol: { background: "rgba(255,255,255,0.03)", borderRadius: "5px", padding: "5px 6px", display: "flex", flexDirection: "column", gap: "4px", overflow: "hidden" },
-  sColToday: { border: "1px solid rgba(63, 185, 80, 0.35)", background: "rgba(63, 185, 80, 0.06)" },
-  sHead: { display: "flex", justifyContent: "space-between", fontSize: "10px", borderBottom: "1px solid rgba(255,255,255,0.06)", paddingBottom: "3px" },
+  sColToday: { border: "1px solid rgba(74, 222, 128, 0.50)", background: "rgba(63, 185, 80, 0.06)" },
+  sHead: { display: "flex", justifyContent: "space-between", fontSize: "12px", borderBottom: "1px solid rgba(255,255,255,0.06)", paddingBottom: "3px" },
   sList: { display: "flex", flexDirection: "column", gap: "3px" },
-  sItem: { display: "flex", gap: "4px", fontSize: "10px", whiteSpace: "nowrap", overflow: "hidden" },
+  sItem: { display: "flex", gap: "4px", fontSize: "12px", whiteSpace: "nowrap", overflow: "hidden" },
   fastRow: { display: "flex", justifyContent: "space-between", alignItems: "baseline" },
-  monoBar: { fontSize: "11px", letterSpacing: "-0.3px" },
+  monoBar: { fontSize: "12px", letterSpacing: "-0.3px" },
   listBody: { flex: 1, display: "flex", flexDirection: "column", gap: "5px", overflow: "hidden" },
-  lineRow: { display: "flex", alignItems: "center", gap: "7px", fontSize: "10.5px", whiteSpace: "nowrap", overflow: "hidden", cursor: "pointer" },
-  lineTxt: { color: "#e6edf3", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
-  muted: { color: "#6e7681", fontSize: "10px", flexShrink: 0 },
-  secMini: { fontSize: "9.5px", color: "#6e7681", marginTop: "3px" },
-  footLine: { display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "5px", borderTop: "1px solid rgba(255,255,255,0.07)", fontSize: "10px" },
-  promptFoot: { fontSize: "10.5px", color: "#8b949e", cursor: "pointer", paddingTop: "4px" },
+  lineRow: { display: "flex", alignItems: "center", gap: "7px", fontSize: "11.5px", whiteSpace: "nowrap", overflow: "hidden", cursor: "pointer" },
+  lineTxt: { color: "#ffffff", flex: 1, overflow: "hidden", textOverflow: "ellipsis" },
+  muted: { color: "#a8b3c2", fontSize: "12px", flexShrink: 0 },
+  secMini: { fontSize: "11.5px", color: "#a8b3c2", marginTop: "3px" },
+  footLine: { display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "5px", borderTop: "1px solid rgba(255,255,255,0.07)", fontSize: "12px" },
+  promptFoot: { fontSize: "11.5px", color: "#cbd5e1", cursor: "pointer", paddingTop: "4px" },
   tmuxBar: {
     gridColumn: "1 / -1",
-    background: "rgba(10, 14, 20, 0.94)",
-    border: "1px solid rgba(63, 185, 80, 0.28)",
+    background: "#05080d",
+    border: "1px solid rgba(74, 222, 128, 0.42)",
     borderRadius: "2px",
     padding: "0 12px 0 0",
     display: "flex",
@@ -821,7 +821,7 @@ const S = {
     justifyContent: "space-between",
     overflow: "hidden",
   },
-  tmuxSess: { background: "#3fb950", color: "#0b1116", fontWeight: 700, fontSize: "10.5px", padding: "0 12px", height: "30px", display: "inline-flex", alignItems: "center", cursor: "pointer" },
-  tActive: { color: "#e6edf3", fontWeight: 700, fontSize: "10.5px", cursor: "pointer" },
-  tIdle: { color: "#6e7681", fontSize: "10.5px", cursor: "pointer" },
+  tmuxSess: { background: "#4ade80", color: "#0b1116", fontWeight: 700, fontSize: "11.5px", padding: "0 12px", height: "30px", display: "inline-flex", alignItems: "center", cursor: "pointer" },
+  tActive: { color: "#ffffff", fontWeight: 700, fontSize: "11.5px", cursor: "pointer" },
+  tIdle: { color: "#a8b3c2", fontSize: "11.5px", cursor: "pointer" },
 };
