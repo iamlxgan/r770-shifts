@@ -18,7 +18,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
     MKT_DIR="/tmp/r770-mkt"
     mkdir -p "$MKT_DIR"
     for sym in AAPL TSLA NVDA 005930.KS 000660.KS KRW=X; do
-      curl -sf -m 4 -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v8/finance/chart/$sym?interval=1d&range=7d" > "$MKT_DIR/$sym.json" 2>/dev/null &
+      curl -sf -m 4 -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v8/finance/chart/$sym?interval=1d&range=1mo" > "$MKT_DIR/$sym.json" 2>/dev/null &
     done
     wait
 
@@ -78,7 +78,7 @@ if [ "$NEED_SLOW" -eq 1 ]; then
           var p = Number(m.regularMarketPrice);
           var prev = closes.length >= 2 ? closes[closes.length - 2] : Number(m.chartPreviousClose || p);
           var chg = prev ? ((p - prev) / prev) * 100 : 0;
-          markets.push({ sym: tk[0], name: tk[1], cur: tk[2], price: p, chg: chg, hist: closes.slice(-6) });
+          markets.push({ sym: tk[0], name: tk[1], cur: tk[2], price: p, chg: chg, hist: closes.slice(-14) });
         }
       } catch (e) {}
     });
@@ -237,13 +237,35 @@ function dDayStr(todayKey, targetKey) {
   return "";
 }
 
-function sparkline(arr) {
-  if (!Array.isArray(arr) || arr.length === 0) return "------";
-  const blocks = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+function SparkSvg({ arr, up }) {
+  const stroke = up ? "#4ade80" : "#ff8a80";
+  const fill = up ? "rgba(74, 222, 128, 0.16)" : "rgba(255, 138, 128, 0.16)";
+  if (!Array.isArray(arr) || arr.length < 2) {
+    return (
+      <svg width="64" height="16" viewBox="0 0 64 16" style={{ flexShrink: 0, display: "block" }}>
+        <line x1="2" y1="8" x2="62" y2="8" stroke="rgba(255,255,255,0.25)" strokeWidth="1" strokeDasharray="2 2" />
+      </svg>
+    );
+  }
+  const w = 64, h = 16, px = 2, py = 2.5;
   const min = Math.min(...arr);
   const max = Math.max(...arr);
   const span = max - min || 1;
-  return arr.map((v) => blocks[Math.min(7, Math.max(0, Math.round(((v - min) / span) * 7)))]).join("");
+  const pts = arr.map((v, idx) => {
+    const x = px + (idx / (arr.length - 1)) * (w - px * 2);
+    const y = py + (1 - (v - min) / span) * (h - py * 2);
+    return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+  });
+  const linePts = pts.map(([x, y]) => `${x},${y}`).join(" ");
+  const areaPts = `${pts[0][0]},${h} ${linePts} ${pts[pts.length - 1][0]},${h}`;
+  const [lx, ly] = pts[pts.length - 1];
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ flexShrink: 0, display: "block" }}>
+      <polygon points={areaPts} fill={fill} />
+      <polyline points={linePts} fill="none" stroke={stroke} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={lx} cy={ly} r="2" fill={stroke} />
+    </svg>
+  );
 }
 
 function asciiBar(pct, len = 14) {
@@ -563,7 +585,7 @@ export const render = ({ output, error }) => {
                   return (
                     <div key={i} style={S.lineRow} onClick={() => run(`open "https://finance.yahoo.com/quote/${st.sym}"`)}>
                       <span style={{ color: "#ffffff", fontWeight: 600, width: "68px", flexShrink: 0 }}>{st.name}</span>
-                      <span style={{ color: up ? "#4ade80" : "#ff8a80", fontSize: "12px", letterSpacing: "0.5px" }}>{sparkline(st.hist)}</span>
+                      <SparkSvg arr={st.hist} up={up} />
                       <span style={{ color: "#f1f5f9", flex: 1, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{pStr}</span>
                       <span style={{ color: up ? "#4ade80" : "#ff8a80", fontWeight: 700, width: "60px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cStr}</span>
                     </div>
