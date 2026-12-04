@@ -562,7 +562,7 @@ export const render = ({ output, error }) => {
                   ) : (
                     upcomingEvents.slice(0, 4).map((ev, i) => {
                       const dDiff = Math.round((new Date(ev.start + "T00:00:00") - new Date(todayKey + "T00:00:00")) / 86400000);
-                      const dTag = dDiff === 0 ? "D+0" : dDiff > 0 ? `D+${dDiff}` : "RUN";
+                      const dTag = dDiff === 0 ? "D-DAY" : dDiff > 0 ? `D-${dDiff}` : "RUN";
                       return (
                         <div key={i} style={S.evRow} onClick={() => run('open -a Calendar')}>
                           <span style={{ color: dDiff <= 1 ? "#4ade80" : "#9da7b3", fontWeight: 700, minWidth: "48px", flexShrink: 0 }}>[{dTag}]</span>
