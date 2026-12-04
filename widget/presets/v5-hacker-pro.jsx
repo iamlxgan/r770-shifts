@@ -389,13 +389,6 @@ function DashboardView({ output, error }) {
   const todoCnt = Array.isArray(rem.todo) ? rem.todo.length : 0;
   const personalCnt = Array.isArray(rem.personal) ? rem.personal.length : 0;
   const remList = Array.isArray(rem[remTab]) ? rem[remTab] : [];
-  const filteredFeed = feedFilter === "ALL"
-    ? feed
-    : feed.filter((f) => (feedFilter === "HN" ? String(f.tag || "").startsWith("HN") : f.tag === feedFilter));
-  const todayCouple = coupleForDay(todayKey);
-  const todayShiftTxt = todayCouple.length
-    ? todayCouple.map((p) => `${p.color === "#79c0ff" ? "L" : "R"}:${p.label}`).join(" · ")
-    : "TODAY: OFF";
   const panelStyle = {
     ...S.panel,
     background: dimMode ? "rgba(10, 14, 20, 0.74)" : "rgba(10, 14, 20, 0.94)",
@@ -539,6 +532,13 @@ function DashboardView({ output, error }) {
     return { pid: parts[0] || "", cpu: parts[1] || "0", mem: parts[2] || "0", cmd: parts.slice(3).join(" ") || "" };
   }).filter((p) => p.cmd);
 
+  const filteredFeed = feedFilter === "ALL"
+    ? feed
+    : feed.filter((f) => (feedFilter === "HN" ? String(f.tag || "").startsWith("HN") : f.tag === feedFilter));
+  const todayCouple = coupleForDay(todayKey);
+  const todayShiftTxt = todayCouple.length
+    ? todayCouple.map((p) => `${p.color === "#79c0ff" ? "L" : "R"}:${p.label}`).join(" · ")
+    : "TODAY: OFF";
   const tmuxTime = `${pad(now.getHours())}:${pad(now.getMinutes())} · ${pad(now.getMonth() + 1)}/${pad(now.getDate())} ${["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][now.getDay()]}`;
 
   return (
