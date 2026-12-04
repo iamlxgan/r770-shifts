@@ -125,29 +125,35 @@ SLOW_JSON=$(cat "$SLOW_CACHE" 2>/dev/null || echo "{}")
 LOCAL_F="$HOME/Library/Application Support/Übersicht/family.json"
 F_LOCAL=$([ -f "$LOCAL_F" ] && cat "$LOCAL_F" || echo "{}")
 OFF=$(cat /tmp/r770-cal-offset 2>/dev/null || echo "0")
+REM_TAB=$(cat /tmp/r770-rem-tab 2>/dev/null || echo "todo")
 
 REM_JSON=$(osascript -l JavaScript -e '
 var app = Application("Reminders");
-var out = [];
+var todoOut = [];
+var personalOut = [];
 try {
   var lists = app.lists();
   for (var i = 0; i < lists.length; i++) {
     var l = lists[i]; var lname = l.name();
+    var low = String(lname || "").toLowerCase();
+    var target = (low === "to do") ? todoOut : (low === "personal") ? personalOut : null;
+    if (!target) continue;
     var items = l.reminders.whose({ completed: false })();
     for (var j = 0; j < items.length; j++) {
       var r = items[j]; var d = null;
       try { d = r.dueDate(); } catch (e) {}
-      out.push({
+      target.push({
         id: r.id(), name: r.name(), list: lname,
         dueTs: d ? d.getTime() : 9999999999999,
         dueStr: d ? (String(d.getMonth() + 1).padStart(2, "0") + "/" + String(d.getDate()).padStart(2, "0")) : ""
       });
     }
   }
-  out.sort(function(a, b) { return a.dueTs - b.dueTs; });
+  todoOut.sort(function(a, b) { return a.dueTs - b.dueTs; });
+  personalOut.sort(function(a, b) { return a.dueTs - b.dueTs; });
 } catch (e) {}
-JSON.stringify({ total: out.length, items: out.slice(0, 5) });
-' 2>/dev/null || echo '{"total":0,"items":[]}')
+JSON.stringify({ todo: todoOut.slice(0, 6), personal: personalOut.slice(0, 6) });
+' 2>/dev/null || echo '{"todo":[],"personal":[]}')
 
 CORES=$(sysctl -n hw.ncpu 2>/dev/null || echo 8)
 CPU=$(ps -A -o %cpu= 2>/dev/null | awk -v c="$CORES" '{s+=$1} END {printf "%.0f", s/c}')
@@ -204,14 +210,15 @@ JSON.stringify(s.split("\\n").map(function(x){return x.trim();}).filter(Boolean)
 [ -z "$SLOW_JSON" ] && SLOW_JSON="{}"
 [ -z "$F_LOCAL" ] && F_LOCAL="{}"
 [ -z "$OFF" ] && OFF="0"
-[ -z "$REM_JSON" ] && REM_JSON='{"total":0,"items":[]}'
+[ -z "$REM_TAB" ] && REM_TAB="todo"
+[ -z "$REM_JSON" ] && REM_JSON='{"todo":[],"personal":[]}'
 [ -z "$HIST" ] && HIST="[]"
 [ -z "$SOCKS" ] && SOCKS="[]"
 [ -z "$TOPS" ] && TOPS="[]"
 [ -z "$BGPROCS" ] && BGPROCS="[]"
 
-printf '{"slow":%s,"localFam":%s,"off":%s,"rem":%s,"sys":{"cpu":"%s","chist":"%s","cores":"%s","gpu":"%s","mem":"%s","disk":"%s","swap":"%s","batt":"%s","chrg":"%s","cycles":"%s","up":"%s","load":"%s","lip":"%s","ping":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s,"bg":%s}' \
-  "$SLOW_JSON" "$F_LOCAL" "$OFF" "$REM_JSON" \
+printf '{"slow":%s,"localFam":%s,"off":%s,"remTab":"%s","rem":%s,"sys":{"cpu":"%s","chist":"%s","cores":"%s","gpu":"%s","mem":"%s","disk":"%s","swap":"%s","batt":"%s","chrg":"%s","cycles":"%s","up":"%s","load":"%s","lip":"%s","ping":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s,"bg":%s}' \
+  "$SLOW_JSON" "$F_LOCAL" "$OFF" "$REM_TAB" "$REM_JSON" \
   "$CPU" "$HIST_C" "$CORES" "$GPU" "$MEM_INFO" "$DISK_INFO" "$SWAP" "$BATT" "$CHRG" "$CYCLES" "$UP" "$LOAD" "$LIP" "$PING" "$NOW_CLK" "$TS" \
   "$HIST" "$SOCKS" "$TOPS" "$BGPROCS"
 `;
@@ -311,8 +318,9 @@ function completeReminder(id) {
   run(`osascript -l JavaScript -e 'Application("Reminders").reminders.byId("${safeId}").completed = true;' 2>/dev/null; touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`);
 }
 
-function addReminder() {
-  run(`osascript -e 'tell application "System Events"' -e 'activate' -e 'set t to text returned of (display dialog "새 미리알림 (To Do)" default answer "" with title "Reminders" buttons {"취소", "추가"} default button "추가")' -e 'end tell' -e 'if t is not "" then' -e 'tell application "Reminders"' -e 'try' -e 'tell list "To Do" to make new reminder with properties {name:t}' -e 'on error' -e 'try' -e 'tell default list to make new reminder with properties {name:t}' -e 'on error' -e 'tell list 1 to make new reminder with properties {name:t}' -e 'end try' -e 'end try' -e 'end tell' -e 'end if' 2>/dev/null && sleep 0.3 && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`);
+function addReminder(listName) {
+  const ln = listName || "To Do";
+  run(`osascript -e 'tell application "System Events"' -e 'activate' -e 'set t to text returned of (display dialog "새 미리알림 (${ln})" default answer "" with title "Reminders" buttons {"취소", "추가"} default button "추가")' -e 'end tell' -e 'if t is not "" then' -e 'tell application "Reminders"' -e 'try' -e 'tell list "${ln}" to make new reminder with properties {name:t}' -e 'on error' -e 'try' -e 'tell default list to make new reminder with properties {name:t}' -e 'on error' -e 'tell list 1 to make new reminder with properties {name:t}' -e 'end try' -e 'end try' -e 'end tell' -e 'end if' 2>/dev/null && sleep 0.3 && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"`);
 }
 
 function openCalDate(y, m, d) {
@@ -356,7 +364,9 @@ export const render = ({ output, error }) => {
   const prefs = slow.prefs || {};
   const remoteEvs = (slow.fam && Array.isArray(slow.fam.events)) ? slow.fam.events : [];
   const localEvs = (root.localFam && Array.isArray(root.localFam.events)) ? root.localFam.events : [];
-  const rem = root.rem || { total: 0, items: [] };
+  const rem = root.rem || { todo: [], personal: [] };
+  const remTab = root.remTab === "personal" ? "personal" : "todo";
+  const remList = Array.isArray(rem[remTab]) ? rem[remTab] : [];
   const sys = root.sys || {};
   const wttr = slow.wttr || {};
   const aq = slow.aq || {};
@@ -574,18 +584,22 @@ export const render = ({ output, error }) => {
 
               <div style={S.halfCol}>
                 <div style={S.subHead}>
-                  <span style={S.techTag} onClick={() => run('open -a "Reminders"')}>[REMINDERS]</span>
-                  <span style={S.addBtn} onClick={addReminder}>[+ ADD]</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <span style={S.techTag} onClick={() => run('open -a "Reminders"')}>[REMINDERS]</span>
+                    <span style={{ cursor: "pointer", color: remTab === "todo" ? "#06080b" : "#9da7b3", background: remTab === "todo" ? "#4ade80" : "transparent", padding: "0 4px", borderRadius: "2px", fontWeight: 700 }} onClick={() => run('echo todo > /tmp/r770-rem-tab && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"')}>To Do</span>
+                    <span style={{ cursor: "pointer", color: remTab === "personal" ? "#06080b" : "#9da7b3", background: remTab === "personal" ? "#4ade80" : "transparent", padding: "0 4px", borderRadius: "2px", fontWeight: 700 }} onClick={() => run('echo personal > /tmp/r770-rem-tab && touch "$HOME/Library/Application Support/Übersicht/widgets/r770-dashboard.jsx"')}>Personal</span>
+                  </div>
+                  <span style={S.addBtn} onClick={() => addReminder(remTab === "personal" ? "Personal" : "To Do")}>[+ ADD]</span>
                 </div>
                 <div style={S.halfList}>
-                  {(rem.items || []).length === 0 ? (
+                  {remList.length === 0 ? (
                     <div style={S.muted}>all tasks clear</div>
                   ) : (
-                    (rem.items || []).slice(0, 4).map((r, i) => (
+                    remList.slice(0, 5).map((r, i) => (
                       <div key={r.id || i} style={S.evRow} onClick={() => r.id && completeReminder(r.id)}>
                         <span style={{ color: "#4ade80", flexShrink: 0 }}>[ ]</span>
                         <span style={S.evTitle}>{r.name}</span>
-                        <span style={S.muted}>{r.dueStr || r.list}</span>
+                        {r.dueStr && <span style={S.muted}>{r.dueStr}</span>}
                       </div>
                     ))
                   )}
