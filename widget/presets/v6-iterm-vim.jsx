@@ -109,7 +109,8 @@ if [ "$NEED_SLOW" -eq 1 ]; then
         var cm = readLocal("/tmp/r770-s/comm.xml");
         cm.split("<entry>").slice(1, 6).forEach(function(it) {
           var t = (it.match(/<title><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/title>/) || it.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/) || [])[1] || "";
-          var l = (it.match(/<link[^>]*href=['"]([^'"]+)['"]/) || [])[1] || "";
+          var l = (it.match(/<link[^>]*href=([^\\s>]+)/) || [])[1] || "";
+          if (l.length > 2) l = l.slice(1, -1);
           t = decodeHtml(t.replace(/<[^>]+>/g, "").replace(/\\s+/g, " ").trim());
           if (t) feed.push({ tag: "COMM", title: t, url: l.trim() });
         });
@@ -203,11 +204,11 @@ if [ -n "$RX_B" ] && [ -n "$TX_B" ]; then
 fi
 NOW_CLK=$(date "+%m/%d %a %H:%M KST")
 TS=$(date "+%H:%M:%S")
-MEMO_TXT=$(cat /tmp/r770-memo.txt 2>/dev/null | head -n 1 | tr '"' "'" | tr '\n' ' ')
+MEMO_TXT=$(cat /tmp/r770-memo.txt 2>/dev/null | head -n 1 | tr '"' ' ')
 POMO_END=$(cat /tmp/r770-pomo-end 2>/dev/null || echo 0)
 POMO_REM=$((POMO_END - NOW_SEC))
 [ "$POMO_REM" -lt 0 ] && POMO_REM=0
-CMD_OUT=$(cat /tmp/r770-cmd-out 2>/dev/null | head -n 1 | tr '"' "'" | tr '\n' ' ')
+CMD_OUT=$(cat /tmp/r770-cmd-out 2>/dev/null | head -n 1 | tr '"' ' ')
 HIST=$(tail -n 8 "$HOME/.zsh_history" 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | tail -n 4 | osascript -l JavaScript -e '
 ObjC.import("Foundation");
 var fh = $.NSFileHandle.fileHandleWithStandardInput;
