@@ -23,9 +23,9 @@ const AI_CONFIG = {
 const AI_ORDER = ["openai", "claude", "gemini"];
 
 const AI_META = {
-  openai: { label: "GPT", name: "OpenAI GPT", color: "#4ade80", url: "https://api.openai.com/v1/chat/completions", prefix: "sk-" },
-  claude: { label: "Claude", name: "Anthropic Claude", color: "#e3b341", url: "https://api.anthropic.com/v1/messages", prefix: "sk-ant-" },
-  gemini: { label: "Gemini", name: "Google Gemini", color: "#c586c0", url: "https://generativelanguage.googleapis.com/v1beta/models", prefix: "AIza / AQ." },
+  openai: { label: "GPT", name: "OpenAI GPT", color: "#4ade80", url: "https://api.openai.com/v1/chat/completions", keysUrl: "https://platform.openai.com/api-keys", prefix: "sk-" },
+  claude: { label: "Claude", name: "Anthropic Claude", color: "#e3b341", url: "https://api.anthropic.com/v1/messages", keysUrl: "https://console.anthropic.com/settings/keys", prefix: "sk-ant-" },
+  gemini: { label: "Gemini", name: "Google Gemini", color: "#c586c0", url: "https://generativelanguage.googleapis.com/v1beta/models", keysUrl: "https://aistudio.google.com/apikey", prefix: "AIza / AQ." },
 };
 
 const AI_KEY_HINT = "GPT(sk-) · Claude(sk-ant-) · Gemini(AIza / AQ.) 키를 AI_CONFIG.keys 에 넣으면 자동으로 켜집니다";
@@ -107,10 +107,10 @@ function aiTextOf(provider, j) {
 
 // ── 확인 필요한 일정 (탭1 오른쪽 아래 · 여기만 고치면 됩니다) ──
 const WATCHES = [
-  { date: "2026-12-08", title: "호반써밋 위례 접수" },
-  { date: "2026-12-11", title: "토레스 냉각팬 리콜" },
+  { date: "2026-12-08", title: "호반써밋 위례 접수", url: "https://zipdal.com/apt/2026950100" },
+  { date: "2026-12-11", title: "토레스 냉각팬 리콜", url: "https://www.car.go.kr" },
   { date: "2026-12-14", title: "속초 마리비스타" },
-  { date: "2026-12-16", title: "무대인사 응모" },
+  { date: "2026-12-16", title: "무대인사 응모", url: "https://x.com/ktstudiogenie/status/2129705191671017959" },
   { date: "2026-12-30", title: "신병 더 무비 개봉" },
 ];
 export const command = `
@@ -761,12 +761,6 @@ function addReminder(listName) {
   run(`osascript -e 'tell application "System Events"' -e 'activate' -e 'set t to text returned of (display dialog "새 미리알림 (${ln})" default answer "" with title "Reminders" buttons {"취소", "추가"} default button "추가")' -e 'end tell' -e 'if t is not "" then' -e 'tell application "Reminders"' -e 'try' -e 'tell list "${ln}" to make new reminder with properties {name:t}' -e 'on error' -e 'tell default list to make new reminder with properties {name:t}' -e 'on error' -e 'tell list 1 to make new reminder with properties {name:t}' -e 'end try' -e 'end try' -e 'end tell' -e 'end if' 2>/dev/null`);
 }
 
-function openCalDate(y, m, d) {
-  const ds = `${y}-${pad(m + 1)}-${pad(d)}`;
-  const sec = Math.floor((new Date(y, m, d, 9, 0, 0).getTime() - new Date(2001, 0, 1, 0, 0, 0).getTime()) / 1000);
-  run(`osascript -e 'tell application "System Events"' -e 'activate' -e 'set res to display dialog "${ds} 일정 추가" default answer "" with title "Calendar" buttons {"취소", "캘린더 열기", "추가"} default button "추가"' -e 'end tell' -e 'set btn to button returned of res' -e 'set t to text returned of res' -e 'if btn is "캘린더 열기" then' -e 'do shell script "open calshow:${sec}"' -e 'else if btn is "추가" and t is not "" then' -e 'set d0 to current date' -e 'set year of d0 to ${y}' -e 'set month of d0 to ${m + 1}' -e 'set day of d0 to ${d}' -e 'set time of d0 to 32400' -e 'set d1 to d0 + 3600' -e 'tell application "Calendar"' -e 'try' -e 'tell calendar "가족 일정" to make new event with properties {summary:t, start date:d0, end date:d1, allday event:true}' -e 'on error' -e 'tell calendar 1 to make new event with properties {summary:t, start date:d0, end date:d1, allday event:true}' -e 'end try' -e 'end tell' -e 'end if' 2>/dev/null`);
-}
-
 const DONE_KEY = "r770-v9-done";
 
 function readDoneLog() {
@@ -1359,7 +1353,8 @@ function DashboardView({ output }) {
 
   function toggleAiTarget(p) {
     if (aiReady.indexOf(p) < 0) {
-      setAiLog((l) => [...l.slice(-2), { q: `[${AI_META[p].label}]`, parts: [{ p, err: true, text: `key not set — AI_CONFIG.keys.${p}`, ms: 0 }], err: true, ms: 0 }]);
+      run(`open "${AI_META[p].keysUrl}"`);
+      setAiLog((l) => [...l.slice(-2), { q: `[${AI_META[p].label}]`, parts: [{ p, err: true, text: `key not set — AI_CONFIG.keys.${p} · 발급 페이지를 열었습니다`, ms: 0 }], err: true, ms: 0 }]);
       return;
     }
     if (globalThis.__V9_AI_TARGETS__) globalThis.__V9_AI_TARGETS__ = null;
@@ -1552,12 +1547,12 @@ function DashboardView({ output }) {
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <span style={S.ln}>10</span>
               <span style={S.indent1}><span style={S.jsKey}>calendar</span><span style={{ color: "#d4d4d4" }}>: &#123;</span></span>
-              <span style={S.vimMonth}>{MONTHS_SHORT[month]} {year}</span>
+              <span style={{ ...S.vimMonth, cursor: "pointer" }} title="Calendar.app 열기" onClick={() => run('open -a Calendar')}>{MONTHS_SHORT[month]} {year}</span>
               <span style={S.navBtn} onClick={() => setMonthOffset((m) => m - 1)}>{"[<]"}</span>
               <span style={S.navBtn} onClick={() => setMonthOffset((m) => m + 1)}>{"[>]"}</span>
               <span style={{ ...S.navBtn, color: "#c586c0" }} onClick={() => { setMonthOffset(0); reloadDash(); }}>[sync]</span>
             </div>
-            <span style={{ color: "#6a9955", fontSize: "11px" }}>// {todayShiftTxt}</span>
+            <span style={{ color: "#6a9955", fontSize: "11px", cursor: "pointer" }} title="Calendar.app 열기" onClick={() => run('open -a Calendar')}>// {todayShiftTxt}</span>
           </div>
 
           <div style={S.calGrid}>
@@ -1572,7 +1567,7 @@ function DashboardView({ output }) {
                   const dt = dotByDay[k] || {};
                   const pairs = coupleForDay(k);
                   return (
-                    <div key={c} style={{ ...S.dayCell, ...(isToday ? S.todayCell : {}) }} onClick={() => openCalDate(year, month, day)}>
+                    <div key={c} style={{ ...S.dayCell, ...(isToday ? S.todayCell : {}) }} title="Calendar.app 열기" onClick={() => run('open -a Calendar')}>
                       {(dt.todo || dt.blog) && (
                         <span style={{ position: "absolute", top: "2px", right: "3px", display: "flex", gap: "2px" }}>
                           {dt.todo && <span style={{ width: "3px", height: "3px", borderRadius: "50%", background: "#6a9955", opacity: 0.9 }} />}
@@ -1599,7 +1594,7 @@ function DashboardView({ output }) {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <span style={S.ln}>17</span>
-                <span style={S.indent1}><span style={S.jsKey}>reminders</span><span style={{ color: "#d4d4d4" }}>: [</span></span>
+                <span style={{ ...S.indent1, cursor: "pointer" }} title="Reminders.app 열기" onClick={() => run('open -a Reminders')}><span style={S.jsKey}>reminders</span><span style={{ color: "#d4d4d4" }}>: [</span></span>
                 <span style={{ cursor: "pointer", color: remTab === "todo" ? "#c586c0" : "#6b7280", fontWeight: 700 }} onClick={() => setRemTab("todo")}>
                   {remTab === "todo" ? `'ToDo(${todoCnt})'` : `ToDo(${todoCnt})`}
                 </span>
@@ -1637,7 +1632,7 @@ function DashboardView({ output }) {
               <div style={S.codeLine}><span style={S.ln}>23</span><span style={S.indent2}><span style={S.jsCmt}>// 예정된 항목 없음</span></span></div>
             ) : (
               watchRows.map((w, i) => (
-                <div key={i} style={S.codeRow} onClick={() => run('open -a Calendar')}>
+                <div key={i} style={S.codeRow} title={w.url || "Calendar.app 열기"} onClick={() => run(w.url ? `open "${w.url}"` : 'open -a Calendar')}>
                   <span style={S.ln}>{23 + i}</span>
                   <span style={{ ...S.indent2, color: w.diff <= 1 ? "#f48771" : w.diff <= 7 ? "#dcdcaa" : "#8e9aa7", width: "58px", flexShrink: 0, fontSize: "10.5px" }}>
                     {w.diff === 0 ? "D-DAY" : `D-${w.diff}`}
@@ -1666,7 +1661,7 @@ function DashboardView({ output }) {
         </div>
 
         <div style={S.termSec}>
-          <div style={S.termLine}>
+          <div style={{ ...S.termLine, cursor: "pointer" }} title="Weather.app 열기" onClick={() => run('open -a Weather')}>
             <span style={S.termFile}>weather.js:</span>{" "}
             <span style={{ color: "#d4d4d4", fontWeight: 700 }}>{slow.city || "HANAM"} {curW.temp_C || "--"}°C</span>{" "}
             <span style={{ color: "#8e8e93" }}>(L:{dayW.mintempC || "--"}° H:{dayW.maxtempC || "--"}° PM2.5:{pm25 !== null ? pm25 : "--"} {pmLabel})</span>
@@ -1682,7 +1677,7 @@ function DashboardView({ output }) {
         <div style={S.termSec}>
           <div style={S.termLine}>
             <span style={S.termFile}>news.log:</span>{" "}
-            <span style={{ color: "#8e8e93" }}>대한민국 헤드라인 · 연합뉴스</span>
+            <span style={{ color: "#8e8e93", cursor: "pointer" }} title="연합뉴스 열기" onClick={() => run('open "https://www.yna.co.kr"')}>대한민국 헤드라인 · 연합뉴스 ↗</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "3px", overflow: "hidden" }}>
             {krFeed.length === 0 ? (
@@ -1699,7 +1694,7 @@ function DashboardView({ output }) {
         <div style={S.termSec}>
           <div style={S.termLine}>
             <span style={S.termFile}>tech.log:</span>{" "}
-            <span style={{ color: "#8e8e93" }}>Apple · HN · 커뮤니티</span>
+            <span style={{ color: "#8e8e93", cursor: "pointer" }} title="MacRumors 열기" onClick={() => run('open "https://www.macrumors.com"')}>Apple · HN · 커뮤니티 ↗</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "3px", overflow: "hidden" }}>
             {techFeed.length === 0 ? (
@@ -1735,9 +1730,9 @@ function DashboardView({ output }) {
           ))}
         </div>
 
-        <div style={{ ...S.termSec, flex: "0 0 auto" }} onClick={() => run('open -a "Activity Monitor"')}>
+        <div style={{ ...S.termSec, flex: "0 0 auto" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div>
+            <div style={{ cursor: "pointer" }} title="활성 상태 보기 열기" onClick={() => run('open -a "Activity Monitor"')}>
               <span style={S.termFile}>btop:</span>{" "}
               <span style={{ color: "#8e8e93" }}>{sys.lip || "-"} · {sys.ping !== "--" ? `${sys.ping}ms` : "OFF"} · {sys.net || "↓0K ↑0K"} · BAT {sys.batt || "--"}%{sys.chrg === "1" ? " ⚡" : ""}</span>
             </div>
@@ -1856,7 +1851,7 @@ function DashboardView({ output }) {
         <div style={S.docHead}>
           <div style={{ display: "flex", alignItems: "baseline", gap: "10px" }}>
             <span style={S.docTitle}>02_calendar.ts</span>
-            <span style={S.docMeta}>// {MONTHS_EN[month]} {year} · 오늘 {todayShiftTxt}</span>
+            <span style={{ ...S.docMeta, cursor: "pointer" }} title="Calendar.app 열기" onClick={() => run('open -a Calendar')}>// {MONTHS_EN[month]} {year} · 오늘 {todayShiftTxt}</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "12px", fontSize: "11.5px" }}>
             <span style={S.navBtn} onClick={() => setMonthOffset((m) => m - 1)}>{"[<]"}</span>
@@ -1882,7 +1877,7 @@ function DashboardView({ output }) {
                   const pairs = coupleForDay(k);
                   const evs = evByDay[k] || [];
                   return (
-                    <div key={c} style={{ ...S.calCell, borderRight: "1px solid rgba(255,255,255,0.03)", background: isToday ? "rgba(197,134,192,0.07)" : "transparent" }} onClick={() => openCalDate(year, month, day)}>
+                    <div key={c} style={{ ...S.calCell, borderRight: "1px solid rgba(255,255,255,0.03)", background: isToday ? "rgba(197,134,192,0.07)" : "transparent" }} title="Calendar.app 열기" onClick={() => run('open -a Calendar')}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                         <span style={{ fontSize: "12px", fontWeight: isToday ? 700 : 500, color: isToday ? "#c586c0" : c === 5 ? "#9cdcfe" : c === 6 ? "#f48771" : "#c9ced6" }}>{day}</span>
                         <span style={{ display: "flex", gap: "3px", paddingRight: "1px", marginLeft: "auto" }}>
@@ -1916,7 +1911,7 @@ function DashboardView({ output }) {
 
           <div style={S.calRail}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "5px" }}>
-              <span style={{ fontSize: "10px", color: "#6a9955" }}>// 미리알림 {todoCnt + personalCnt}</span>
+              <span style={{ fontSize: "10px", color: "#6a9955", cursor: "pointer" }} title="Reminders.app 열기" onClick={() => run('open -a Reminders')}>// 미리알림 {todoCnt + personalCnt}</span>
               <span style={{ fontSize: "10px", color: "#c586c0", cursor: "pointer" }} onClick={() => addReminder(remTab === "personal" ? "To Do Personal" : "To Do")}>[+ add]</span>
             </div>
             <div style={{ display: "flex", gap: "10px", fontSize: "10.5px", marginBottom: "4px" }}>
@@ -1968,7 +1963,7 @@ function DashboardView({ output }) {
                 const tag = ongoing ? "진행" : dDiff < 0 ? "지남" : dDiff === 0 ? "오늘" : `D-${dDiff}`;
                 const isBlog = ev.type === "blog";
                 return (
-                  <div key={i} style={{ display: "flex", alignItems: "baseline", gap: "7px", fontSize: "11px", opacity: dDiff < 0 && !ongoing ? 0.45 : 1 }}>
+                  <div key={i} title="Calendar.app 열기" style={{ display: "flex", alignItems: "baseline", gap: "7px", fontSize: "11px", cursor: "pointer", opacity: dDiff < 0 && !ongoing ? 0.45 : 1 }} onClick={() => run('open -a Calendar')}>
                     <span style={{ color: "#8e8e93", width: "40px", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{ev.start.slice(5)}</span>
                     <span style={{ color: isBlog ? "#dcdcaa" : "#d4d4d4", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.title}</span>
                     <span style={{ color: ongoing ? "#6a9955" : dDiff <= 2 ? "#c586c0" : "#6e7681", fontSize: "10px", flexShrink: 0 }}>{tag}</span>
@@ -1986,7 +1981,7 @@ function DashboardView({ output }) {
               <span style={{ color: "#6e7681" }}>PROBLEMS</span>
               <span style={{ color: "#6e7681" }}>OUTPUT</span>
               <span style={{ color: "#e1e6f0", borderBottom: "1px solid #c586c0", paddingBottom: "1px", fontWeight: 700 }}>TERMINAL</span>
-              <span style={{ color: "#6e7681" }}>zsh · ~/cal</span>
+              <span style={{ color: "#6e7681", cursor: "pointer" }} title="Terminal 열기" onClick={() => run('open -a Terminal')}>zsh · ~/cal ↗</span>
             </div>
             <span style={{ fontSize: "10px", color: "#6e7681" }}>{aiKeySet ? `${AI_META[aiFirst].label} ${aiKeyMask}` : "rules parser (key not set)"}</span>
           </div>
@@ -2117,7 +2112,12 @@ function DashboardView({ output }) {
                   <div><span style={{ color: "#6e7681", width: "18px", display: "inline-block" }}>2</span>위젯 파일 맨 위 <span style={{ color: "#9cdcfe" }}>AI_CONFIG.keys</span> &#123; openai: "", claude: "", gemini: "" &#125; 중 쓰는 칸에 붙여넣기</div>
                   <div><span style={{ color: "#6e7681", width: "18px", display: "inline-block" }}>3</span>저장 → 5초 뒤 위 TARGET 바에 점이 켜지고, 여러 개 켜면 [ALL] 로 동시 질문됩니다</div>
                 </div>
-                <div style={{ fontSize: "10.5px", color: "#6e7681", marginTop: "2px" }}>키가 없어도 레이아웃은 그대로 · 오른쪽 --clip / --shift / --cal 은 클릭 한 번으로 프롬프트를 세팅합니다</div>
+                <div style={{ display: "flex", gap: "8px", fontSize: "10.5px", marginTop: "1px" }}>
+                  {AI_ORDER.map((p) => (
+                    <span key={p} style={{ color: AI_META[p].color, cursor: "pointer" }} onClick={() => run(`open "${AI_META[p].keysUrl}"`)}>[{AI_META[p].label} 키 ↗]</span>
+                  ))}
+                </div>
+                <div style={{ fontSize: "10.5px", color: "#6e7681", marginTop: "1px" }}>키가 없어도 레이아웃은 그대로 · 오른쪽 --clip / --shift / --cal 은 클릭 한 번으로 프롬프트를 세팅합니다</div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "3px", opacity: 0.62, marginTop: "4px" }}>
                   <div style={{ fontSize: "10px", color: "#6a9955" }}># 예시 (키를 넣으면 이렇게 답합니다)</div>
@@ -2267,15 +2267,16 @@ function DashboardView({ output }) {
             <div style={{ borderTop: "1px solid #2a2c31", paddingTop: "8px" }}>
               <div style={{ fontSize: "10px", color: "#6a9955", marginBottom: "4px" }}># SESSION</div>
               {[
-                ["openai", aiKeyDisplay("openai"), aiReady.indexOf("openai") >= 0 ? AI_META.openai.color : "#4b5058"],
-                ["claude", aiKeyDisplay("claude"), aiReady.indexOf("claude") >= 0 ? AI_META.claude.color : "#4b5058"],
-                ["gemini", aiKeyDisplay("gemini"), aiReady.indexOf("gemini") >= 0 ? AI_META.gemini.color : "#4b5058"],
-                ["target", aiActive.map((p) => AI_META[p].label).join(", ") || "-", "#d4d4d4"],
-                ["queries", String(aiQueries), "#dcdcaa"],
-              ].map(([k, v, c]) => (
-                <div key={k} style={{ display: "flex", fontSize: "11px", lineHeight: 1.85 }}>
+                ["openai", aiKeyDisplay("openai"), aiReady.indexOf("openai") >= 0 ? AI_META.openai.color : "#4b5058", AI_META.openai.keysUrl],
+                ["claude", aiKeyDisplay("claude"), aiReady.indexOf("claude") >= 0 ? AI_META.claude.color : "#4b5058", AI_META.claude.keysUrl],
+                ["gemini", aiKeyDisplay("gemini"), aiReady.indexOf("gemini") >= 0 ? AI_META.gemini.color : "#4b5058", AI_META.gemini.keysUrl],
+                ["target", aiActive.map((p) => AI_META[p].label).join(", ") || "-", "#d4d4d4", ""],
+                ["queries", String(aiQueries), "#dcdcaa", ""],
+              ].map(([k, v, c, u]) => (
+                <div key={k} style={{ display: "flex", alignItems: "baseline", fontSize: "11px", lineHeight: 1.85 }}>
                   <span style={{ color: "#6e7681", width: "72px" }}>{k}</span>
                   <span style={{ color: c, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v}</span>
+                  {u && <span style={{ marginLeft: "auto", color: "#c586c0", cursor: "pointer", fontSize: "9.5px", flexShrink: 0 }} title={u} onClick={() => run(`open "${u}"`)}>[key ↗]</span>}
                 </div>
               ))}
             </div>
