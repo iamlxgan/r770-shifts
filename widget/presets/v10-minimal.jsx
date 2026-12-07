@@ -345,12 +345,6 @@ function rgbaOf(hex, alpha) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
-function barParts(pct, len) {
-  const n = Math.min(100, Math.max(0, Math.round(Number(pct) || 0)));
-  const on = Math.round((n / 100) * len);
-  return { on: "█".repeat(on), off: "░".repeat(Math.max(0, len - on)) };
-}
-
 function pctOf(pct) { return Math.min(100, Math.max(0, Math.round(Number(pct) || 0))); }
 
 function reloadDash() {
