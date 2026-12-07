@@ -27,9 +27,9 @@ const AI_CONFIG = {
 const AI_ORDER = ["openai", "gemini", "claude"];
 
 const AI_META = {
-  openai: { label: "ChatGPT", name: "OpenAI ChatGPT", color: "#4ade80", url: "https://api.openai.com/v1/chat/completions", keysUrl: "https://platform.openai.com/api-keys" },
-  claude: { label: "Claude", name: "Anthropic Claude", color: "#e3b341", url: "https://api.anthropic.com/v1/messages", keysUrl: "https://console.anthropic.com/settings/keys" },
-  gemini: { label: "Gemini", name: "Google Gemini", color: "#c586c0", url: "https://generativelanguage.googleapis.com/v1beta/models", keysUrl: "https://aistudio.google.com/apikey" },
+  openai: { label: "ChatGPT", name: "OpenAI ChatGPT", url: "https://api.openai.com/v1/chat/completions", keysUrl: "https://platform.openai.com/api-keys" },
+  claude: { label: "Claude", name: "Anthropic Claude", url: "https://api.anthropic.com/v1/messages", keysUrl: "https://console.anthropic.com/settings/keys" },
+  gemini: { label: "Gemini", name: "Google Gemini", url: "https://generativelanguage.googleapis.com/v1beta/models", keysUrl: "https://aistudio.google.com/apikey" },
 };
 
 function aiKeyOf(provider) {
@@ -321,6 +321,10 @@ const DOW_KO = { "일": 0, "월": 1, "화": 2, "수": 3, "목": 4, "금": 5, "�
 
 function pad(n) { return String(n).padStart(2, "0"); }
 function fmtKey(y, m, d) { return `${y}-${pad(m + 1)}-${pad(d)}`; }
+function dueMMDD(r) {
+  const m = String((r && r.dueStr) || "").match(/(\d{1,2})\s*\/\s*(\d{1,2})/);
+  return m ? `${Number(m[1])}/${Number(m[2])}` : "";
+}
 function fmtD(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
 
@@ -682,9 +686,10 @@ let lastGoodRoot = null;
 /* ═══════════════════════════════════════════════════════════ */
 function DashboardView({ output }) {
   const [monthOffset, setMonthOffset] = React.useState(0);
+  const [selectedDay, setSelectedDay] = React.useState(globalThis.__V10_SELECTED_DEMO__ || "");
   const [remTab, setRemTab] = React.useState("todo");
   const [doneToday, setDoneToday] = React.useState(readDoneToday());
-  const [nlInput, setNlInput] = React.useState("");
+  const [nlInput, setNlInput] = React.useState(globalThis.__V10_INPUT_DEMO__ || "");
   const [nlLog, setNlLog] = React.useState(globalThis.__V10_NL_DEMO__ || []);
   const [nlBusy, setNlBusy] = React.useState(false);
   const [aiInput, setAiInput] = React.useState("");
@@ -831,6 +836,28 @@ function DashboardView({ output }) {
     ? todayCouple.map((p) => `${p.who} ${p.label}`).join(" · ")
     : "OFF";
 
+  /* ── 달력 아래 한 줄: 오늘 또는 선택한 날 요약 ── */
+  const noteKey = selectedDay || todayKey;
+  const noteM = Number(noteKey.slice(5, 7));
+  const noteD = Number(noteKey.slice(8, 10));
+  const noteDow = DAYS_EN[(new Date(Number(noteKey.slice(0, 4)), noteM - 1, noteD).getDay() + 6) % 7];
+  const notePairs = coupleForDay(noteKey);
+  const noteFam = familyByDay[noteKey];
+  const noteBlog = blogByDay[noteKey];
+  const noteMmdd = `${noteM}/${noteD}`;
+  const noteDue = (Array.isArray(rem.todo) ? rem.todo : [])
+    .concat(Array.isArray(rem.personal) ? rem.personal : [])
+    .filter((r) => dueMMDD(r) === noteMmdd).length;
+  const noteSpans = [
+    { t: "//\u00a0", c: C.cmt },
+    { t: `${pad(noteM)}-${pad(noteD)} ${noteDow}`, c: selectedDay ? C.text : C.dim },
+  ];
+  if (notePairs.length) notePairs.forEach((p) => noteSpans.push({ t: `\u00a0\u00a0${p.who} ${p.label}`, c: p.color }));
+  else noteSpans.push({ t: "\u00a0\u00a0OFF", c: "#4f555f" });
+  if (noteFam) noteSpans.push({ t: `\u00a0\u00a0"${noteFam.title}"`, c: C.str });
+  if (noteBlog) noteSpans.push({ t: `\u00a0\u00a0${noteBlog.title}`, c: C.cmt });
+  if (noteDue) noteSpans.push({ t: `\u00a0\u00a0${noteDue} due`, c: C.faint });
+
   /* ── AI 상태 ── */
   const aiReady = aiReadyList();
   const aiKeySet = aiReady.length > 0;
@@ -886,7 +913,7 @@ function DashboardView({ output }) {
   function toggleAiTarget(p) {
     if (aiReady.indexOf(p) < 0) {
       run(`open "${AI_META[p].keysUrl}"`);
-      setAiLog((l) => [...l.slice(-3), { q: "", parts: [{ p, err: true, text: `key not set — AI_CONFIG.keys.${p} · 발급 페이지를 열었습니다`, ms: 0 }], ms: 0 }]);
+      setAiLog((l) => [...l.slice(-3), { q: "", parts: [{ p, err: true, text: `key not set — AI_CONFIG.keys.${p} · opened key page`, ms: 0 }], ms: 0 }]);
       return;
     }
     const on = aiActive.indexOf(p) >= 0;
@@ -963,7 +990,7 @@ function DashboardView({ output }) {
       pushLine([
         { t: "[1/4]", c: C.faint },
         { t: " parsing with AI ", c: C.body },
-        { t: `(${providerSlug(aiProvider)})`, c: AI_META[aiProvider].color },
+        { t: `(${providerSlug(aiProvider)})`, c: C.dim },
         { t: "...", c: C.body },
       ]);
       try {
@@ -985,12 +1012,12 @@ function DashboardView({ output }) {
       pushLine([
         { t: "[1/4]", c: C.faint },
         { t: " parsing natural language", c: C.body },
-        { t: " (local rules · AI 키 없음)", c: C.faint },
+        { t: " (local rules · no key)", c: C.faint },
       ]);
     }
 
     await sleep(190);
-    const when = `${p.date ? p.date.slice(5) : "날짜 없음"}${p.time ? " " + p.time : (p.kind === "calendar" ? " 종일" : "")}`;
+    const when = `${p.date ? p.date.slice(5) : "no date"}${p.time ? " " + p.time : (p.kind === "calendar" ? " all-day" : "")}`;
     pushLine([
       { t: "[2/4]", c: C.faint },
       { t: " classifying -> ", c: C.body },
@@ -1036,7 +1063,7 @@ function DashboardView({ output }) {
     setAiInput("");
     const targets = aiActive;
     if (!targets.length) {
-      setAiLog((l) => [...l.slice(-2), { q, parts: [{ p: "", err: true, text: "key not set — AI_CONFIG.keys 에 키를 넣으세요", ms: 0 }], ms: 0 }]);
+      setAiLog((l) => [...l.slice(-2), { q, parts: [{ p: "", err: true, text: "key not set — fill AI_CONFIG.keys", ms: 0 }], ms: 0 }]);
       return;
     }
     setAiBusy(true);
@@ -1065,9 +1092,10 @@ function DashboardView({ output }) {
   }
 
   /* ── macOS 포커스가 막힐 때 쓰는 osascript 입력창 ── */
-  async function dialogInput(title) {
+  async function dialogInput(title, initial) {
+    const init = String(initial || "").replace(/["\\]/g, "").slice(0, 120);
     try {
-      const res = await run(`osascript -e 'tell application "System Events" to activate' -e 'set t to text returned of (display dialog "${title}" default answer "" with title "r770" buttons {"취소", "확인"} default button "확인")' 2>/dev/null`);
+      const res = await run(`osascript -e 'tell application "System Events" to activate' -e 'set t to text returned of (display dialog "${title}" default answer "${init}" with title "r770" buttons {"cancel", "ok"} default button "ok")' 2>/dev/null`);
       return runOut(res).trim();
     } catch (e) {
       return "";
@@ -1075,13 +1103,20 @@ function DashboardView({ output }) {
   }
 
   async function fallbackAdd() {
-    const t = await dialogInput("일정/할일 추가");
+    const t = await dialogInput("add · cal / todo", nlInput);
     if (t) runNl(t);
   }
 
   async function fallbackAi() {
-    const t = await dialogInput("AI 질문");
+    const t = await dialogInput("ask ai", "");
     if (t) askAi(t);
+  }
+
+  /* ── 날짜 숫자 클릭: 그 날짜를 add 입력창에 채우고 포커스 ── */
+  function seedDay(d) {
+    setSelectedDay(fmtKey(year, month, d));
+    setNlInput(`${pad(month + 1)}/${pad(d)} `);
+    focusEl("r770-add-input");
   }
 
   function onAddKey(e) {
@@ -1101,11 +1136,13 @@ function DashboardView({ output }) {
   }
 
   /* ═══════════════════ 렌더 ═══════════════════ */
-  const aiHint = aiKeySet ? "무엇이든 물어보세요 — Enter" : "키를 넣으면 바로 질문";
+  const aiHint = aiKeySet ? "ask anything — Enter" : "fill AI_CONFIG.keys to ask";
+  const nlLive = nlInput.trim() ? parseNatural(nlInput, now) : null;
+  const liveWhen = nlLive ? [nlLive.date ? nlLive.date.slice(5) : "", nlLive.time].filter(Boolean).join(" ") : "";
 
   return (
     <div style={S.win}>
-      <style>{"#r770-input::placeholder{color:#4b5058;}"}</style>
+      <style>{"@keyframes r770blink{0%,49%{opacity:1}50%,100%{opacity:0}}" + ".r770-day:hover{background:rgba(255,255,255,0.04);border-radius:3px}" + ".r770-daynum:hover{text-decoration:underline;text-underline-offset:2px}"}</style>
       {/* ── title bar ── */}
       <div style={S.titleBar}>
         <div style={S.lights}>
@@ -1114,13 +1151,15 @@ function DashboardView({ output }) {
           <span style={{ ...S.dot, background: "#27c93f" }} />
         </div>
         <div style={S.titleLeft}>
-          <span style={{ color: "#e6e9ee", fontWeight: 600 }}>r770</span>
+          <span style={{ color: "#e6e9ee", fontWeight: 600 }}>logan@mac</span>
           <span style={{ color: C.faint }}> — </span>
-          <span style={{ color: "#8e949e" }}>iamlxgan@mac</span>
+          <span style={{ color: "#8e949e" }}>~</span>
+          <span style={{ color: C.faint }}> — </span>
+          <span style={{ color: "#5f6672" }}>zsh</span>
         </div>
         <div style={S.titleRight}>
           <span style={S.clock}>{pad(now.getMonth() + 1)}/{pad(now.getDate())} {DOW_EN[now.getDay()].toUpperCase()} {pad(now.getHours())}:{pad(now.getMinutes())}</span>
-          <span onClick={syncNow} title="캐시를 비우고 지금 새로고침" style={{ ...S.pill, borderColor: syncing ? "#2f6b4f" : "#2f3136", color: syncing ? C.type : "#8e949e", background: syncing ? "rgba(78,201,176,0.08)" : "transparent" }}>
+          <span onClick={syncNow} title="clear cache · refresh now" style={{ ...S.pill, borderColor: syncing ? "#2f6b4f" : "#2f3136", color: syncing ? C.type : "#8e949e", background: syncing ? "rgba(78,201,176,0.08)" : "transparent" }}>
             <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: syncing ? C.type : C.ok, flexShrink: 0 }} />
             {syncing ? "syncing" : "sync"}
           </span>
@@ -1132,10 +1171,10 @@ function DashboardView({ output }) {
         <div style={S.left}>
           <div style={S.calHead}>
             <span style={S.cmt}>/* calendar */</span>
-            <span style={S.calMonth} onClick={() => setMonthOffset(0)} title="이번 달로">{[MONTHS_SHORT[month], year].join(" ")}</span>
+            <span style={S.calMonth} onClick={() => { setSelectedDay(""); setMonthOffset(0); }} title="back to this month">{[MONTHS_SHORT[month], year].join(" ")}</span>
             <span style={{ flex: 1 }} />
-            <span style={S.nav} onClick={() => setMonthOffset((m) => m - 1)} title="지난 달">{"<"}</span>
-            <span style={S.nav} onClick={() => setMonthOffset((m) => m + 1)} title="다음 달">{">"}</span>
+            <span style={S.nav} onClick={() => { setSelectedDay(""); setMonthOffset((m) => m - 1); }} title="previous month">{"<"}</span>
+            <span style={S.nav} onClick={() => { setSelectedDay(""); setMonthOffset((m) => m + 1); }} title="next month">{">"}</span>
           </div>
 
           <div style={S.calGrid}>
@@ -1150,18 +1189,25 @@ function DashboardView({ output }) {
                   if (!day) return <div key={c} style={S.dayCell} />;
                   const k = fmtKey(year, month, day);
                   const isToday = k === todayKey;
+                  const isSel = k === selectedDay;
                   const fam = familyByDay[k];
                   const blog = blogByDay[k];
                   const pairs = coupleForDay(k);
-                  const tip = [fam ? fam.title : "", blog ? `${blog.title} (블로그)` : ""].filter(Boolean).join(" · ");
+                  const tip = [fam ? fam.title : "", blog ? `${blog.title} (blog)` : ""].filter(Boolean).join(" · ");
                   return (
                     <div
                       key={c}
-                      style={{ ...S.dayCell, ...(isToday ? S.todayCell : {}) }}
-                      title={tip ? `${tip} — Calendar.app` : "Calendar.app"}
-                      onClick={() => run("open -a Calendar")}
+                      className="r770-day"
+                      style={{ ...S.dayCell, ...(isToday ? S.todayCell : {}), ...(isSel ? S.selCell : {}) }}
+                      title={tip || k}
+                      onClick={() => setSelectedDay(isSel ? "" : k)}
                     >
-                      <div style={{ ...S.dayNum, ...(isToday ? S.todayNum : {}) }}>{day}</div>
+                      <div
+                        className="r770-daynum"
+                        onClick={(e) => { e.stopPropagation(); seedDay(day); }}
+                        title={`add on ${k}`}
+                        style={{ ...S.dayNum, ...(isToday ? S.todayNum : {}) }}
+                      >{day}</div>
                       <div style={S.shiftMini}>
                         {pairs.map((p, i) => (
                           <div key={i} style={{ color: p.color }}>{p.who} {p.label}</div>
@@ -1180,6 +1226,13 @@ function DashboardView({ output }) {
             ))}
           </div>
 
+          {/* ── 오늘/선택일 요약 한 줄 (누르면 Calendar.app) ── */}
+          <div style={S.calNote} onClick={() => run("open -a Calendar")} title="open Calendar.app">
+            {noteSpans.map((sp, i) => (
+              <span key={i} style={{ color: sp.c }}>{sp.t}</span>
+            ))}
+          </div>
+
           {/* ── 미리알림 ── */}
           <div style={S.remBlock}>
             <div style={S.remHead}>
@@ -1187,60 +1240,81 @@ function DashboardView({ output }) {
               <span
                 onClick={() => setRemTab("todo")}
                 style={{ ...S.remTab, color: remTab === "todo" ? C.fn : C.dim }}
-                title="To Do 목록"
+                title="To Do list"
               >{remTab === "todo" ? `[To Do(${todoCnt})]` : `To Do(${todoCnt})`}</span>
               <span
                 onClick={() => setRemTab("personal")}
                 style={{ ...S.remTab, color: remTab === "personal" ? C.fn : C.dim }}
-                title="To Do Personal 목록"
+                title="To Do Personal list"
               >{remTab === "personal" ? `[Personal(${personalCnt})]` : `Personal(${personalCnt})`}</span>
             </div>
 
-            <div style={S.enumLine}>
-              <span style={{ color: C.kw }}>enum</span>
-              <span style={{ color: C.fn }}>{remTab}</span>
-              <span style={{ color: C.text }}>items[]</span>
-              <span style={{ color: C.text }}>=</span>
-              <span style={{ color: C.text }}>{"{"}</span>
-            </div>
+            <div style={S.codeBlock}>
+              <div style={S.codeLine}>
+                <span style={S.ln}>01</span>
+                <span style={S.enumLine}>
+                  <span style={{ color: C.kw }}>enum</span>
+                  <span style={{ color: C.fn }}>{remTab}</span>
+                  <span style={{ color: C.text }}>items[]</span>
+                  <span style={{ color: C.text }}>=</span>
+                  <span style={{ color: C.text }}>{"{"}</span>
+                </span>
+              </div>
 
-            <div style={S.remBody}>
-              {remList.length === 0 ? (
-                <div style={S.remRow}><span style={S.cmt}>/* all tasks clear */</span></div>
-              ) : (
-                remList.map((r, i) => (
-                  <div
-                    key={r.id || i}
-                    style={{ ...S.remRow, cursor: "pointer" }}
-                    onClick={() => toggleReminder(r)}
-                    title={r.done ? "다시 열기" : "완료 처리"}
-                  >
-                    <span style={{ color: r.done ? C.ok : C.kw, width: "22px", flexShrink: 0 }}>{r.done ? "[✓]" : "[ ]"}</span>
-                    <span style={{ ...S.remStr, ...(r.done ? S.remDone : {}) }}>{`'${r.name}'`}</span>
-                    {r.done ? (
-                      <span style={{ color: C.cmt, opacity: 0.75, flexShrink: 0, marginLeft: "8px" }}>{"// done"}</span>
-                    ) : (
-                      r.dueStr ? <span style={{ color: C.cmt, opacity: 0.6, flexShrink: 0, marginLeft: "auto", paddingLeft: "10px" }}>{`// ${r.dueStr}`}</span> : null
-                    )}
+              <div style={S.remBody}>
+                {remList.length === 0 ? (
+                  <div style={S.codeLine}>
+                    <span style={S.ln}>02</span>
+                    <span style={S.remRow}><span style={S.cmt}>/* all tasks clear */</span></span>
                   </div>
-                ))
-              )}
-            </div>
+                ) : (
+                  remList.map((r, i) => (
+                    <div
+                      key={r.id || i}
+                      style={{ ...S.codeLine, cursor: "pointer" }}
+                      onClick={() => toggleReminder(r)}
+                      title={r.done ? "reopen" : "complete"}
+                    >
+                      <span style={S.ln}>{pad(i + 2)}</span>
+                      <span style={{ ...S.remRow, flex: 1, minWidth: 0 }}>
+                        <span style={{ color: r.done ? C.ok : C.kw, width: "22px", flexShrink: 0 }}>{r.done ? "[✓]" : "[ ]"}</span>
+                        <span style={{ ...S.remStr, ...(r.done ? S.remDone : {}) }}>{`'${r.name}'`}</span>
+                        {r.done ? (
+                          <span style={{ color: C.cmt, opacity: 0.75, flexShrink: 0, marginLeft: "8px" }}>{"// done"}</span>
+                        ) : (
+                          r.dueStr ? <span style={{ color: C.cmt, opacity: 0.6, flexShrink: 0, marginLeft: "auto", paddingLeft: "10px" }}>{`// ${r.dueStr}`}</span> : null
+                        )}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
 
-            <div style={{ ...S.enumLine, color: C.text }}>{"};"}</div>
+              <div style={S.codeLine}>
+                <span style={S.ln} />
+                <span style={{ ...S.enumLine, color: C.text }}>{"};"}</span>
+              </div>
+            </div>
           </div>
 
-          {/* ── add 전용 터미널 (달력 · 미리알림 등록) ── */}
+          {/* ── add 터미널 (달력 · 미리알림 등록) ── */}
           <div style={S.addBlock}>
             <div style={S.addHead}>
               <span style={S.cmt}>/* add */</span>
-              <span style={S.addHint}>달력 · 미리알림</span>
+              <span style={S.addHint}>cal · todo</span>
+              <span style={{ flex: 1 }} />
+              {nlLive ? (
+                <span style={S.addLive}>
+                  <span style={{ color: C.faint }}>{"-> "}</span>
+                  <span style={{ color: C.dim }}>{nlLive.kind === "calendar" ? "cal" : "todo"}</span>
+                  <span style={{ color: C.faint }}>{" · "}</span>
+                  <span style={{ color: "#a9b2be" }}>{nlLive.target}</span>
+                  {liveWhen ? <span style={{ color: C.faint }}>{`\u00a0\u00a0${liveWhen}`}</span> : null}
+                </span>
+              ) : null}
             </div>
             <div style={S.addLog}>
               <div style={S.addLogInner}>
-                {nlLog.length === 0 && (
-                  <div style={{ ...S.dimLine, color: C.faint }}>{'// "내일 저녁 7시 해인이랑 저녁"'}</div>
-                )}
                 {nlLog.map((spans, i) => (
                   <div key={i} style={S.addLogLine}>
                     {spans.map((sp, j) => (
@@ -1255,21 +1329,24 @@ function DashboardView({ output }) {
               <span style={{ color: C.key }}>~/cal</span>
               <span style={{ color: C.kw }}>$</span>
               <span style={{ color: C.fn }}>add</span>
-              <input
-                id="r770-add-input"
-                value={nlInput}
-                spellCheck={false}
-                placeholder="내일 저녁 7시 해인이랑 저녁"
-                onChange={(e) => setNlInput(e.target.value)}
-                onKeyDown={onAddKey}
-                style={S.input}
-              />
+              <span style={S.inputWrap}>
+                <span style={S.inputGhost}>{nlInput}</span>
+                <input
+                  id="r770-add-input"
+                  value={nlInput}
+                  spellCheck={false}
+                  onChange={(e) => setNlInput(e.target.value)}
+                  onKeyDown={onAddKey}
+                  style={S.inputAbs}
+                />
+                <span style={S.caret} />
+              </span>
               {nlBusy ? <span style={{ color: C.fn, fontSize: "11px", marginLeft: "8px", flexShrink: 0 }}>...</span> : null}
               <span
                 onClick={(e) => { e.stopPropagation(); fallbackAdd(); }}
-                title="macOS 포커스가 막힐 때 osascript 입력창"
+                title="osascript dialog — when the window cannot take focus"
                 style={S.fallback}
-              >[창]</span>
+              >[pop]</span>
             </div>
           </div>
         </div>
@@ -1358,7 +1435,7 @@ function DashboardView({ output }) {
                   ) : (
                     <>
                       <div style={{ ...S.dimLine, color: C.dim }}>{'// AI_CONFIG.keys { openai: "", gemini: "", claude: "" }'}</div>
-                      <div style={{ ...S.dimLine, color: C.faint }}>{"// 키를 넣으면 여기서 ChatGPT · Gemini · Claude 에게 바로 묻습니다"}</div>
+                      <div style={{ ...S.dimLine, color: C.faint }}>{"// fill a key, then ask ChatGPT · Gemini · Claude here"}</div>
                     </>
                   )}
                 </div>
@@ -1404,8 +1481,8 @@ function DashboardView({ output }) {
             <span style={{ flex: 1 }} />
             <span
               onClick={toggleAiAll}
-              title={aiReady.length > 1 ? `키가 있는 모델 ${aiReady.length}개에 동시에` : "모두에게 동시에 (키가 2개 이상 필요)"}
-              style={{ ...S.chip, ...(aiAllMode ? { ...S.chipOn, color: C.kw, borderColor: rgbaOf(C.kw, 0.5), background: rgbaOf(C.kw, 0.1) } : {}) }}
+              title={aiReady.length > 1 ? `ask all ${aiReady.length} models in parallel` : "ask all models (needs 2+ keys)"}
+              style={{ ...S.chip, ...(aiAllMode ? S.chipOn : {}) }}
             >All</span>
             {AI_ORDER.map((p) => {
               const ready = aiReady.indexOf(p) >= 0;
@@ -1414,23 +1491,19 @@ function DashboardView({ output }) {
                 <span
                   key={p}
                   onClick={() => toggleAiTarget(p)}
-                  title={ready ? `${AI_META[p].name} · ${aiModelOf(p)}` : `AI_CONFIG.keys.${p} 가 비어 있습니다 — 누르면 발급 페이지`}
-                  style={{
-                    ...S.chip,
-                    color: on ? AI_META[p].color : (ready ? "#9aa1ab" : C.faint),
-                    borderColor: on ? rgbaOf(AI_META[p].color, 0.5) : "#2f3136",
-                    background: on ? rgbaOf(AI_META[p].color, 0.1) : "transparent",
-                    borderStyle: ready ? "solid" : "dashed",
-                    fontWeight: on ? 600 : 400,
-                  }}
-                >{AI_META[p].label}</span>
+                  title={ready ? `${AI_META[p].name} · ${aiModelOf(p)}` : `AI_CONFIG.keys.${p} is empty — click for a key page`}
+                  style={{ ...S.chip, ...(on ? S.chipOn : {}), ...(ready ? {} : S.chipOff) }}
+                >
+                  <span style={{ ...S.chipDot, opacity: on ? 1 : 0 }} />
+                  {AI_META[p].label}
+                </span>
               );
             })}
             <span style={{ width: "12px", flexShrink: 0 }} />
             <span
               onClick={() => run('open -a Siri')}
-              title="Siri 열기 — macOS 기본 (설정 > 손쉬운 사용 > Siri 에서 타이핑 켜기)"
-              style={{ ...S.chip, color: "#d7a8ff", borderColor: rgbaOf("#d7a8ff", 0.35) }}
+              title="open Siri — turn on Type to Siri in System Settings > Accessibility"
+              style={S.chip}
             >Siri</span>
           </div>
 
@@ -1439,23 +1512,36 @@ function DashboardView({ output }) {
             <span style={{ color: C.key }}>~</span>
             <span style={{ color: C.kw }}>$</span>
             <span style={{ color: C.fn }}>ai</span>
-            <input
-              id="r770-input"
-              value={aiInput}
-              spellCheck={false}
-              placeholder={aiKeySet ? "무엇이든 물어보세요 — Enter" : "키를 넣으면 바로 질문"}
-              onChange={(e) => setAiInput(e.target.value)}
-              onKeyDown={onAiKey}
-              style={S.input}
-            />
+            <span style={S.inputWrap}>
+              <span style={S.inputGhost}>{aiInput}</span>
+              <input
+                id="r770-input"
+                value={aiInput}
+                spellCheck={false}
+                onChange={(e) => setAiInput(e.target.value)}
+                onKeyDown={onAiKey}
+                style={S.inputAbs}
+              />
+              <span style={S.caret} />
+            </span>
             {aiBusy ? <span style={{ color: C.fn, fontSize: "11px", marginLeft: "8px", flexShrink: 0 }}>...</span> : null}
             <span
               onClick={(e) => { e.stopPropagation(); fallbackAi(); }}
-              title="macOS 포커스가 막힐 때 osascript 입력창"
+              title="osascript dialog — when the window cannot take focus"
               style={S.fallback}
-            >[창]</span>
+            >[pop]</span>
           </div>
         </div>
+      </div>
+
+      {/* ── vim 상태바 ── */}
+      <div style={S.statusBar}>
+        <span style={S.mode}>NORMAL</span>
+        <span style={S.statusItem}>main*</span>
+        <span style={{ flex: 1 }} />
+        <span style={S.statusItem}>utf-8</span>
+        <span style={S.statusSep}>·</span>
+        <span style={S.statusItem}>zsh</span>
       </div>
     </div>
   );
@@ -1465,7 +1551,7 @@ export const render = (props) => <DashboardView {...props} />;
 
 const S = {
   win: { width: "100%", height: "100%", background: C.ed, borderRadius: "10px", border: "1px solid #303034", boxShadow: "0 30px 70px rgba(0,0,0,0.7)", display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box" },
-  titleBar: { height: "38px", flexShrink: 0, display: "flex", alignItems: "center", padding: "0 16px", borderBottom: `1px solid ${C.line}`, background: C.ed },
+  titleBar: { height: "38px", flexShrink: 0, display: "flex", alignItems: "center", padding: "0 20px", borderBottom: "1px solid #2b2d31", background: C.ed, boxSizing: "border-box" },
   lights: { display: "flex", gap: "7px", alignItems: "center" },
   dot: { width: "10px", height: "10px", borderRadius: "50%", display: "inline-block" },
   titleLeft: { marginLeft: "18px", fontSize: "11.5px", letterSpacing: "0.2px", whiteSpace: "nowrap" },
@@ -1474,8 +1560,8 @@ const S = {
   pill: { display: "inline-flex", alignItems: "center", gap: "6px", padding: "2px 9px", borderRadius: "9px", border: "1px solid #2f3136", fontSize: "9.5px", fontWeight: 600, letterSpacing: "0.4px", cursor: "pointer" },
 
   body: { flex: 1, display: "flex", minHeight: 0 },
-  left: { width: "46%", display: "flex", flexDirection: "column", padding: "16px 20px 16px 22px", borderRight: `1px solid ${C.line}`, boxSizing: "border-box", minHeight: 0 },
-  right: { flex: 1, display: "flex", flexDirection: "column", padding: "16px 22px 14px 20px", background: C.term, boxSizing: "border-box", minHeight: 0 },
+  left: { width: "46%", flexShrink: 0, display: "flex", flexDirection: "column", padding: "16px 20px", borderRight: "1px solid #2b2d31", boxSizing: "border-box", minHeight: 0, overflow: "hidden" },
+  right: { flex: 1, display: "flex", flexDirection: "column", padding: "16px 20px", background: C.term, boxSizing: "border-box", minHeight: 0 },
 
   calHead: { display: "flex", alignItems: "baseline", gap: "12px", flexShrink: 0, marginBottom: "10px" },
   cmt: { color: C.cmt, fontSize: "10.5px", whiteSpace: "nowrap" },
@@ -1486,28 +1572,34 @@ const S = {
   wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", height: "60px", flexShrink: 1, minHeight: 0 },
   dayCell: { position: "relative", display: "flex", flexDirection: "column", alignItems: "flex-start", padding: "3px 4px 10px", minHeight: 0, overflow: "hidden", cursor: "pointer", boxSizing: "border-box" },
   todayCell: { background: "rgba(78,201,176,0.05)", borderRadius: "3px" },
+  selCell: { background: "rgba(255,255,255,0.032)", borderRadius: "3px", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.1)" },
   dayNum: { fontSize: "11.5px", lineHeight: 1.25, color: C.text, fontWeight: 500, marginBottom: "1px" },
   todayNum: { color: C.term, background: C.type, fontWeight: 700, padding: "0 4px", borderRadius: "2px" },
   shiftMini: { display: "flex", flexDirection: "column", fontSize: "9.5px", lineHeight: 1.35, letterSpacing: "-0.1px" },
   deadLine: { position: "absolute", left: "6px", right: "6px", bottom: "5px", display: "flex", gap: "2px" },
+  calNote: { display: "flex", alignItems: "baseline", flexShrink: 0, height: "17px", marginTop: "2px", fontSize: "10.5px", lineHeight: "17px", whiteSpace: "pre", overflow: "hidden", cursor: "pointer", letterSpacing: "0.1px" },
 
-  remBlock: { flexShrink: 0, marginTop: "10px", display: "flex", flexDirection: "column" },
-  remHead: { display: "flex", alignItems: "baseline", gap: "14px", flexShrink: 0 },
+  remBlock: { flexShrink: 0, marginTop: "12px", display: "flex", flexDirection: "column" },
+  remHead: { display: "flex", alignItems: "baseline", gap: "14px", flexShrink: 0, marginBottom: "2px" },
   remTab: { fontSize: "11px", fontWeight: 700, cursor: "pointer", letterSpacing: "0.2px" },
-  enumLine: { display: "flex", gap: "6px", alignItems: "baseline", fontSize: "11.5px", lineHeight: "18px", paddingLeft: "2px", flexShrink: 0 },
-  remBody: { height: "86px", overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column" },
-  remRow: { display: "flex", alignItems: "baseline", fontSize: "11.5px", lineHeight: "17.2px", paddingLeft: "18px", whiteSpace: "nowrap", overflow: "hidden", flexShrink: 0 },
-  remStr: { color: C.str, overflow: "hidden", textOverflow: "ellipsis", flexShrink: 1 },
+  codeBlock: { display: "flex", flexDirection: "column", flexShrink: 0 },
+  codeLine: { display: "flex", alignItems: "center", height: "17px", flexShrink: 0 },
+  ln: { width: "24px", flexShrink: 0, textAlign: "right", paddingRight: "9px", boxSizing: "border-box", color: "#3b4048", fontSize: "9.5px", lineHeight: "17px", fontVariantNumeric: "tabular-nums", letterSpacing: "0.2px", userSelect: "none" },
+  enumLine: { display: "flex", gap: "6px", alignItems: "baseline", fontSize: "11.5px", lineHeight: "17px", flexShrink: 0 },
+  remBody: { height: "85px", overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column" },
+  remRow: { display: "flex", alignItems: "baseline", fontSize: "11.5px", lineHeight: "17px", whiteSpace: "nowrap", overflow: "hidden", minWidth: 0 },
+  remStr: { color: C.str, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, flexShrink: 1 },
   remDone: { color: C.faint, textDecoration: "line-through" },
 
-  addBlock: { flex: 1, minHeight: "96px", marginTop: "12px", display: "flex", flexDirection: "column", overflow: "hidden", background: C.term, border: "1px solid rgba(255,255,255,0.06)", borderRadius: "5px", padding: "8px 10px 7px", boxSizing: "border-box" },
-  addHead: { display: "flex", alignItems: "baseline", gap: "8px", flexShrink: 0, marginBottom: "3px" },
+  addBlock: { flex: 1, minHeight: "96px", marginTop: "14px", paddingTop: "10px", display: "flex", flexDirection: "column", overflow: "hidden", borderTop: "1px solid #2b2d31", boxSizing: "border-box" },
+  addHead: { display: "flex", alignItems: "baseline", gap: "8px", flexShrink: 0, marginBottom: "4px" },
   addHint: { fontSize: "9px", color: C.faint, letterSpacing: "0.2px" },
+  addLive: { fontSize: "9.5px", letterSpacing: "0.1px", whiteSpace: "nowrap", flexShrink: 0 },
   addLog: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflowY: "auto", overflowX: "hidden" },
   addLogInner: { display: "flex", flexDirection: "column", marginTop: "auto" },
   addLogLine: { fontSize: "10.5px", lineHeight: "1.62", whiteSpace: "pre", overflow: "hidden", textOverflow: "ellipsis", flexShrink: 0 },
 
-  weatherRow: { display: "flex", alignItems: "baseline", gap: "10px", cursor: "pointer", flexShrink: 0, marginBottom: "26px" },
+  weatherRow: { display: "flex", alignItems: "baseline", gap: "10px", cursor: "pointer", flexShrink: 0, marginBottom: "24px", lineHeight: "17px" },
   weatherCity: { fontSize: "10.5px", letterSpacing: "1.8px", color: "#9aa1ab", fontWeight: 600 },
   weatherTemp: { fontSize: "19px", fontWeight: 300, color: "#ffffff", letterSpacing: "-0.5px", fontVariantNumeric: "tabular-nums" },
   weatherMeta: { fontSize: "10.5px", color: "#7b818b", fontVariantNumeric: "tabular-nums" },
@@ -1536,9 +1628,19 @@ const S = {
   aiToolsRow: { display: "flex", alignItems: "center", gap: "6px", flexShrink: 0, marginTop: "10px", marginBottom: "8px" },
   aiToolsLabel: { fontSize: "10px", color: C.cmt, letterSpacing: "0.3px", marginRight: "2px" },
   clearBtn: { fontSize: "10px", color: C.faint, cursor: "pointer" },
-  chip: { fontSize: "11.5px", lineHeight: 1.25, padding: "3px 8px", borderRadius: "4px", border: "1px solid #2f3136", cursor: "pointer", letterSpacing: "0.2px", flexShrink: 0, userSelect: "none" },
-  chipOn: { fontWeight: 600 },
-  promptLine: { display: "flex", alignItems: "center", gap: "6px", fontSize: "12.5px", flexShrink: 0, minHeight: "22px" },
-  input: { flex: 1, minWidth: "0", background: "transparent", border: "none", outline: "none", color: "#ffffff", fontFamily: "inherit", fontSize: "12.5px", caretColor: C.type, padding: 0, marginLeft: "2px", userSelect: "text", WebkitUserSelect: "text" },
-  fallback: { flexShrink: 0, marginLeft: "10px", fontSize: "10px", color: "#5f6672", cursor: "pointer" },
+  chip: { display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "11.5px", lineHeight: 1.25, padding: "3px 8px", borderRadius: "4px", border: "1px solid #2a2c32", background: "transparent", color: "#6e7681", cursor: "pointer", letterSpacing: "0.2px", flexShrink: 0, userSelect: "none" },
+  chipOn: { color: "#e6edf3", borderColor: "#525866", background: "rgba(255,255,255,0.04)" },
+  chipOff: { color: "#4b5058", borderStyle: "dashed" },
+  chipDot: { width: "4px", height: "4px", borderRadius: "50%", background: "#e6edf3", flexShrink: 0 },
+  promptLine: { display: "flex", alignItems: "center", gap: "6px", fontSize: "12.5px", flexShrink: 0, minHeight: "22px", overflow: "hidden" },
+  inputWrap: { position: "relative", display: "inline-flex", alignItems: "center", flex: "1 1 auto", minWidth: "0", height: "18px", overflow: "hidden" },
+  inputGhost: { fontSize: "12.5px", lineHeight: "18px", whiteSpace: "pre", color: "transparent" },
+  inputAbs: { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", background: "transparent", border: "none", outline: "none", color: "#ffffff", fontFamily: "inherit", fontSize: "12.5px", lineHeight: "18px", caretColor: "transparent", padding: 0, margin: 0, boxSizing: "border-box", userSelect: "text", WebkitUserSelect: "text" },
+  caret: { width: "7px", height: "14px", flexShrink: 0, borderRadius: "1px", background: C.ok, animation: "r770blink 1s step-end infinite" },
+  fallback: { flexShrink: 0, marginLeft: "2px", fontSize: "10px", color: "#5f6672", cursor: "pointer" },
+
+  statusBar: { height: "20px", flexShrink: 0, display: "flex", alignItems: "center", gap: "10px", padding: "0 20px", borderTop: "1px solid #2b2d31", background: "#191a1c", fontSize: "9.5px", letterSpacing: "0.7px", color: "#6b7280", boxSizing: "border-box" },
+  mode: { color: "#c8d0da", fontWeight: 700, letterSpacing: "0.7px" },
+  statusItem: { color: "#6b7280" },
+  statusSep: { color: "#3b4048" },
 };
