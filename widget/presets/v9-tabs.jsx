@@ -544,7 +544,7 @@ var d = fh.readDataToEndOfFile;
 var s = $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "";
 JSON.stringify(s.split("\\n").map(function(x){return fx(x.trim());}).filter(Boolean));
 ' 2>/dev/null || echo "[]")
-BGPROCS=$(LC_ALL=en_US.UTF-8 ps -Ao pid=,pcpu=,comm= -r 2>/dev/null | sed -n '5,9p' | osascript -l JavaScript -e '
+BGPROCS=$(LC_ALL=en_US.UTF-8 ps -Aco pid=,pcpu=,comm= -r 2>/dev/null | sed -n '5,9p' | osascript -l JavaScript -e '
 ObjC.import("Foundation");
 function fx(s) {
   s = String(s === null || s === undefined ? "" : s);
@@ -570,7 +570,7 @@ var s = $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "
 JSON.stringify(s.split("\\n").map(function(x){return fx(x.trim());}).filter(Boolean));
 ' 2>/dev/null || echo "[]")
 HIST_C=$( (cat /tmp/r770-v9-cpu-hist 2>/dev/null; echo "$CPU") | tail -n 14 | tr "\\n" "," | sed "s/,$//" ); printf "%s\\n" "$HIST_C" | tr "," "\\n" > /tmp/r770-v9-cpu-hist 2>/dev/null
-TOPS=$(LC_ALL=en_US.UTF-8 ps -Ao pid=,pcpu=,pmem=,comm= -r 2>/dev/null | head -n 4 | osascript -l JavaScript -e '
+TOPS=$(LC_ALL=en_US.UTF-8 ps -Aco pid=,pcpu=,pmem=,comm= -r 2>/dev/null | head -n 4 | osascript -l JavaScript -e '
 ObjC.import("Foundation");
 function fx(s) {
   s = String(s === null || s === undefined ? "" : s);
