@@ -1892,7 +1892,11 @@ function DashboardView({ output }) {
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: "1px", marginTop: "2px", overflow: "hidden" }}>
                         {evs.slice(0, 2).map((ev, idx) => (
-                          <span key={idx} style={{ fontSize: "9.5px", lineHeight: "12px", color: ev.type === "blog" ? "#dcdcaa" : ev.type === "family" ? "#7fb069" : "#8e9aa7", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.type === "family" && ev.start && ev.start !== k ? "↳" : ev.title}</span>
+                          ev.type === "family" && ev.start && ev.start !== k ? (
+                            <span key={idx} style={{ height: "3px", marginTop: "5px", width: "78%", background: "rgba(127,176,105,0.42)", borderRadius: "1px" }} />
+                          ) : (
+                            <span key={idx} style={{ fontSize: "9.5px", lineHeight: "12px", color: ev.type === "blog" ? "#dcdcaa" : ev.type === "family" ? "#7fb069" : "#8e9aa7", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.title}</span>
+                          )
                         ))}
                         {evs.length > 2 && <span style={{ fontSize: "9px", color: "#6e7681" }}>+{evs.length - 2}</span>}
                       </div>
