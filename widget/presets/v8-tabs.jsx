@@ -1414,6 +1414,11 @@ function DashboardView({ output }) {
     });
     dueSoon.sort((a, b) => a.diff - b.diff);
     const noDue = all.filter((r) => !r.dueStr).length;
+    const next7 = allEvents
+      .filter((ev) => (ev.end || ev.start) >= todayKey && ev.start <= fmtD(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7)))
+      .sort((a, b) => a.start.localeCompare(b.start))
+      .slice(0, 7);
+    const dDayOf = (k) => Math.round((new Date(k + "T00:00:00").getTime() - t0) / 86400000);
     const weekStrip = [];
     for (let i = 0; i < 7; i++) {
       const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
@@ -1459,6 +1464,21 @@ function DashboardView({ output }) {
                   )}
                 </div>
               ))}
+            </div>
+            <div style={{ borderTop: "1px solid #2d2d30", padding: "8px 14px 0", flex: 1, minHeight: 0, overflow: "hidden" }}>
+              <div style={{ fontSize: "10px", color: "#6a9955", marginBottom: "4px" }}>// 다음 7일 일정</div>
+              {next7.length === 0 ? (
+                <div style={{ fontSize: "11px", color: "#4b5058" }}>일정 없음</div>
+              ) : (
+                next7.map((ev, i) => (
+                  <div key={i} style={{ display: "flex", alignItems: "baseline", gap: "10px", fontSize: "11.5px", height: "24px" }}>
+                    <span style={{ color: "#8e9aa7", width: "58px", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{ev.start.slice(5)}</span>
+                    <span style={{ color: ev.type === "blog" ? "#dcdcaa" : ev.type === "family" ? "#7fb069" : "#c9ced6", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.title}</span>
+                    <span style={{ color: "#6e7681", fontSize: "10px", width: "64px", textAlign: "right" }}>{DOW_EN[new Date(ev.start + "T00:00:00").getDay()]}</span>
+                    <span style={{ color: dDayOf(ev.start) <= 1 ? "#f48771" : "#6e7681", fontSize: "10px", width: "40px", textAlign: "right" }}>{dDayStr(todayKey, ev.start) || "지남"}</span>
+                  </div>
+                ))
+              )}
             </div>
             <div style={{ borderTop: "1px solid #2d2d30", padding: "9px 14px 10px", display: "flex", gap: "8px", flexShrink: 0 }}>
               {weekStrip.map((d) => (
