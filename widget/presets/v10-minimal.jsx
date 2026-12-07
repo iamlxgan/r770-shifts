@@ -2,7 +2,7 @@ import { React, run } from "uebersicht";
 
 /* ══════════════════════════════════════════════════════════════════════
    r770 — V10 minimal · single screen
-   탭 없음 · 왼쪽 코드 에디터(달력 + 미리알림) / 오른쪽 터미널(날씨 · 근무 · 다운로드 · 프롬프트)
+   탭 없음 · 왼쪽 코드 에디터(달력 + 미리알림 + add) / 오른쪽 터미널(날씨 · 근무 · 다운로드 · sys · ai)
    ══════════════════════════════════════════════════════════════════════ */
 
 // ── AI 설정 ───────────────────────────────────────────────────────────
@@ -23,10 +23,11 @@ const AI_CONFIG = {
   },
 };
 
-const AI_ORDER = ["openai", "claude", "gemini"];
+// 화면에 보이는 순서: All · ChatGPT · Gemini · Claude
+const AI_ORDER = ["openai", "gemini", "claude"];
 
 const AI_META = {
-  openai: { label: "GPT", name: "OpenAI GPT", color: "#4ade80", url: "https://api.openai.com/v1/chat/completions", keysUrl: "https://platform.openai.com/api-keys" },
+  openai: { label: "ChatGPT", name: "OpenAI ChatGPT", color: "#4ade80", url: "https://api.openai.com/v1/chat/completions", keysUrl: "https://platform.openai.com/api-keys" },
   claude: { label: "Claude", name: "Anthropic Claude", color: "#e3b341", url: "https://api.anthropic.com/v1/messages", keysUrl: "https://console.anthropic.com/settings/keys" },
   gemini: { label: "Gemini", name: "Google Gemini", color: "#c586c0", url: "https://generativelanguage.googleapis.com/v1beta/models", keysUrl: "https://aistudio.google.com/apikey" },
 };
@@ -264,7 +265,18 @@ JSON.stringify(out.slice(0, 5));
 [ -z "$REM_JSON" ] && REM_JSON='{"todo":[],"personal":[]}'
 [ -z "$DL_JSON" ] && DL_JSON="[]"
 
-printf '{"slow":%s,"localFam":%s,"rem":%s,"dl":%s}' "$SLOW_JSON" "$F_LOCAL" "$REM_JSON" "$DL_JSON"
+# ── sys: CPU · GPU · RAM (V9 btop 수집 로직 그대로) ──
+CORES=$(sysctl -n hw.ncpu 2>/dev/null || echo 8)
+CPU=$(ps -A -o %cpu= 2>/dev/null | awk -v c="$CORES" '{s+=$1} END {printf "%.0f", s/c}')
+GPU=$(ioreg -r -d 1 -w 0 -c "IOAccelerator" 2>/dev/null | grep -o '"Device Utilization %"=[0-9]*' | head -n1 | grep -o '[0-9]*$')
+[ -z "$GPU" ] && GPU="0"
+TOTAL_MEM=$(sysctl -n hw.memsize 2>/dev/null)
+PSZ=$(pagesize 2>/dev/null || echo 16384)
+MEM_INFO=$(vm_stat 2>/dev/null | awk -v total="$TOTAL_MEM" -v ps="$PSZ" '/Pages active:/{gsub(/[^0-9]/,"",$NF);a=$NF} /Pages wired down:/{gsub(/[^0-9]/,"",$NF);w=$NF} /Pages occupied by compressor:/{gsub(/[^0-9]/,"",$NF);c=$NF} END{used=(a+w+c)*ps/1073741824; tot=total/1073741824; pct=(tot>0)?(used/tot*100):0; printf "%.1f/%.0fG|%.0f", used, tot, pct}')
+[ -z "$CPU" ] && CPU="0"
+[ -z "$MEM_INFO" ] && MEM_INFO="--/--G|0"
+
+printf '{"slow":%s,"localFam":%s,"rem":%s,"dl":%s,"sys":{"cpu":"%s","gpu":"%s","mem":"%s","cores":"%s"}}' "$SLOW_JSON" "$F_LOCAL" "$REM_JSON" "$DL_JSON" "$CPU" "$GPU" "$MEM_INFO" "$CORES"
 `;
 
 export const refreshFrequency = 5000;
@@ -314,6 +326,28 @@ function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDat
 
 function escSingle(s) { return String(s).replace(/'/g, "'\\''"); }
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+// Übersicht의 run()은 버전에 따라 문자열을 바로 돌려주고, 어떤 환경에서는 { output } 객체를 준다.
+// 두 모양을 모두 같은 문자열로 받아낸다.
+function runOut(res) {
+  if (typeof res === "string") return res;
+  return String((res && res.output) || "");
+}
+
+function rgbaOf(hex, alpha) {
+  const h = String(hex || "#ffffff").replace("#", "");
+  const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const n = parseInt(full, 16) || 0;
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+function barParts(pct, len) {
+  const n = Math.min(100, Math.max(0, Math.round(Number(pct) || 0)));
+  const on = Math.round((n / 100) * len);
+  return { on: "█".repeat(on), off: "░".repeat(Math.max(0, len - on)) };
+}
+
+function pctOf(pct) { return Math.min(100, Math.max(0, Math.round(Number(pct) || 0))); }
 
 function reloadDash() {
   run('rm -f /tmp/r770-v10-slow.json; osascript -e \'tell application id "tracesOf.Uebersicht" to refresh\' 2>/dev/null || osascript -e \'tell application "Übersicht" to refresh\' 2>/dev/null');
@@ -515,29 +549,56 @@ function parseNatural(raw, now) {
     time: hasTime ? time : "",
     hasTime,
     raw: src,
-    target: kind === "calendar"
-      ? (scope === "personal" ? "개인" : "가족 일정")
-      : (scope === "personal" ? "To Do Personal" : "To Do"),
+    target: targetOf(kind, scope),
   };
 }
 
+const CAL_TARGETS = ["가족 일정", "근무일정 로건", "개인", "기본"];
+const REM_TARGETS = ["To Do", "To Do Personal", "Personal"];
+
+function targetOf(kind, scope) {
+  if (kind === "calendar") return scope === "personal" ? "개인" : "가족 일정";
+  return scope === "personal" ? "To Do Personal" : "To Do";
+}
+
+function cleanTarget(kind, want, scope) {
+  const t = String(want || "").trim();
+  const list = kind === "calendar" ? CAL_TARGETS : REM_TARGETS;
+  if (list.indexOf(t) >= 0) return t === "Personal" ? "To Do Personal" : t;
+  return targetOf(kind, scope);
+}
+
+// AI가 돌려준 값으로 규칙 파서 결과를 덮어쓴다. AI가 아예 빼먹은 키만 규칙 결과를 쓴다.
 function mergeAiParse(rule, ai) {
   if (!ai || !ai.kind) return rule;
+  const has = (k) => Object.prototype.hasOwnProperty.call(ai, k);
   const kind = ai.kind === "reminder" ? "reminder" : ai.kind === "calendar" ? "calendar" : rule.kind;
   const scope = ai.scope === "personal" ? "personal" : ai.scope === "family" ? "family" : rule.scope;
+  const okDate = /^\d{4}-\d{2}-\d{2}$/.test(String(ai.date || ""));
+  const okTime = /^\d{1,2}:\d{2}$/.test(String(ai.time || ""));
+  // AI가 비우거나 형식을 틀리면 규칙 파서가 찾은 값을 살린다 (날짜/시각을 잃지 않게).
+  const date = okDate ? ai.date : rule.date;
+  const time = okTime ? ai.time : rule.time;
   const out = Object.assign({}, rule, {
     kind,
     scope,
     title: String(ai.title || "").trim() || rule.title,
-    date: /^\d{4}-\d{2}-\d{2}$/.test(String(ai.date || "")) ? ai.date : rule.date,
-    time: /^\d{1,2}:\d{2}$/.test(String(ai.time || "")) ? ai.time : rule.time,
-    hasDate: !!(String(ai.date || "").match(/^\d{4}-\d{2}-\d{2}$/) || rule.hasDate),
-    hasTime: !!(String(ai.time || "").match(/^\d{1,2}:\d{2}$/) || rule.hasTime),
+    date,
+    time,
+    hasDate: !!date,
+    hasTime: !!time,
     ai: true,
   });
-  out.target = out.kind === "calendar"
-    ? (out.scope === "personal" ? "개인" : "가족 일정")
-    : (out.scope === "personal" ? "To Do Personal" : "To Do");
+  out.target = has("target") ? cleanTarget(out.kind, ai.target, out.scope) : targetOf(out.kind, out.scope);
+  // 대상 목록과 범위가 엇갈리면 목록을 기준으로 맞춘다 (예: To Do Personal 인데 family).
+  if (out.kind === "reminder") {
+    if (out.target.indexOf("Personal") >= 0) out.scope = "personal";
+    else if (out.target === "To Do") out.scope = "family";
+  } else if (out.target === "개인") {
+    out.scope = "personal";
+  } else if (CAL_TARGETS.indexOf(out.target) >= 0) {
+    out.scope = "family";
+  }
   return out;
 }
 
@@ -600,24 +661,26 @@ function registerEntry(p) {
     "end run",
   ].join("\n");
   const cmd = `cat > /tmp/r770-v10-add.applescript <<'R770SCPT'\n${script}\nR770SCPT\nosascript /tmp/r770-v10-add.applescript '${escSingle(p.title)}' '${escSingle(p.date || "")}' '${escSingle(p.time || "")}' '${p.kind === "calendar" ? "cal" : "rem"}' '${escSingle(p.target || "")}' 2>&1`;
-  return run(cmd).then((res) => {
-    const out = String((res && res.output) || "").trim();
-    const lines = out.split("\n").filter((x) => String(x).trim());
-    const last = lines.length ? lines[lines.length - 1].trim() : "";
-    const ok = /^(calendar|reminder):/.test(last);
-    return {
-      ok,
-      target: ok ? last.split(":").slice(1).join(":") : "",
-      err: ok ? "" : (out.slice(0, 160) || "osascript error"),
-    };
-  }).catch((e) => ({ ok: false, target: "", err: String((e && e.message) || e) }));
+  return Promise.resolve()
+    .then(() => run(cmd))
+    .then((res) => {
+      const out = runOut(res).trim();
+      const lines = out.split("\n").filter((x) => String(x).trim());
+      const last = lines.length ? lines[lines.length - 1].trim() : "";
+      const ok = /^(calendar|reminder):/.test(last);
+      return {
+        ok,
+        target: ok ? last.split(":").slice(1).join(":") : "",
+        err: ok ? "" : (out.slice(0, 160) || "osascript error"),
+      };
+    })
+    .catch((e) => ({ ok: false, target: "", err: String((e && e.message) || e) }));
 }
 
 let lastGoodRoot = null;
 
 /* ═══════════════════════════════════════════════════════════ */
 function DashboardView({ output }) {
-  const [mode, setMode] = React.useState(globalThis.__V10_MODE__ || "add");
   const [monthOffset, setMonthOffset] = React.useState(0);
   const [remTab, setRemTab] = React.useState("todo");
   const [doneToday, setDoneToday] = React.useState(readDoneToday());
@@ -655,6 +718,12 @@ function DashboardView({ output }) {
   const localEvs = (root.localFam && Array.isArray(root.localFam.events)) ? root.localFam.events : [];
   const rem = root.rem || { todo: [], personal: [] };
   const dlList = Array.isArray(root.dl) ? root.dl : [];
+  const sys = root.sys || {};
+  const cpuPct = pctOf(sys.cpu);
+  const gpuPct = pctOf(sys.gpu);
+  const memBits = String(sys.mem || "--/--G|0").split("|");
+  const memTxt = memBits[0] || "--/--G";
+  const memPct = pctOf(memBits[1]);
 
   const doneIdSet = doneToday.map((d) => String(d.id));
   const todoList = Array.isArray(rem.todo) ? rem.todo.filter((r) => doneIdSet.indexOf(String(r.id)) < 0) : [];
@@ -687,7 +756,8 @@ function DashboardView({ output }) {
     while (row.length < 7) row.push(null);
     weeks.push(row);
   }
-  while (weeks.length < 6) weeks.push(new Array(7).fill(null));
+  // 달력은 실제로 쓰는 주 수만큼만 그린다 (빈 여섯 번째 주 row = 아래 빈 공간이 되므로)
+  while (weeks.length < 5) weeks.push(new Array(7).fill(null));
 
   /* ── 근무 (Logan / Lilly) ── */
   function coupleForDay(dk) {
@@ -801,7 +871,7 @@ function DashboardView({ output }) {
   async function callAi(provider, prompt, maxTokens, jsonMode) {
     if (!provider) throw new Error("no key — AI_CONFIG.keys");
     const res = await run(buildAiCurl(provider, prompt, maxTokens, jsonMode));
-    const raw = String((res && res.output) || "{}");
+    const raw = runOut(res) || "{}";
     let j = null;
     try { j = JSON.parse(raw); } catch (e) { throw new Error(raw.slice(0, 160)); }
     if (j.error) throw new Error(j.error.message || "API error");
@@ -829,24 +899,43 @@ function DashboardView({ output }) {
     setAiTargets(aiAllMode ? [aiFirst || aiReady[0]] : aiReady.slice());
   }
 
-  async function classifyWithAi(raw) {
-    if (!aiKeySet) return null;
-    const prompt = [
-      "한국어 문장을 캘린더/미리알림으로 분류하는 도구다. 설명 없이 JSON만 출력한다.",
-      `오늘: ${todayKey} (${DOW_EN[now.getDay()]})`,
-      `문장: ${raw}`,
-      '스키마: {"kind":"calendar"|"reminder","scope":"family"|"personal","title":string,"date":"YYYY-MM-DD"|"", "time":"HH:MM"|""}',
-      "규칙: 가족·해인·릴리·우리·부모님·장모님·집 이면 family, 개인·혼자·내꺼 이면 personal.",
-      "사기·챙기기·마감·까지·할일 이면 reminder, 약속·모임·식사·예약·시간이 있으면 calendar.",
-      "날짜나 시각이 문장에 없으면 빈 문자열로 둔다.",
-    ].join("\n");
-    try {
-      const text = await callAi(aiFirst, prompt, 300, true);
-      const obj = JSON.parse(String(text).replace(/```json/gi, "").replace(/```/g, "").trim());
-      return obj && obj.kind ? obj : null;
-    } catch (e) {
-      return null;
+  // AI 파싱은 gemini → openai → claude 순으로 있는 키를 쓴다.
+  function parseAiProvider() {
+    const prefer = ["gemini", "openai", "claude"];
+    for (let i = 0; i < prefer.length; i++) {
+      if (aiReady.indexOf(prefer[i]) >= 0) return prefer[i];
     }
+    return "";
+  }
+
+  function providerSlug(p) {
+    return p === "openai" ? "gpt" : p;
+  }
+
+  // AI에게 자연어 → 등록 값(JSON) 분석을 1순위로 맡긴다. 실패하면 호출부에서 규칙 파서로 폴백.
+  async function parseWithAi(raw, provider) {
+    const prompt = [
+      "한국어 한 문장을 macOS 캘린더 이벤트/미리알림으로 등록할 값으로 바꾸는 도구다.",
+      "설명·인사말 없이 JSON 객체 하나만 출력한다.",
+      `오늘: ${todayKey} (${DOW_EN[now.getDay()]}) 지금: ${pad(now.getHours())}:${pad(now.getMinutes())}`,
+      `문장: ${raw}`,
+      '스키마: {"kind":"calendar"|"reminder","scope":"family"|"personal","title":"...","date":"YYYY-MM-DD"|"","time":"HH:MM"|"","target":"..."}',
+      "규칙:",
+      "1. title은 날짜·시각·조사(에/에서/까지 따위)를 떼어낸 짧은 명사구. 사용자가 쓴 말을 최대한 살린다.",
+      '2. date는 오늘을 기준으로 풀어 절대 날짜로. 내일·모레·글피·이번주 금요일·다음주 월요일·12월 8일·12/8 을 모두 계산한다. 날짜가 없으면 빈 문자열.',
+      '3. time은 24시간제 HH:MM. 저녁 7시는 19:00, 아침 9시 반은 09:30. 시각이 없으면 빈 문자열. 약속·식사인데 시간이 없으면 종일로 둔다.',
+      "4. kind: 사기·챙기기·마감·까지·할일·제출·준비물·빌리기 같은 행동/할일은 reminder, 약속·모임·식사·예약·회의·병원·방문·출발은 calendar.",
+      "5. scope: 가족·해인·릴리·아내·우리·부모님·장모님·장인·처남·집·신우가 나오면 family, 개인·혼자·내꺼·나만이면 personal. 그 밖에는 family.",
+      '6. target: calendar는 "가족 일정" | "근무일정 로건" | "개인" | "기본" 중 하나(근무·스왑·출근이면 "근무일정 로건", personal이면 "개인"), reminder는 "To Do" | "To Do Personal" 중 하나(scope에 맞춰).',
+      "7. 확실하지 않은 값을 지어내지 말고 빈 문자열로 둔다.",
+      '출력 예: {"kind":"calendar","scope":"family","title":"해인이랑 저녁","date":"2026-12-08","time":"19:00","target":"가족 일정"}',
+    ].join("\n");
+    const text = await callAi(provider, prompt, 400, true);
+    const cleaned = String(text).replace(/```json/gi, "").replace(/```/g, "").trim();
+    const obj = JSON.parse(cleaned);
+    if (!obj || typeof obj !== "object") throw new Error("no json");
+    if (obj.kind !== "calendar" && obj.kind !== "reminder") throw new Error("no kind");
+    return obj;
   }
 
   /* ── add 모드: 4단계 컴파일 로그 ── */
@@ -865,15 +954,39 @@ function DashboardView({ output }) {
     setNlBusy(true);
     setNlInput("");
     pushLine(promptEcho(txt));
-    await sleep(170);
-    pushLine([{ t: "[1/4]", c: C.faint }, { t: " parsing natural language...", c: C.body }]);
+    await sleep(150);
 
+    // 1) AI 파싱 1순위 — 키가 없거나 호출이 실패할 때만 로컬 규칙으로 폴백
     let p = parseNatural(txt, new Date());
-    if (aiKeySet) {
-      await sleep(120);
-      const ai = await classifyWithAi(txt);
-      p = mergeAiParse(p, ai);
-      pushLine([{ t: "      · ", c: C.faint }, { t: `${AI_META[aiFirst].label} ${ai ? "classified" : "skipped (rules used)"}`, c: C.dim }]);
+    const aiProvider = aiKeySet ? parseAiProvider() : "";
+    if (aiProvider) {
+      pushLine([
+        { t: "[1/4]", c: C.faint },
+        { t: " parsing with AI ", c: C.body },
+        { t: `(${providerSlug(aiProvider)})`, c: AI_META[aiProvider].color },
+        { t: "...", c: C.body },
+      ]);
+      try {
+        const ai = await parseWithAi(txt, aiProvider);
+        p = mergeAiParse(p, ai);
+        pushLine([
+          { t: "      · ", c: C.faint },
+          { t: "ok ", c: C.ok },
+          { t: `${AI_META[aiProvider].label} ${aiModelOf(aiProvider)}`, c: C.dim },
+        ]);
+      } catch (e) {
+        pushLine([
+          { t: "      · ", c: C.faint },
+          { t: "failed — local rules", c: C.dim },
+          { t: ` (${String((e && e.message) || e).slice(0, 48)})`, c: C.faint },
+        ]);
+      }
+    } else {
+      pushLine([
+        { t: "[1/4]", c: C.faint },
+        { t: " parsing natural language", c: C.body },
+        { t: " (local rules · AI 키 없음)", c: C.faint },
+      ]);
     }
 
     await sleep(190);
@@ -955,43 +1068,40 @@ function DashboardView({ output }) {
   async function dialogInput(title) {
     try {
       const res = await run(`osascript -e 'tell application "System Events" to activate' -e 'set t to text returned of (display dialog "${title}" default answer "" with title "r770" buttons {"취소", "확인"} default button "확인")' 2>/dev/null`);
-      return String((res && res.output) || "").trim();
+      return runOut(res).trim();
     } catch (e) {
       return "";
     }
   }
 
-  async function fallbackDialog() {
-    if (mode === "add") {
-      const t = await dialogInput("일정/할일 추가");
-      if (t) runNl(t);
-    } else {
-      const t = await dialogInput("AI 질문");
-      if (t) askAi(t);
+  async function fallbackAdd() {
+    const t = await dialogInput("일정/할일 추가");
+    if (t) runNl(t);
+  }
+
+  async function fallbackAi() {
+    const t = await dialogInput("AI 질문");
+    if (t) askAi(t);
+  }
+
+  function onAddKey(e) {
+    if (e.key === "Enter") runNl(nlInput);
+    if (e.key === "Escape") {
+      if (nlInput) setNlInput("");
+      else setNlLog([]);
     }
   }
 
-  function onPromptKey(e) {
-    if (e.key === "Enter") {
-      if (mode === "add") runNl(nlInput);
-      else askAi(aiInput);
-    }
+  function onAiKey(e) {
+    if (e.key === "Enter") askAi(aiInput);
     if (e.key === "Escape") {
-      const val = mode === "add" ? nlInput : aiInput;
-      if (val) {
-        if (mode === "add") setNlInput("");
-        else setAiInput("");
-      } else if (mode === "ai") {
-        setAiLog([]);
-      } else {
-        setNlLog([]);
-      }
+      if (aiInput) setAiInput("");
+      else setAiLog([]);
     }
   }
 
   /* ═══════════════════ 렌더 ═══════════════════ */
-  const inputValue = mode === "add" ? nlInput : aiInput;
-  const setInputValue = mode === "add" ? setNlInput : setAiInput;
+  const aiHint = aiKeySet ? "무엇이든 물어보세요 — Enter" : "키를 넣으면 바로 질문";
 
   return (
     <div style={S.win}>
@@ -1119,6 +1229,49 @@ function DashboardView({ output }) {
 
             <div style={{ ...S.enumLine, color: C.text }}>{"};"}</div>
           </div>
+
+          {/* ── add 전용 터미널 (달력 · 미리알림 등록) ── */}
+          <div style={S.addBlock}>
+            <div style={S.addHead}>
+              <span style={S.cmt}>/* add */</span>
+              <span style={S.addHint}>달력 · 미리알림</span>
+            </div>
+            <div style={S.addLog}>
+              <div style={S.addLogInner}>
+                {nlLog.length === 0 && (
+                  <div style={{ ...S.dimLine, color: C.faint }}>{'// "내일 저녁 7시 해인이랑 저녁"'}</div>
+                )}
+                {nlLog.map((spans, i) => (
+                  <div key={i} style={S.addLogLine}>
+                    {spans.map((sp, j) => (
+                      <span key={j} style={{ color: sp.c }}>{sp.t}</span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div style={S.promptLine} onClick={() => focusEl("r770-add-input")}>
+              <span style={{ color: C.cmt }}>logan@mac</span>
+              <span style={{ color: C.key }}>~/cal</span>
+              <span style={{ color: C.kw }}>$</span>
+              <span style={{ color: C.fn }}>add</span>
+              <input
+                id="r770-add-input"
+                value={nlInput}
+                spellCheck={false}
+                placeholder="내일 저녁 7시 해인이랑 저녁"
+                onChange={(e) => setNlInput(e.target.value)}
+                onKeyDown={onAddKey}
+                style={S.input}
+              />
+              {nlBusy ? <span style={{ color: C.fn, fontSize: "11px", marginLeft: "8px", flexShrink: 0 }}>...</span> : null}
+              <span
+                onClick={(e) => { e.stopPropagation(); fallbackAdd(); }}
+                title="macOS 포커스가 막힐 때 osascript 입력창"
+                style={S.fallback}
+              >[창]</span>
+            </div>
+          </div>
         </div>
 
         {/* ── 오른쪽: 터미널 ── */}
@@ -1171,34 +1324,47 @@ function DashboardView({ output }) {
             )}
           </div>
 
-          {/* ── 출력 (add 단계 / ai 답변) ── */}
+          {/* ── sys: CPU · GPU · RAM ── */}
+          <div style={S.sysBlock} onClick={() => run('open -a "Activity Monitor"')} title="Activity Monitor">
+            <div style={S.secLabel}>{"// sys"}</div>
+            <div style={S.sysRow}>
+              {[
+                ["CPU", cpuPct, `${cpuPct}%`, C.cmt],
+                ["GPU", gpuPct, `${gpuPct}%`, C.type],
+                ["RAM", memPct, memTxt, C.logan],
+              ].map(([lbl, pct, txt, col]) => {
+                const bar = barParts(pct, 8);
+                return (
+                  <span key={lbl} style={S.sysItem}>
+                    <span style={S.sysLabel}>{lbl}</span>
+                    <span style={{ letterSpacing: "-0.5px", fontSize: "10.5px" }}>
+                      <span style={{ color: col, opacity: 0.85 }}>{bar.on}</span>
+                      <span style={{ color: "#2f3339" }}>{bar.off}</span>
+                    </span>
+                    <span style={{ color: lbl === "RAM" ? "#9aa1ab" : col, fontVariantNumeric: "tabular-nums", opacity: 0.95 }}>{txt}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* ── AI 출력 ── */}
           <div style={S.logArea}>
             <div style={S.logInner}>
-              {mode === "add" && nlLog.length === 0 && (
-                <div style={{ ...S.dimLine, color: C.faint }}>{"// add — 문장 하나로 일정·할 일을 등록합니다"}</div>
-              )}
-              {mode === "add" && nlLog.map((spans, i) => (
-                <div key={i} style={S.logLine}>
-                  {spans.map((sp, j) => (
-                    <span key={j} style={{ color: sp.c }}>{sp.t}</span>
-                  ))}
-                </div>
-              ))}
-
-              {mode === "ai" && aiLog.length === 0 && (
+              {aiLog.length === 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                   {aiKeySet ? (
-                    <div style={{ ...S.dimLine, color: C.dim }}>{"// ask anything — Enter"}</div>
+                    <div style={{ ...S.dimLine, color: C.dim }}>{`// ${aiHint}`}</div>
                   ) : (
                     <>
-                      <div style={{ ...S.dimLine, color: C.dim }}>{'// AI_CONFIG.keys { openai: "", claude: "", gemini: "" }'}</div>
-                      <div style={{ ...S.dimLine, color: C.faint }}>{"// 키를 넣으면 여기서 GPT · Claude · Gemini 에게 바로 묻습니다"}</div>
+                      <div style={{ ...S.dimLine, color: C.dim }}>{'// AI_CONFIG.keys { openai: "", gemini: "", claude: "" }'}</div>
+                      <div style={{ ...S.dimLine, color: C.faint }}>{"// 키를 넣으면 여기서 ChatGPT · Gemini · Claude 에게 바로 묻습니다"}</div>
                     </>
                   )}
                 </div>
               )}
 
-              {mode === "ai" && aiLog.map((h, i) => {
+              {aiLog.map((h, i) => {
                 const multi = (h.parts || []).filter((x) => x.p).length > 1;
                 return (
                   <div key={i} style={{ display: "flex", flexDirection: "column", gap: "2px", marginBottom: "8px" }}>
@@ -1229,54 +1395,62 @@ function DashboardView({ output }) {
             </div>
           </div>
 
-          {/* ── 모드 전환 + 프롬프트 ── */}
-          <div style={S.modeRow}>
-            <span onClick={() => { setMode("add"); focusEl("r770-input"); }} style={{ ...S.modeTab, color: mode === "add" ? "#ffffff" : C.dim }}>add</span>
-            <span onClick={() => { setMode("ai"); focusEl("r770-input"); }} style={{ ...S.modeTab, color: mode === "ai" ? "#ffffff" : C.dim }}>ai</span>
+          {/* ── AI 모델 선택 + 프롬프트 ── */}
+          <div style={S.aiToolsRow}>
+            <span style={S.aiToolsLabel}>{"// ai"}</span>
+            {aiLog.length > 0 && (
+              <span onClick={() => setAiLog([])} style={S.clearBtn}>[clear]</span>
+            )}
             <span style={{ flex: 1 }} />
-            {mode === "ai" && (
-              <div style={{ display: "flex", alignItems: "baseline", gap: "12px" }}>
-                {AI_ORDER.map((p) => {
-                  const ready = aiReady.indexOf(p) >= 0;
-                  const on = aiActive.indexOf(p) >= 0;
-                  return (
-                    <span
-                      key={p}
-                      onClick={() => toggleAiTarget(p)}
-                      title={ready ? `${AI_META[p].name} · ${aiModelOf(p)}` : `AI_CONFIG.keys.${p} 가 비어 있습니다`}
-                      style={{ fontSize: "10.5px", cursor: "pointer", color: on ? AI_META[p].color : (ready ? C.dim : C.faint), fontWeight: on ? 700 : 400 }}
-                    >{AI_META[p].label}</span>
-                  );
-                })}
+            <span
+              onClick={toggleAiAll}
+              title={aiReady.length > 1 ? `키가 있는 모델 ${aiReady.length}개에 동시에` : "모두에게 동시에 (키가 2개 이상 필요)"}
+              style={{ ...S.chip, ...(aiAllMode ? { ...S.chipOn, color: C.kw, borderColor: rgbaOf(C.kw, 0.5), background: rgbaOf(C.kw, 0.1) } : {}) }}
+            >All</span>
+            {AI_ORDER.map((p) => {
+              const ready = aiReady.indexOf(p) >= 0;
+              const on = aiActive.indexOf(p) >= 0;
+              return (
                 <span
-                  onClick={toggleAiAll}
-                  title="키가 있는 모델 모두에게 동시에"
-                  style={{ fontSize: "10.5px", cursor: "pointer", letterSpacing: "0.4px", color: aiAllMode ? C.kw : C.faint, fontWeight: aiAllMode ? 700 : 400 }}
-                >ALL</span>
-              </div>
-            )}
-            {mode === "ai" && aiLog.length > 0 && (
-              <span onClick={() => setAiLog([])} style={{ fontSize: "10px", color: C.faint, cursor: "pointer", marginLeft: "14px" }}>[clear]</span>
-            )}
+                  key={p}
+                  onClick={() => toggleAiTarget(p)}
+                  title={ready ? `${AI_META[p].name} · ${aiModelOf(p)}` : `AI_CONFIG.keys.${p} 가 비어 있습니다 — 누르면 발급 페이지`}
+                  style={{
+                    ...S.chip,
+                    color: on ? AI_META[p].color : (ready ? "#9aa1ab" : C.faint),
+                    borderColor: on ? rgbaOf(AI_META[p].color, 0.5) : "#2f3136",
+                    background: on ? rgbaOf(AI_META[p].color, 0.1) : "transparent",
+                    borderStyle: ready ? "solid" : "dashed",
+                    fontWeight: on ? 600 : 400,
+                  }}
+                >{AI_META[p].label}</span>
+              );
+            })}
+            <span style={{ width: "12px", flexShrink: 0 }} />
+            <span
+              onClick={() => run('open -a Siri')}
+              title="Siri 열기 — macOS 기본 (설정 > 손쉬운 사용 > Siri 에서 타이핑 켜기)"
+              style={{ ...S.chip, color: "#d7a8ff", borderColor: rgbaOf("#d7a8ff", 0.35) }}
+            >Siri</span>
           </div>
 
           <div style={S.promptLine} onClick={() => focusEl("r770-input")}>
             <span style={{ color: C.cmt }}>logan@mac</span>
-            <span style={{ color: C.key }}>{mode === "add" ? "~/cal" : "~"}</span>
+            <span style={{ color: C.key }}>~</span>
             <span style={{ color: C.kw }}>$</span>
-            <span style={{ color: C.fn }}>{mode === "add" ? "add" : "ai"}</span>
+            <span style={{ color: C.fn }}>ai</span>
             <input
               id="r770-input"
-              value={inputValue}
+              value={aiInput}
               spellCheck={false}
-              placeholder={mode === "add" ? "내일 저녁 7시 해인이랑 저녁" : (aiKeySet ? "Enter" : "키를 넣으면 바로 질문")}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={onPromptKey}
+              placeholder={aiKeySet ? "무엇이든 물어보세요 — Enter" : "키를 넣으면 바로 질문"}
+              onChange={(e) => setAiInput(e.target.value)}
+              onKeyDown={onAiKey}
               style={S.input}
             />
-            {nlBusy || aiBusy ? <span style={{ color: C.fn, fontSize: "11px", marginLeft: "8px", flexShrink: 0 }}>...</span> : null}
+            {aiBusy ? <span style={{ color: C.fn, fontSize: "11px", marginLeft: "8px", flexShrink: 0 }}>...</span> : null}
             <span
-              onClick={(e) => { e.stopPropagation(); fallbackDialog(); }}
+              onClick={(e) => { e.stopPropagation(); fallbackAi(); }}
               title="macOS 포커스가 막힐 때 osascript 입력창"
               style={S.fallback}
             >[창]</span>
@@ -1307,9 +1481,9 @@ const S = {
   cmt: { color: C.cmt, fontSize: "10.5px", whiteSpace: "nowrap" },
   calMonth: { color: C.text, fontSize: "11.5px", fontWeight: 700, letterSpacing: "0.8px", cursor: "pointer" },
   nav: { color: C.dim, fontSize: "13px", cursor: "pointer", padding: "0 4px", lineHeight: 1 },
-  calGrid: { flex: 1, display: "flex", flexDirection: "column", minHeight: 0 },
+  calGrid: { flexShrink: 1, display: "flex", flexDirection: "column", minHeight: 0 },
   dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", fontSize: "9px", padding: "0 0 4px 4px", flexShrink: 0 },
-  wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", flex: "1 1 0%", maxHeight: "76px", minHeight: 0 },
+  wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", height: "60px", flexShrink: 1, minHeight: 0 },
   dayCell: { position: "relative", display: "flex", flexDirection: "column", alignItems: "flex-start", padding: "3px 4px 10px", minHeight: 0, overflow: "hidden", cursor: "pointer", boxSizing: "border-box" },
   todayCell: { background: "rgba(78,201,176,0.05)", borderRadius: "3px" },
   dayNum: { fontSize: "11.5px", lineHeight: 1.25, color: C.text, fontWeight: 500, marginBottom: "1px" },
@@ -1326,6 +1500,13 @@ const S = {
   remStr: { color: C.str, overflow: "hidden", textOverflow: "ellipsis", flexShrink: 1 },
   remDone: { color: C.faint, textDecoration: "line-through" },
 
+  addBlock: { flex: 1, minHeight: "96px", marginTop: "12px", display: "flex", flexDirection: "column", overflow: "hidden", background: C.term, border: "1px solid rgba(255,255,255,0.06)", borderRadius: "5px", padding: "8px 10px 7px", boxSizing: "border-box" },
+  addHead: { display: "flex", alignItems: "baseline", gap: "8px", flexShrink: 0, marginBottom: "3px" },
+  addHint: { fontSize: "9px", color: C.faint, letterSpacing: "0.2px" },
+  addLog: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflowY: "auto", overflowX: "hidden" },
+  addLogInner: { display: "flex", flexDirection: "column", marginTop: "auto" },
+  addLogLine: { fontSize: "10.5px", lineHeight: "1.62", whiteSpace: "pre", overflow: "hidden", textOverflow: "ellipsis", flexShrink: 0 },
+
   weatherRow: { display: "flex", alignItems: "baseline", gap: "10px", cursor: "pointer", flexShrink: 0, marginBottom: "26px" },
   weatherCity: { fontSize: "10.5px", letterSpacing: "1.8px", color: "#9aa1ab", fontWeight: 600 },
   weatherTemp: { fontSize: "19px", fontWeight: 300, color: "#ffffff", letterSpacing: "-0.5px", fontVariantNumeric: "tabular-nums" },
@@ -1341,14 +1522,22 @@ const S = {
   dlName: { color: C.str, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   dlSize: { color: "#666c76", flexShrink: 0, fontVariantNumeric: "tabular-nums", paddingLeft: "10px" },
 
+  sysBlock: { flexShrink: 0, marginBottom: "16px", cursor: "pointer" },
+  sysRow: { display: "flex", alignItems: "baseline", gap: "20px", fontSize: "11.5px", whiteSpace: "nowrap" },
+  sysItem: { display: "flex", alignItems: "baseline", gap: "6px" },
+  sysLabel: { fontSize: "9.5px", color: C.dim, letterSpacing: "0.6px" },
+
   logArea: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflowY: "auto", overflowX: "hidden", paddingTop: "4px" },
   logInner: { display: "flex", flexDirection: "column", marginTop: "auto" },
   logLine: { fontSize: "11.5px", lineHeight: "1.6", whiteSpace: "pre", overflow: "hidden", textOverflow: "ellipsis" },
   logMeta: { fontSize: "9.5px", lineHeight: "1.5", paddingLeft: "2px" },
   dimLine: { fontSize: "11px", lineHeight: "1.7" },
 
-  modeRow: { display: "flex", alignItems: "baseline", gap: "14px", flexShrink: 0, marginTop: "12px", marginBottom: "4px" },
-  modeTab: { fontSize: "11px", fontWeight: 700, cursor: "pointer", letterSpacing: "0.3px" },
+  aiToolsRow: { display: "flex", alignItems: "center", gap: "6px", flexShrink: 0, marginTop: "10px", marginBottom: "8px" },
+  aiToolsLabel: { fontSize: "10px", color: C.cmt, letterSpacing: "0.3px", marginRight: "2px" },
+  clearBtn: { fontSize: "10px", color: C.faint, cursor: "pointer" },
+  chip: { fontSize: "11.5px", lineHeight: 1.25, padding: "3px 8px", borderRadius: "4px", border: "1px solid #2f3136", cursor: "pointer", letterSpacing: "0.2px", flexShrink: 0, userSelect: "none" },
+  chipOn: { fontWeight: 600 },
   promptLine: { display: "flex", alignItems: "center", gap: "6px", fontSize: "12.5px", flexShrink: 0, minHeight: "22px" },
   input: { flex: 1, minWidth: "0", background: "transparent", border: "none", outline: "none", color: "#ffffff", fontFamily: "inherit", fontSize: "12.5px", caretColor: C.type, padding: 0, marginLeft: "2px", userSelect: "text", WebkitUserSelect: "text" },
   fallback: { flexShrink: 0, marginLeft: "10px", fontSize: "10px", color: "#5f6672", cursor: "pointer" },
