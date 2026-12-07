@@ -596,6 +596,29 @@ var s = $.NSString.alloc.initWithDataEncoding(d, $.NSUTF8StringEncoding).js || "
 JSON.stringify(s.split("\\n").map(function(x){return fx(x.trim());}).filter(Boolean));
 ' 2>/dev/null || echo "[]")
 
+UTIL_HIDDEN="off"
+HV=$(defaults read com.apple.finder AppleShowAllFiles 2>/dev/null | tr -d '\n')
+case "$HV" in 1|true|TRUE|yes) UTIL_HIDDEN="on";; esac
+TRASH_CACHE="/tmp/r770-v9-trash-size"
+TRASH_AGE=999999
+if [ -f "$TRASH_CACHE" ]; then
+  TRASH_AGE=$((NOW_SEC - $(stat -f %m "$TRASH_CACHE" 2>/dev/null || echo 0)))
+fi
+if [ "$TRASH_AGE" -gt 45 ]; then
+  TRASH_NEW=$(du -sh "$HOME/.Trash" 2>/dev/null | awk '{print $1}')
+  [ -n "$TRASH_NEW" ] && printf '%s' "$TRASH_NEW" > "$TRASH_CACHE" 2>/dev/null
+fi
+UTIL_TRASH=$(cat "$TRASH_CACHE" 2>/dev/null)
+[ -z "$UTIL_TRASH" ] && UTIL_TRASH="--"
+UTIL_TRASH_N=$(ls -A "$HOME/.Trash" 2>/dev/null | wc -l | tr -d ' ')
+[ -z "$UTIL_TRASH_N" ] && UTIL_TRASH_N="0"
+UTIL_DNS=$(cat /tmp/r770-v9-dns-flush 2>/dev/null | tr -d '\n')
+[ -z "$UTIL_DNS" ] && UTIL_DNS="never"
+UTIL_CAFF=0
+pgrep -x caffeinate >/dev/null 2>&1 && UTIL_CAFF=$(pgrep -x caffeinate 2>/dev/null | wc -l | tr -d ' ')
+[ -z "$UTIL_CAFF" ] && UTIL_CAFF=0
+UTIL_JSON=$(printf '{"hidden":"%s","trash":"%s","trashN":%s,"dns":"%s","caff":%s}' "$UTIL_HIDDEN" "$UTIL_TRASH" "$UTIL_TRASH_N" "$UTIL_DNS" "$UTIL_CAFF")
+
 [ -z "$SLOW_JSON" ] && SLOW_JSON="{}"
 [ -z "$F_LOCAL" ] && F_LOCAL="{}"
 [ -z "$OFF" ] && OFF="0"
@@ -607,10 +630,10 @@ JSON.stringify(s.split("\\n").map(function(x){return fx(x.trim());}).filter(Bool
 [ -z "$BGPROCS" ] && BGPROCS="[]"
 [ -z "$DL_JSON" ] && DL_JSON="[]"
 
-printf '{"slow":%s,"localFam":%s,"off":%s,"remTab":"%s","rem":%s,"dl":%s,"sys":{"cpu":"%s","chist":"%s","cores":"%s","gpu":"%s","mem":"%s","disk":"%s","swap":"%s","batt":"%s","chrg":"%s","cycles":"%s","up":"%s","load":"%s","lip":"%s","ping":"%s","net":"%s","clk":"%s","ts":"%s"},"hist":%s,"socks":%s,"tops":%s,"bg":%s}' \\
+printf '{"slow":%s,"localFam":%s,"off":%s,"remTab":"%s","rem":%s,"dl":%s,"sys":{"cpu":"%s","chist":"%s","cores":"%s","gpu":"%s","mem":"%s","disk":"%s","swap":"%s","batt":"%s","chrg":"%s","cycles":"%s","up":"%s","load":"%s","lip":"%s","ping":"%s","net":"%s","clk":"%s","ts":"%s"},"util":%s,"hist":%s,"socks":%s,"tops":%s,"bg":%s}' \\
   "$SLOW_JSON" "$F_LOCAL" "$OFF" "$REM_TAB" "$REM_JSON" "$DL_JSON" \\
   "$CPU" "$HIST_C" "$CORES" "$GPU" "$MEM_INFO" "$DISK_INFO" "$SWAP" "$BATT" "$CHRG" "$CYCLES" "$UP" "$LOAD" "$LIP" "$PING" "$NET_SPD" "$NOW_CLK" "$TS" \\
-  "$HIST" "$SOCKS" "$TOPS" "$BGPROCS"
+  "$UTIL_JSON" "$HIST" "$SOCKS" "$TOPS" "$BGPROCS"
 `;
 export const refreshFrequency = 5000;
 
@@ -741,7 +764,7 @@ function asciiBar(pct, len = 10) {
 }
 
 function reloadDash() {
-  run('rm -f /tmp/r770-v9-slow.json');
+  run('rm -f /tmp/r770-v9-slow.json /tmp/r770-v9-trash-size; osascript -e \'tell application id "tracesOf.Uebersicht" to refresh\' 2>/dev/null || osascript -e \'tell application "Übersicht" to refresh\' 2>/dev/null');
 }
 
 function focusEl(id) {
@@ -758,7 +781,9 @@ function completeReminder(id) {
 
 function addReminder(listName) {
   const ln = listName || "To Do";
-  run(`osascript -e 'tell application "System Events"' -e 'activate' -e 'set t to text returned of (display dialog "새 미리알림 (${ln})" default answer "" with title "Reminders" buttons {"취소", "추가"} default button "추가")' -e 'end tell' -e 'if t is not "" then' -e 'tell application "Reminders"' -e 'try' -e 'tell list "${ln}" to make new reminder with properties {name:t}' -e 'on error' -e 'tell default list to make new reminder with properties {name:t}' -e 'on error' -e 'tell list 1 to make new reminder with properties {name:t}' -e 'end try' -e 'end try' -e 'end tell' -e 'end if' 2>/dev/null`);
+  const p = run(`osascript -e 'tell application "System Events"' -e 'activate' -e 'set t to text returned of (display dialog "새 미리알림 (${ln})" default answer "" with title "Reminders" buttons {"취소", "추가"} default button "추가")' -e 'end tell' -e 'if t is not "" then' -e 'tell application "Reminders"' -e 'try' -e 'tell list "${ln}" to make new reminder with properties {name:t}' -e 'on error' -e 'tell default list to make new reminder with properties {name:t}' -e 'on error' -e 'tell list 1 to make new reminder with properties {name:t}' -e 'end try' -e 'end try' -e 'end tell' -e 'end if' 2>/dev/null`);
+  // 추가/취소 후 즉시 다시 그린다 — 새 미리알림이 바로 목록에 보이도록
+  if (p && p.then) p.then(() => setTimeout(reloadDash, 400)).catch(() => {});
 }
 
 const DONE_KEY = "r770-v9-done";
@@ -1073,13 +1098,15 @@ const AI_TOOLS = [
   { flag: "--cal", desc: "이번 주 일정 컨텍스트 첨부", mode: "cal" },
 ];
 
+// 섹션 라벨 — VS Code 패널처럼 작은 대문자 + 자간. '#', '$' 접두 기호는 쓰지 않는다.
+const SEC = { fontSize: "9px", letterSpacing: "0.9px", color: "#6b7280", fontWeight: 700, textTransform: "uppercase" };
+
 let lastGoodRoot = null;
 
 function DashboardView({ output }) {
   const [tab, setTab] = React.useState(globalThis.__TAB || "MAIN");
   const [monthOffset, setMonthOffset] = React.useState(0);
   const [remTab, setRemTab] = React.useState("todo");
-  const [dimMode, setDimMode] = React.useState(false);
   const [doneToday, setDoneToday] = React.useState(readDoneToday());
   const [nlInput, setNlInput] = React.useState("");
   const [nlLog, setNlLog] = React.useState(globalThis.__V9_NL_DEMO__ || []);
@@ -1091,6 +1118,8 @@ function DashboardView({ output }) {
   const [aiPipe, setAiPipe] = React.useState("");
   const [aiTargetsState, setAiTargetsState] = React.useState(globalThis.__V9_AI_TARGETS__ || []);
   const [aiCopied, setAiCopied] = React.useState(false);
+  const [utilMsg, setUtilMsg] = React.useState({});
+  const [syncing, setSyncing] = React.useState(false);
 
   let root = {};
   try {
@@ -1134,6 +1163,12 @@ function DashboardView({ output }) {
   const health = slow.health || null;
   const aq = slow.aq || {};
   const feed = Array.isArray(slow.feed) ? slow.feed : [];
+  const util = root.util || {};
+  const utilHidden = String(util.hidden || "") === "on";
+  const utilTrash = String(util.trash || "--");
+  const utilTrashN = Number(util.trashN) || 0;
+  const utilDns = String(util.dns || "never");
+  const utilCaff = Number(util.caff) > 0;
   const myGroups = prefs.myGroups || {};
   const myColors = prefs.myColors || {};
 
@@ -1184,16 +1219,16 @@ function DashboardView({ output }) {
     const list = [];
     if (lTime && rTime) {
       if (lTime <= rTime) {
-        list.push({ label: lTime, color: "#79c0ff" });
-        list.push({ label: rTime, color: "#ff7b72" });
+        list.push({ who: "Logan", label: lTime, color: "#79c0ff" });
+        list.push({ who: "Lilly", label: rTime, color: "#ff7b72" });
       } else {
-        list.push({ label: rTime, color: "#ff7b72" });
-        list.push({ label: lTime, color: "#79c0ff" });
+        list.push({ who: "Lilly", label: rTime, color: "#ff7b72" });
+        list.push({ who: "Logan", label: lTime, color: "#79c0ff" });
       }
     } else if (lTime) {
-      list.push({ label: lTime, color: "#79c0ff" });
+      list.push({ who: "Logan", label: lTime, color: "#79c0ff" });
     } else if (rTime) {
-      list.push({ label: rTime, color: "#ff7b72" });
+      list.push({ who: "Lilly", label: rTime, color: "#ff7b72" });
     }
     return list;
   }
@@ -1251,10 +1286,11 @@ function DashboardView({ output }) {
   const techFeed = feed.filter((f) => String(f.tag || "") !== "KR").slice(0, 3);
   const todayCouple = coupleForDay(todayKey);
   const todayShiftTxt = todayCouple.length
-    ? todayCouple.map((p) => `${p.color === "#79c0ff" ? "L" : "R"}:${p.label}`).join(" · ")
+    ? todayCouple.map((p) => `${p.color === "#79c0ff" ? "Lo" : "Li"}:${p.label}`).join(" · ")
     : "OFF";
-  const edBg = dimMode ? "rgba(30, 30, 32, 0.84)" : "rgba(30, 30, 32, 0.96)";
-  const termBg = dimMode ? "rgba(18, 19, 22, 0.88)" : "rgba(18, 19, 22, 0.98)";
+  // 배경은 완전 불투명 고정 — 뒤 바탕화면이 비치지 않는다.
+  const edBg = "#1e1e20";
+  const termBg = "#121316";
 
   /* ── 단식 상태 한 줄 (같이어트 세션) ── */
   const hSessions = (health && health.sessions) || {};
@@ -1503,6 +1539,43 @@ function DashboardView({ output }) {
     setAiInput(`이번 주 일정(${list || "없음"})과 근무를 겹쳐서 놓치면 안 되는 것만 3줄로.`);
     focusEl("r770-ai-input");
   }
+  function syncNow() {
+    if (syncing) return;
+    setSyncing(true);
+    run('rm -f /tmp/r770-v9-slow.json /tmp/r770-v9-trash-size; osascript -e \'tell application id "tracesOf.Uebersicht" to refresh\' 2>/dev/null || osascript -e \'tell application "Übersicht" to refresh\' 2>/dev/null');
+    setTimeout(() => setSyncing(false), 1600);
+  }
+
+  function utilFlash(id, msg) {
+    setUtilMsg((m) => ({ ...m, [id]: { msg, at: Date.now() } }));
+  }
+
+  function toggleHiddenFiles() {
+    const next = !utilHidden;
+    run(`defaults write com.apple.finder AppleShowAllFiles -bool ${next ? "true" : "false"}; killall Finder 2>/dev/null`);
+    utilFlash("hidden", next ? "ON" : "OFF");
+    setTimeout(reloadDash, 1600);
+  }
+
+  function emptyTrashNow() {
+    run(`rm -f /tmp/r770-v9-trash-size; osascript -e 'tell application "Finder" to empty trash'`);
+    utilFlash("trash", "비우는 중");
+    setTimeout(reloadDash, 2800);
+  }
+
+  function flushDnsCache() {
+    run(`osascript -e 'do shell script "dscacheutil -flushcache; killall -HUP mDNSResponder" with administrator privileges' && date "+%H:%M" > /tmp/r770-v9-dns-flush && rm -f /tmp/r770-v9-slow.json`);
+    utilFlash("dns", "승인 대기");
+    setTimeout(reloadDash, 4000);
+  }
+
+  function toggleCaffeinate() {
+    if (utilCaff) run('killall caffeinate 2>/dev/null');
+    else run('nohup caffeinate -dims >/dev/null 2>&1 &');
+    utilFlash("caff", utilCaff ? "OFF" : "ON");
+    setTimeout(reloadDash, 1600);
+  }
+
   /* ═══════════════════ TAB 01: 01_main.js ═══════════════════ */
   const renderMain = () => (
     <div style={S.splitRow}>
@@ -1550,7 +1623,7 @@ function DashboardView({ output }) {
               <span style={{ ...S.vimMonth, cursor: "pointer" }} title="Calendar.app 열기" onClick={() => run('open -a Calendar')}>{MONTHS_SHORT[month]} {year}</span>
               <span style={S.navBtn} onClick={() => setMonthOffset((m) => m - 1)}>{"[<]"}</span>
               <span style={S.navBtn} onClick={() => setMonthOffset((m) => m + 1)}>{"[>]"}</span>
-              <span style={{ ...S.navBtn, color: "#c586c0" }} onClick={() => { setMonthOffset(0); reloadDash(); }}>[sync]</span>
+              <span style={S.navBtn} onClick={() => { setMonthOffset(0); syncNow(); }} title="지금 새로고침">[sync]</span>
             </div>
             <span style={{ color: "#6a9955", fontSize: "11px", cursor: "pointer" }} title="Calendar.app 열기" onClick={() => run('open -a Calendar')}>// {todayShiftTxt}</span>
           </div>
@@ -1582,7 +1655,9 @@ function DashboardView({ output }) {
                           <span key={idx} style={{ color: p.color === "#79c0ff" ? "#569cd6" : "#f48771" }}>{p.label}</span>
                         ))}
                       </div>
-                      {fam && fam.start === k && <span style={{ fontSize: "8.5px", color: "#7fb069", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: "1px" }}>{fam.title}</span>}
+                      {fam && fam.start === k && (
+                        <span style={{ fontSize: "8px", lineHeight: 1.05, color: "#7fb069", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 0 }}>{fam.title}</span>
+                      )}
                     </div>
                   );
                 })}
@@ -1590,8 +1665,8 @@ function DashboardView({ output }) {
             ))}
           </div>
 
-          <div style={S.codeBlock}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ ...S.codeBlock, height: "122px", flexShrink: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <span style={S.ln}>17</span>
                 <span style={{ ...S.indent1, cursor: "pointer" }} title="Reminders.app 열기" onClick={() => run('open -a Reminders')}><span style={S.jsKey}>reminders</span><span style={{ color: "#d4d4d4" }}>: [</span></span>
@@ -1604,23 +1679,25 @@ function DashboardView({ output }) {
               </div>
               <span style={{ color: "#c586c0", cursor: "pointer", fontSize: "10.5px" }} onClick={() => addReminder(remTab === "personal" ? "To Do Personal" : "To Do")}>[+ add]</span>
             </div>
-            {remList.length === 0 ? (
-              <div style={S.codeLine}><span style={S.ln}>18</span><span style={S.indent2}><span style={S.jsCmt}>// all tasks clear</span></span></div>
-            ) : (
-              remList.slice(0, 3).map((r, i) => (
-                <div key={r.id || i} style={{ ...S.codeRow, opacity: r.done ? 0.8 : 1 }} onClick={() => toggleReminder(r)}>
-                  <span style={S.ln}>{18 + i}</span>
-                  <span style={{ ...S.indent2, color: r.done ? "#4ade80" : "#c586c0", width: "30px", flexShrink: 0 }}>{r.done ? "[✓]" : "[ ]"}</span>
-                  <span style={{ ...S.jsStr, flex: 1, overflow: "hidden", textOverflow: "ellipsis", ...(r.done ? { color: "#6e7681", textDecoration: "line-through" } : {}) }}>'{r.name}'</span>
-                  {r.done ? (
-                    <span style={{ color: "#4ea36e", fontSize: "10px", flexShrink: 0 }}>{"// done"}</span>
-                  ) : (
-                    r.dueStr && <span style={{ ...S.jsCmt, width: "42px", textAlign: "right", flexShrink: 0 }}>{r.dueStr}</span>
-                  )}
-                </div>
-              ))
-            )}
-            <div style={S.codeLine}><span style={S.ln}>{18 + Math.max(1, Math.min(3, remList.length))}</span><span style={S.indent1}><span style={{ color: "#d4d4d4" }}>],</span></span></div>
+            <div style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden" }}>
+              {remList.length === 0 ? (
+                <div style={S.codeLine}><span style={S.ln}>18</span><span style={S.indent2}><span style={S.jsCmt}>// all tasks clear</span></span></div>
+              ) : (
+                remList.slice(0, 8).map((r, i) => (
+                  <div key={r.id || i} style={{ ...S.codeRow, opacity: r.done ? 0.8 : 1 }} onClick={() => toggleReminder(r)}>
+                    <span style={S.ln}>{18 + i}</span>
+                    <span style={{ ...S.indent2, color: r.done ? "#4ade80" : "#c586c0", width: "30px", flexShrink: 0 }}>{r.done ? "[✓]" : "[ ]"}</span>
+                    <span style={{ ...S.jsStr, flex: 1, overflow: "hidden", textOverflow: "ellipsis", ...(r.done ? { color: "#6e7681", textDecoration: "line-through" } : {}) }}>'{r.name}'</span>
+                    {r.done ? (
+                      <span style={{ color: "#4ea36e", fontSize: "10px", flexShrink: 0 }}>{"// done"}</span>
+                    ) : (
+                      r.dueStr && <span style={{ ...S.jsCmt, width: "42px", textAlign: "right", flexShrink: 0 }}>{r.dueStr}</span>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <div style={{ ...S.codeLine, flexShrink: 0 }}><span style={S.ln}>{18 + Math.max(1, remList.length)}</span><span style={S.indent1}><span style={{ color: "#d4d4d4" }}>],</span></span></div>
           </div>
 
           <div style={{ ...S.codeBlock, flexShrink: 0 }}>
@@ -1720,8 +1797,11 @@ function DashboardView({ output }) {
                 <span style={{ color: "#525862" }}>TIME AWAY / OFF</span>
               ) : (
                 sd.pair.map((pr, j) => (
-                  <span key={j} style={{ color: pr.color === "#79c0ff" ? "#569cd6" : "#f48771", fontWeight: 700 }}>
-                    {pr.color === "#79c0ff" ? "L" : "R"} {pr.label}
+                  <span key={j} style={{ display: "flex", alignItems: "baseline", gap: "5px", whiteSpace: "nowrap" }}>
+                    {j > 0 && <span style={{ color: "#4f555f" }}>·</span>}
+                    <span style={{ color: pr.color === "#79c0ff" ? "#569cd6" : "#f48771", fontWeight: 600 }}>
+                      {pr.who} {pr.label}
+                    </span>
                   </span>
                 ))
               )}
@@ -1769,21 +1849,6 @@ function DashboardView({ output }) {
               );
             })}
           </div>
-        </div>
-
-        <div style={{ flexShrink: 0, borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: "6px", display: "flex", flexDirection: "column", gap: "2px" }}>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "8px", fontSize: "10.5px" }}>
-            <span style={{ color: "#6b7280" }}>fast.log:</span>
-            <span style={{ color: "#8e8e93" }}>17:7 간헐적 단식</span>
-            <span style={{ color: "#6b7280", marginLeft: "auto" }}>{todayKcal} kcal · {todayWater}ml</span>
-          </div>
-          {[{ n: "로건", d: fastL }, { n: "해인", d: fastR }].map(({ n, d }) => (
-            <div key={n} style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "11px", lineHeight: 1.5 }}>
-              <span style={{ color: d.color === "#4ade80" ? "#79c0ff" : d.color === "#e3b341" ? "#ff7b72" : "#6b7280", width: "26px", flexShrink: 0 }}>{n}</span>
-              <span style={{ color: d.color, letterSpacing: "-0.5px", fontSize: "10px" }}>{asciiBar(d.pct, 8)}</span>
-              <span style={{ color: "#c9ced6", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.txt}</span>
-            </div>
-          ))}
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "3px", flexShrink: 0 }}>
@@ -1856,7 +1921,7 @@ function DashboardView({ output }) {
           <div style={{ display: "flex", alignItems: "center", gap: "12px", fontSize: "11.5px" }}>
             <span style={S.navBtn} onClick={() => setMonthOffset((m) => m - 1)}>{"[<]"}</span>
             <span style={S.navBtn} onClick={() => setMonthOffset((m) => m + 1)}>{"[>]"}</span>
-            <span style={{ color: "#c586c0", cursor: "pointer" }} onClick={() => { setMonthOffset(0); reloadDash(); }}>[today · sync]</span>
+            <span style={{ color: "#c586c0", cursor: "pointer" }} onClick={() => { setMonthOffset(0); syncNow(); }} title="지금 새로고침">[today · sync]</span>
           </div>
         </div>
 
@@ -1878,19 +1943,19 @@ function DashboardView({ output }) {
                   const evs = evByDay[k] || [];
                   return (
                     <div key={c} style={{ ...S.calCell, borderRight: "1px solid rgba(255,255,255,0.03)", background: isToday ? "rgba(197,134,192,0.07)" : "transparent" }} title="Calendar.app 열기" onClick={() => run('open -a Calendar')}>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
                         <span style={{ fontSize: "12px", fontWeight: isToday ? 700 : 500, color: isToday ? "#c586c0" : c === 5 ? "#9cdcfe" : c === 6 ? "#f48771" : "#c9ced6" }}>{day}</span>
                         <span style={{ display: "flex", gap: "3px", paddingRight: "1px", marginLeft: "auto" }}>
                           {dt.blog && <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#ce9178", opacity: 0.85 }} />}
                           {dt.todo && <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#6a9955", opacity: 0.85 }} />}
                         </span>
                       </div>
-                      <div style={{ display: "flex", gap: "3px", marginTop: "2px", flexWrap: "wrap" }}>
+                      <div style={{ display: "flex", gap: "3px", marginTop: "2px", flexWrap: "wrap", flexShrink: 0 }}>
                         {pairs.map((p, idx) => (
                           <span key={idx} style={{ fontSize: "9px", lineHeight: "12px", padding: "0 3px", borderRadius: "2px", color: p.color === "#79c0ff" ? "#a8d4ff" : "#ffb3ad", background: p.color === "#79c0ff" ? "rgba(86,156,214,0.20)" : "rgba(244,135,113,0.18)" }}>{p.label}</span>
                         ))}
                       </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "1px", marginTop: "2px", overflow: "hidden" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "1px", marginTop: "2px", overflow: "hidden", flex: "0 1 auto", minHeight: 0 }}>
                         {evs.slice(0, 2).map((ev, idx) => (
                           ev.type === "family" && ev.start && ev.start !== k ? (
                             <span key={idx} style={{ height: "3px", marginTop: "5px", width: "78%", background: "rgba(127,176,105,0.42)", borderRadius: "1px" }} />
@@ -2021,7 +2086,7 @@ function DashboardView({ output }) {
               id="r770-nl-input"
               value={nlInput}
               spellCheck={false}
-              placeholder={nlBusy ? "처리 중…" : '예) 내일 저녁 7시 해인이랑 저녁'}
+              placeholder={nlBusy ? "처리 중…" : ""}
               onChange={(e) => setNlInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
@@ -2101,8 +2166,9 @@ function DashboardView({ output }) {
         <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
           <div style={{ flex: 1, padding: "10px 18px", display: "flex", flexDirection: "column", minWidth: 0 }}>
             <div style={{ fontSize: "10.5px", color: "#6e7681", lineHeight: 1.6 }}>Last login: {now.toLocaleDateString("en-US", { month: "short", day: "numeric" })} on ttys003 — r770-ai v1.2</div>
-            <div style={{ fontSize: "10.5px", color: "#6a9955", lineHeight: 1.6, marginBottom: "8px" }}>
-              # models {aiActive.map((p) => `${AI_META[p].label}:${aiModelOf(p)}`).join(" · ") || "none"} · 근무·일정·단식 문맥을 자동으로 붙입니다
+            <div style={{ display: "flex", alignItems: "baseline", gap: "7px", fontSize: "10.5px", color: "#6e7681", lineHeight: 1.6, marginBottom: "8px" }}>
+              <span style={SEC}>models</span>
+              <span style={{ color: "#c9ced6", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{aiActive.map((p) => `${AI_META[p].label}:${aiModelOf(p)}`).join(" · ") || "none"} · 근무·일정·단식 문맥을 자동으로 붙입니다</span>
             </div>
 
             {log.length === 0 && !aiKeySet && (
@@ -2124,7 +2190,7 @@ function DashboardView({ output }) {
                 <div style={{ fontSize: "10.5px", color: "#6e7681", marginTop: "1px" }}>키가 없어도 레이아웃은 그대로 · 오른쪽 --clip / --shift / --cal 은 클릭 한 번으로 프롬프트를 세팅합니다</div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "3px", opacity: 0.62, marginTop: "4px" }}>
-                  <div style={{ fontSize: "10px", color: "#6a9955" }}># 예시 (키를 넣으면 이렇게 답합니다)</div>
+                  <div style={{ ...SEC, color: "#5f6672", marginBottom: "2px" }}>example</div>
                   <div style={{ fontSize: "12px" }}>
                     <span style={{ color: "#6a9955" }}>logan@mac</span>
                     <span style={{ color: "#569cd6" }}> ~/r770</span>
@@ -2153,7 +2219,10 @@ function DashboardView({ output }) {
 
             {log.length === 0 && aiKeySet && (
               <div style={{ fontSize: "11.5px", color: "#6e7681", display: "flex", flexDirection: "column", gap: "4px" }}>
-                <span style={{ color: "#6a9955" }}># connected · ask anything (Enter)</span>
+                <span style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
+                  <span style={SEC}>connected</span>
+                  <span>ask anything (Enter)</span>
+                </span>
                 <span>오른쪽 도구를 누르면 프롬프트가 채워지고, Enter 로 보냅니다.</span>
               </div>
             )}
@@ -2205,13 +2274,16 @@ function DashboardView({ output }) {
 
             <div style={{ marginTop: "auto" }} />
             <div style={{ borderTop: "1px solid #23252a", paddingTop: "8px", display: "flex", flexDirection: "column", gap: "2px", fontSize: "10.5px", color: "#8e9aa7" }}>
-              <div style={{ fontSize: "10px", color: "#6a9955" }}># 함께 보내는 문맥 (자동)</div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                <span style={SEC}>context</span>
+                <span style={{ fontSize: "9px", color: "#4b5058" }}>auto-attached</span>
+              </div>
               <div><span style={{ color: "#6e7681", display: "inline-block", width: "34px" }}>근무</span>{todayShiftTxt}</div>
               <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><span style={{ color: "#6e7681", display: "inline-block", width: "34px" }}>일정</span>{upcomingEvents.slice(0, 2).map((ev) => `${ev.start.slice(5)} ${ev.title}`).join(" / ") || "-"}</div>
               <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><span style={{ color: "#6e7681", display: "inline-block", width: "34px" }}>단식</span>로건 {fastL.txt} / 해인 {fastR.txt}</div>
             </div>
             <div style={{ marginTop: "7px", display: "flex", flexDirection: "column", gap: "2px", fontSize: "10.5px", color: "#6e7681" }}>
-              <div style={{ fontSize: "10px", color: "#6a9955" }}># 사용법</div>
+              <div style={SEC}>usage</div>
               <div>· 위 <span style={{ color: "#8e9aa7" }}>[GPT] [Claude] [Gemini]</span> 를 눌러 대상 선택 — 여러 개면 나란히 답합니다</div>
               <div>· <span style={{ color: "#c586c0" }}>[ALL]</span> 은 키가 있는 모델 모두에게 <span style={{ color: "#8e9aa7" }}>동시(parallel)</span> 질문</div>
               <div>· 오른쪽 <span style={{ color: "#9cdcfe" }}>--clip</span> 은 클립보드 1,600자까지, <span style={{ color: "#9cdcfe" }}>--shift</span>·<span style={{ color: "#9cdcfe" }}>--cal</span> 은 근무·일정 문맥을 붙입니다</div>
@@ -2245,31 +2317,51 @@ function DashboardView({ output }) {
             </div>
           </div>
 
-          <div style={{ width: "286px", borderLeft: "1px solid #2a2c31", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "9px", minWidth: 0, overflow: "hidden" }}>
+          <div style={{ width: "286px", borderLeft: "1px solid #2b2d31", padding: "12px 14px 10px", display: "flex", flexDirection: "column", gap: "10px", minWidth: 0, overflow: "hidden" }}>
             <div>
-              <div style={{ fontSize: "10px", color: "#6a9955", marginBottom: "6px" }}># TOOLS (click to run)</div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "5px" }}>
+                <span style={SEC}>tools</span>
+                <span style={{ fontSize: "9px", color: "#4b5058" }}>click to run</span>
+              </div>
               {AI_TOOLS.map((t) => (
-                <div key={t.flag} style={{ display: "flex", flexDirection: "column", gap: "1px", cursor: "pointer", marginBottom: "5px" }} onClick={() => { if (t.mode === "clip") runClip(); else if (t.mode === "shift") pipeShift(); else pipeCal(); }}>
-                  <div style={{ display: "flex", gap: "7px", fontSize: "11.5px" }}>
-                    <span style={{ color: "#6e7681" }}>$</span>
-                    <span style={{ color: aiPipe === t.mode ? "#4ade80" : "#9cdcfe" }}>{t.flag}</span>
+                <div key={t.flag} style={{ cursor: "pointer", padding: "2px 0" }} onClick={() => { if (t.mode === "clip") runClip(); else if (t.mode === "shift") pipeShift(); else pipeCal(); }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "11px" }}>
+                    <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: aiPipe === t.mode ? "#4ade80" : "#3b4048", flexShrink: 0 }} />
+                    <span style={{ color: aiPipe === t.mode ? "#4ade80" : "#9cdcfe", fontWeight: 600 }}>{t.flag}</span>
+                    {aiPipe === t.mode && <span style={{ marginLeft: "auto", fontSize: "9px", color: "#4ade80" }}>ctx</span>}
                   </div>
-                  <div style={{ fontSize: "10px", color: "#6e7681", paddingLeft: "17px" }}>{t.desc}</div>
+                  <div style={{ fontSize: "9.5px", color: "#5f6672", paddingLeft: "12px", marginTop: "1px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.desc}</div>
                 </div>
               ))}
             </div>
-            <div style={{ borderTop: "1px solid #2a2c31", paddingTop: "8px" }}>
-              <div style={{ fontSize: "10px", color: "#6a9955", marginBottom: "6px" }}># PRESETS (click to fill)</div>
-              {AI_ALIASES.map((a) => (
-                <div key={a.id} style={{ display: "flex", gap: "7px", fontSize: "11px", lineHeight: 1.95, cursor: "pointer" }} onClick={() => { setAiInput(a.prompt); focusEl("r770-ai-input"); }}>
-                  <span style={{ color: "#6e7681" }}>$</span>
-                  <span style={{ color: "#9cdcfe", flexShrink: 0 }}>{a.id}</span>
-                  <span style={{ color: "#8e9aa7", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.label}</span>
-                </div>
-              ))}
+
+            <div style={{ borderTop: "1px solid #2b2d31", paddingTop: "9px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "5px" }}>
+                <span style={SEC}>mac utils</span>
+                <span style={{ fontSize: "9px", color: "#4b5058" }}>click to run</span>
+              </div>
+              {[
+                { id: "hidden", name: "숨김파일", cmd: "defaults write com.apple.finder AppleShowAllFiles", on: utilHidden, state: utilHidden ? "ON" : "OFF", act: toggleHiddenFiles },
+                { id: "trash", name: "휴지통", cmd: "du -sh ~/.Trash", on: utilTrashN > 0, state: utilTrash, act: emptyTrashNow },
+                { id: "dns", name: "DNS 캐시", cmd: "dscacheutil -flushcache", on: utilDns !== "never", state: utilDns === "never" ? "never" : utilDns, act: flushDnsCache },
+                { id: "caff", name: "절전 방지", cmd: "caffeinate -dims", on: utilCaff, state: utilCaff ? "running" : "off", act: toggleCaffeinate },
+              ].map((u) => {
+                const flash = utilMsg[u.id] && Date.now() - utilMsg[u.id].at < 4000 ? utilMsg[u.id].msg : "";
+                return (
+                  <div key={u.id} style={{ cursor: "pointer", padding: "3px 0" }} onClick={u.act} title={u.cmd}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "7px" }}>
+                      <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: u.on ? "#4ade80" : "#3b4048", flexShrink: 0 }} />
+                      <span style={{ fontSize: "11px", color: "#c9ced6" }}>{u.name}</span>
+                      <span style={{ marginLeft: "auto", fontSize: "9px", padding: "0 4px", borderRadius: "2px", border: "1px solid " + (flash ? "#2f6b4f" : u.on ? "#2c4436" : "#2b2d31"), color: flash ? "#4ade80" : u.on ? "#7fd18a" : "#5f6672", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>{flash || u.state}</span>
+                    </div>
+                    <div style={{ fontSize: "9px", color: "#4f555f", paddingLeft: "12px", marginTop: "1px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{u.cmd}</div>
+                  </div>
+                );
+              })}
             </div>
-            <div style={{ borderTop: "1px solid #2a2c31", paddingTop: "8px" }}>
-              <div style={{ fontSize: "10px", color: "#6a9955", marginBottom: "4px" }}># SESSION</div>
+
+            <div style={{ borderTop: "1px solid #2b2d31", paddingTop: "9px" }}>
+              <div style={{ ...SEC, marginBottom: "4px" }}>session</div>
               {[
                 ["openai", aiKeyDisplay("openai"), aiReady.indexOf("openai") >= 0 ? AI_META.openai.color : "#4b5058", AI_META.openai.keysUrl],
                 ["claude", aiKeyDisplay("claude"), aiReady.indexOf("claude") >= 0 ? AI_META.claude.color : "#4b5058", AI_META.claude.keysUrl],
@@ -2277,15 +2369,19 @@ function DashboardView({ output }) {
                 ["target", aiActive.map((p) => AI_META[p].label).join(", ") || "-", "#d4d4d4", ""],
                 ["queries", String(aiQueries), "#dcdcaa", ""],
               ].map(([k, v, c, u]) => (
-                <div key={k} style={{ display: "flex", alignItems: "baseline", fontSize: "11px", lineHeight: 1.85 }}>
-                  <span style={{ color: "#6e7681", width: "72px" }}>{k}</span>
-                  <span style={{ color: c, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v}</span>
-                  {u && <span style={{ marginLeft: "auto", color: "#c586c0", cursor: "pointer", fontSize: "9.5px", flexShrink: 0 }} title={u} onClick={() => run(`open "${u}"`)}>[key ↗]</span>}
+                <div key={k} style={{ display: "flex", alignItems: "baseline", fontSize: "10.5px", lineHeight: 1.85 }}>
+                  <span style={{ color: "#6e7681", width: "58px", flexShrink: 0 }}>{k}</span>
+                  <span style={{ marginLeft: "auto", color: c, textAlign: "right", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v}</span>
+                  {u && <span style={{ marginLeft: "6px", color: "#c586c0", cursor: "pointer", fontSize: "9px", flexShrink: 0 }} title={u} onClick={() => run(`open "${u}"`)}>↗</span>}
                 </div>
               ))}
             </div>
-            <div style={{ borderTop: "1px solid #2a2c31", paddingTop: "8px", flex: 1, minHeight: 0, overflow: "hidden" }}>
-              <div style={{ fontSize: "10px", color: "#6a9955", marginBottom: "4px" }}># HISTORY</div>
+
+            <div style={{ borderTop: "1px solid #2b2d31", paddingTop: "9px", flex: 1, minHeight: 0, overflow: "hidden" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px" }}>
+                <span style={SEC}>history</span>
+                <span style={{ fontSize: "9px", color: "#4b5058" }}>{aiLog.length ? `${aiLog.length}` : ""}</span>
+              </div>
               {aiLog.length === 0 ? (
                 <div style={{ fontSize: "10.5px", color: "#4b5058", lineHeight: 1.9 }}>
                   이번 세션 기록 없음
@@ -2301,7 +2397,7 @@ function DashboardView({ output }) {
               )}
 
             </div>
-            <div style={{ fontSize: "10px", color: "#6e7681", borderTop: "1px solid #2a2c31", paddingTop: "7px" }}>~/bin: ./siri  ./pickle  ./key</div>
+            <div style={{ fontSize: "10px", color: "#6e7681", borderTop: "1px solid #2b2d31", paddingTop: "7px" }}>~/bin: ./siri  ./pickle  ./key</div>
           </div>
         </div>
       </div>
@@ -2322,7 +2418,20 @@ function DashboardView({ output }) {
         <div style={S.winTitle}>r770 — iamlxgan@mac · v9</div>
         <div style={S.titleRight}>
           <span style={{ color: "#8e8e93", fontSize: "10.5px" }}>{pad(now.getMonth() + 1)}/{pad(now.getDate())} {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][now.getDay()]} {pad(now.getHours())}:{pad(now.getMinutes())}</span>
-          <span style={{ cursor: "pointer", color: dimMode ? "#99c794" : "#8e8e93" }} onClick={() => setDimMode((d) => !d)}>[dim]</span>
+          <span
+            onClick={syncNow}
+            title="지금 새로고침 — 방금 넣은 일정·미리알림 반영"
+            style={{
+              display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px",
+              padding: "1px 8px", borderRadius: "9px", cursor: "pointer", minWidth: "54px", boxSizing: "border-box",
+              border: "1px solid " + (syncing ? "#2f6b4f" : "#33363c"),
+              background: syncing ? "rgba(78,201,176,0.10)" : "transparent",
+              color: syncing ? "#4ec9b0" : "#9aa0aa", fontSize: "9.5px", fontWeight: 600, letterSpacing: "0.3px",
+            }}
+          >
+            <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: syncing ? "#4ec9b0" : "#4ade80", boxShadow: syncing ? "0 0 0 2px rgba(78,201,176,0.18)" : "none" }} />
+            {syncing ? "syncing" : "sync"}
+          </span>
           <span style={{ color: "#8e8e93", cursor: "pointer" }} onClick={() => run('open -a Terminal')}>⌘3</span>
         </div>
       </div>
@@ -2382,7 +2491,7 @@ function DashboardView({ output }) {
           <span style={{ color: "#6e7681" }}>UTF-8</span>
           <span style={{ color: "#6e7681" }}>LF</span>
           <span style={{ color: "#c586c0" }}>{activeTab.tag === "JS" ? "JavaScript" : activeTab.tag === "TS" ? "TypeScript" : "Shell"}</span>
-          <span style={{ color: dimMode ? "#99c794" : "#6e7681" }}>v9 {dimMode ? "dim" : "std"}</span>
+          <span style={{ color: "#6e7681" }}>v9</span>
         </div>
       </div>
     </div>
@@ -2412,7 +2521,7 @@ const S = {
   splitRow: { flex: 1, display: "flex", minHeight: 0 },
   leftPane: { width: "49%", display: "flex", flexDirection: "column", borderRight: "1px solid #2d2d30", boxSizing: "border-box", minHeight: 0 },
   edContent: { flex: 1, display: "flex", flexDirection: "column", padding: "8px 12px 4px", minHeight: 0, overflow: "hidden" },
-  jsBlock: { fontSize: "11.5px", lineHeight: 1.42, marginBottom: "4px", flexShrink: 0 },
+  jsBlock: { fontSize: "11.5px", lineHeight: 1.42, marginBottom: "2px", flexShrink: 0 },
   jsCmt: { color: "#6a9955", fontSize: "11px" },
   jsKw: { color: "#c586c0" },
   jsBr: { color: "#ffd700" },
@@ -2420,18 +2529,18 @@ const S = {
   jsStr: { color: "#ce9178" },
   indent1: { borderLeft: "1px solid #333338", paddingLeft: "10px", marginLeft: "4px" },
   indent2: { borderLeft: "1px solid #333338", paddingLeft: "10px", marginLeft: "16px" },
-  calHead: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px", marginBottom: "3px", borderTop: "1px solid #2d2d30", paddingTop: "5px", flexShrink: 0 },
+  calHead: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px", marginBottom: "2px", borderTop: "1px solid #2d2d30", paddingTop: "3px", flexShrink: 0 },
   vimMonth: { color: "#d4d4d4", fontWeight: 700, width: "70px", display: "inline-block" },
   navBtn: { color: "#8e8e93", cursor: "pointer" },
-  calGrid: { display: "flex", flexDirection: "column", flex: "1.45 1 296px", minHeight: 0, marginBottom: "4px" },
-  dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", textAlign: "center", fontSize: "10px", color: "#6b7280", paddingBottom: "2px" },
-  wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", flex: "1 1 0%", height: "0px", borderTop: "1px solid rgba(255,255,255,0.06)", minHeight: 0, overflow: "hidden" },
-  dayCell: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "1px 0", cursor: "pointer", minHeight: 0, overflow: "hidden", position: "relative" },
+  calGrid: { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, overflow: "hidden", marginBottom: "3px" },
+  dowRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", textAlign: "center", fontSize: "9.5px", color: "#6b7280", paddingBottom: "1px", flexShrink: 0 },
+  wkRow: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", flex: "1 1 0%", maxHeight: "46px", minHeight: 0, borderTop: "1px solid rgba(255,255,255,0.06)", overflow: "hidden" },
+  dayCell: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: 0, cursor: "pointer", minHeight: 0, overflow: "hidden", position: "relative" },
   todayCell: { border: "1px solid rgba(106, 153, 85, 0.55)", borderRadius: "2px", background: "rgba(106, 153, 85, 0.08)" },
-  dayNumRow: { display: "inline-flex", alignItems: "center", gap: "2px", padding: "0 4px", borderRadius: "2px", fontSize: "11.5px" },
+  dayNumRow: { display: "inline-flex", alignItems: "center", gap: "2px", padding: "0 4px", borderRadius: "2px", fontSize: "11px", lineHeight: 1.15 },
   famMark: { background: "rgba(106, 153, 85, 0.25)" },
   todayMark: { background: "#6a9955" },
-  shiftMini: { display: "flex", flexDirection: "column", alignItems: "center", fontSize: "9.5px", lineHeight: 1.1, marginTop: "1px" },
+  shiftMini: { display: "flex", flexDirection: "column", alignItems: "center", fontSize: "9px", lineHeight: 1.05, marginTop: 0 },
   codeBlock: { fontSize: "11.5px", lineHeight: 1.42, borderTop: "1px solid rgba(255,255,255,0.07)", paddingTop: "4px", overflow: "hidden", marginBottom: "2px" },
   codeLine: { display: "flex", alignItems: "center", gap: "6px" },
   ln: { color: "#5a5a5a", fontSize: "10.5px", width: "18px", textAlign: "right", flexShrink: 0, userSelect: "none" },
