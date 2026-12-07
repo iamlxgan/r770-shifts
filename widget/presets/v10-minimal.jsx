@@ -1410,13 +1410,11 @@ function DashboardView({ output }) {
                 ["GPU", gpuPct, `${gpuPct}%`, C.type],
                 ["RAM", memPct, memTxt, C.logan],
               ].map(([lbl, pct, txt, col]) => {
-                const bar = barParts(pct, 8);
                 return (
                   <span key={lbl} style={S.sysItem}>
                     <span style={S.sysLabel}>{lbl}</span>
-                    <span style={{ letterSpacing: "-0.5px", fontSize: "10.5px" }}>
-                      <span style={{ color: col, opacity: 0.85 }}>{bar.on}</span>
-                      <span style={{ color: "#2f3339" }}>{bar.off}</span>
+                    <span style={S.meter}>
+                      <span style={{ width: `${pct}%`, height: "100%", background: col, opacity: 0.85 }} />
                     </span>
                     <span style={{ color: lbl === "RAM" ? "#9aa1ab" : col, fontVariantNumeric: "tabular-nums", opacity: 0.95 }}>{txt}</span>
                   </span>
@@ -1616,7 +1614,8 @@ const S = {
 
   sysBlock: { flexShrink: 0, marginBottom: "16px", cursor: "pointer" },
   sysRow: { display: "flex", alignItems: "baseline", gap: "20px", fontSize: "11.5px", whiteSpace: "nowrap" },
-  sysItem: { display: "flex", alignItems: "baseline", gap: "6px" },
+  sysItem: { display: "flex", alignItems: "baseline", gap: "7px" },
+  meter: { width: "46px", height: "5px", flexShrink: 0, alignSelf: "center", background: "#26282d", borderRadius: "1px", overflow: "hidden", display: "flex" },
   sysLabel: { fontSize: "9.5px", color: C.dim, letterSpacing: "0.6px" },
 
   logArea: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflowY: "auto", overflowX: "hidden", paddingTop: "4px" },
