@@ -854,7 +854,7 @@ function DashboardView({ output }) {
           <div style={{ display: "flex", flexDirection: "column", gap: "3px", flexShrink: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "11.5px" }}>
               <span style={{ color: "#6b7280" }}>~/bin:</span>
-              <span style={{ color: "#c586c0", cursor: "pointer", fontWeight: 700 }} onClick={() => run('defaults write com.apple.Siri TypeToSiriEnabled -bool true && open -a Siri')}>./siri</span>
+              <span style={{ color: "#c586c0", cursor: "pointer", fontWeight: 700 }} title="macOS 26: 타이핑 모드는 시스템 설정 > 손쉬운 사용 > Siri > Type to Siri" onClick={() => run('open -a Siri')}>./siri</span>
               <span style={{ color: "#6a9955", cursor: "pointer", fontWeight: 700 }} onClick={() => run('open -a "피클" 2>/dev/null || open -a "Pickle"')}>./pickle</span>
               <span style={{ color: "#4ec9b0", cursor: "pointer" }} onClick={() => run('if pgrep -x caffeinate >/dev/null; then pkill -x caffeinate; osascript -e \'display notification "잠자기 방지 OFF" with title "caffeinate"\'; else caffeinate -d >/dev/null 2>&1 & osascript -e \'display notification "화면 켜짐 유지 ON" with title "caffeinate"\'; fi')}>./caffeinate</span>
               <span style={{ color: "#dcdcaa", cursor: "pointer" }} onClick={() => run('open "x-apple.systempreferences:"')}>./settings</span>
