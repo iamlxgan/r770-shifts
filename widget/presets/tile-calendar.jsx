@@ -126,8 +126,9 @@ export const className = `
 const WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const MON3 = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const CYAN = "#2ad4e8";
-const FAMILY = "#e8c092";   // family — 살짝 앰버
-const PERSONAL = "#93dbe6"; // personal — 살짝 시안
+const TITLE = "#c9d1d9"; // 목록 제목 — 중립
+const META = "#8b949e";  // 목록 날짜·시각 — 중립
+const HINT = "#6e7681";  // 분류 힌트 · add 라벨
 const GRAY = "#7b828d";
 const DIM = "#646b76";
 const BODY = "#d5dbe3";
@@ -653,6 +654,7 @@ const TileCalendar = (props) => {
   const [showLog, setShowLog] = React.useState(false);
   const inputRef = React.useRef(null);
   const hideTimer = React.useRef(null);
+  const [focusOn, setFocusOn] = React.useState(false);
 
   const events = readEvents(props);
   const now = new Date();
@@ -677,6 +679,22 @@ const TileCalendar = (props) => {
   const more = all.length - shown.length;
   const famN = dayEvents ? dayEvents.filter((ev) => ev.k === "family").length : 0;
   const perN = dayEvents ? dayEvents.filter((ev) => ev.k === "personal").length : 0;
+
+  // 입력 중 실시간 분류 힌트 (색 없이 텍스트만)
+  const hint = (() => {
+    const txt = String(input || "").trim();
+    if (!txt) return "";
+    try {
+      const p = parseNatural(txt, now);
+      if (p.kind === "reminder") {
+        return `→ ${p.scope} · todo${p.date ? ` ${mdOf(p.date)}` : ""}${p.time ? ` ${p.time}` : ""}`;
+      }
+      const when = p.date ? `${mdOf(p.date)}${p.time ? ` ${p.time}` : " all-day"}` : "no date";
+      return `→ ${p.scope} · ${when}`;
+    } catch (e) {
+      return "";
+    }
+  })();
 
   const pick = (day) => {
     if (!day) return;
@@ -774,7 +792,7 @@ const TileCalendar = (props) => {
     pushLog([
       { t: "[2/4]", c: DIM },
       { t: " classify → ", c: BODY },
-      { t: p.scope, c: p.scope === "personal" ? PERSONAL : FAMILY },
+      { t: p.scope, c: TITLE },
       { t: ` · ${whenFull}`, c: DIM },
     ]);
 
@@ -848,7 +866,7 @@ const TileCalendar = (props) => {
     fontFamily: "inherit",
     letterSpacing: 0.2,
     padding: "0 0 3px 0",
-    caretColor: CYAN,
+    caretColor: "#4ade80",
     borderRadius: 0,
     userSelect: "text",
     WebkitUserSelect: "text",
@@ -882,7 +900,7 @@ const TileCalendar = (props) => {
         .r770tc-num.is-sel, .r770tc-num.is-sel.is-today { background: ${CYAN}; color: #0a0d11; border-color: transparent; }
         .r770tc-day:hover .r770tc-num.is-sel { background: ${CYAN}; }
         .r770tc-add::placeholder { color: #4f5663; }
-        .r770tc-add:focus { border-bottom-color: rgba(42,212,232,0.55) !important; }
+        .r770tc-add:focus { border-bottom-color: rgba(255,255,255,0.28) !important; }
       `}</style>
 
       {showLog ? (
@@ -1086,7 +1104,7 @@ const TileCalendar = (props) => {
                       style={{
                         flex: "0 0 30px",
                         fontSize: 10,
-                        color: GRAY,
+                        color: META,
                         fontVariantNumeric: "tabular-nums",
                         letterSpacing: 0.2,
                       }}
@@ -1099,7 +1117,7 @@ const TileCalendar = (props) => {
                         minWidth: 0,
                         fontSize: 12,
                         letterSpacing: 0.2,
-                        color: ev.k === "personal" ? PERSONAL : FAMILY,
+                        color: TITLE,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
@@ -1118,41 +1136,82 @@ const TileCalendar = (props) => {
         </div>
       )}
 
-      {/* ── 아래 : $ add 입력창 ── */}
+      {/* ── 아래 : $ add 입력창 (코드 블록) ── */}
       <div
         style={{
           flex: "0 0 auto",
-          display: "flex",
-          alignItems: "center",
-          gap: 6,
-          marginTop: 10,
+          marginTop: 9,
+          paddingTop: 8,
           paddingLeft: 1,
+          borderTop: "1px solid rgba(255,255,255,0.08)",
         }}
       >
-        <span
-          onClick={() => focusInput()}
-          style={{ fontSize: 12, color: CYAN, cursor: "text" }}
+        <div
+          style={{
+            fontSize: 10,
+            lineHeight: "12px",
+            color: HINT,
+            letterSpacing: 0.2,
+            marginBottom: 5,
+          }}
         >
-          $
-        </span>
-        <span
-          onClick={() => focusInput()}
-          style={{ fontSize: 12, color: GRAY, cursor: "text" }}
-        >
-          add
-        </span>
-        <input
-          ref={inputRef}
-          className="r770tc-add"
-          style={inputStyle}
-          value={input}
-          placeholder="tomorrow 7pm dinner"
-          spellCheck={false}
-          autoComplete="off"
-          disabled={busy}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={onKey}
-        />
+          {"// add"}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span
+            onClick={() => focusInput()}
+            style={{
+              fontSize: 12,
+              lineHeight: "14px",
+              color: focusOn ? "#4ade80" : "#3f4750",
+              cursor: "text",
+            }}
+          >
+            $
+          </span>
+          <input
+            ref={inputRef}
+            className="r770tc-add"
+            style={inputStyle}
+            value={input}
+            placeholder="tomorrow 7pm dinner"
+            spellCheck={false}
+            autoComplete="off"
+            disabled={busy}
+            onFocus={() => setFocusOn(true)}
+            onBlur={() => setFocusOn(false)}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={onKey}
+          />
+          <span
+            onClick={() => focusInput()}
+            style={{
+              flex: "0 0 auto",
+              fontSize: 10,
+              lineHeight: "12px",
+              color: "#5f6b7a",
+              cursor: "text",
+            }}
+          >
+            ⏎
+          </span>
+        </div>
+        {showLog ? null : (
+          <div
+            style={{
+              marginTop: 4,
+              fontSize: 10,
+              lineHeight: "13px",
+              color: HINT,
+              letterSpacing: 0.2,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {hint || "\u00a0"}
+          </div>
+        )}
       </div>
     </div>
   );
