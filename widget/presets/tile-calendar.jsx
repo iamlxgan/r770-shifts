@@ -1,9 +1,10 @@
 import { React, run } from "uebersicht";
 
 /* ══════════════════════════════════════════════════════════════════════
-   r770 — TILE / calendar   460 × 300   (좌상단 24,24 기준 타일)
+   r770 — TILE / calendar   460 × 250   (좌상단 24,24 기준 타일)
    왼쪽 : 미니 달력  ·  오른쪽 : 다가오는 일정 한 줄씩
-   아래 : `$ add …` 입력창 → 파싱 → osascript 실시간 등록
+   오른쪽 위 모서리 : ● sync (캐시 삭제 + 새로고침)
+   입력창(`$ add …`) UI 는 제거 — 파서·osascript 등록 함수는 내부에 남겨 둔다(미사용)
    날짜 클릭 → 그날 일정 + Calendar.app 새 일정 창, 같은 날짜 다시 클릭 → 다가오는 일정
    `cal` 클릭 → 오늘로 복귀
    데이터 : Calendar.app 의 '가족 일정' · '개인' 만 (3분 캐시)
@@ -112,7 +113,7 @@ export const className = `
   top: 24px;
   left: 24px;
   width: 460px;
-  height: 300px;
+  height: 250px;
   box-sizing: border-box;
   font-family: ${MONO};
   color: #f2f4f7;
@@ -1138,6 +1139,7 @@ const TileCalendar = (props) => {
   return (
     <div
       style={{
+        position: "relative",
         width: "100%",
         height: "100%",
         boxSizing: "border-box",
@@ -1155,6 +1157,7 @@ const TileCalendar = (props) => {
     >
       <style>{`
         .r770tc-nav:hover { color: #ffffff !important; background: rgba(255,255,255,0.07) !important; }
+        .r770tc-sync:hover { color: #ffffff !important; }
         .r770tc-cal { cursor: pointer; }
         .r770tc-cal:hover { color: #ffffff !important; }
         .r770tc-day { cursor: pointer; }
@@ -1205,6 +1208,40 @@ const TileCalendar = (props) => {
       ) : (
         /* ── 달력 + 일정 ── */
         <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+          {/* 카드 기준 절대 배치 — ● sync */}
+          <span
+            className="r770tc-sync"
+            onClick={doSync}
+            title="refresh"
+            style={{
+              position: "absolute",
+              top: 10,
+              right: 12,
+              zIndex: 2,
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
+              fontSize: 10,
+              lineHeight: "10px",
+              color: HINT,
+              letterSpacing: 0.2,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            <span
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: "50%",
+                background: GREEN,
+                opacity: syncFlash ? 1 : busy ? 0.4 : 0.9,
+                boxShadow: syncFlash ? `0 0 6px ${GREEN}` : "none",
+                transition: "opacity 120ms ease-out, box-shadow 120ms ease-out",
+              }}
+            />
+            sync
+          </span>
           {/* 왼쪽 : 미니 달력 */}
           <div style={{ flex: "1 1 55%", minWidth: 0, display: "flex", flexDirection: "column" }}>
             <div
@@ -1231,36 +1268,8 @@ const TileCalendar = (props) => {
                 <span style={{ fontSize: 11, color: "#8b949e", letterSpacing: 0.2 }}>{year}</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span
-                  className="r770tc-sync"
-                  onClick={doSync}
-                  title="refresh"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 4,
-                    fontSize: 10,
-                    lineHeight: "10px",
-                    color: HINT,
-                    letterSpacing: 0.2,
-                    cursor: "pointer",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: "50%",
-                      background: GREEN,
-                      opacity: syncFlash ? 1 : busy ? 0.4 : 0.9,
-                      boxShadow: syncFlash ? `0 0 6px ${GREEN}` : "none",
-                      transition: "opacity 120ms ease-out, box-shadow 120ms ease-out",
-                    }}
-                  />
-                  sync
-                </span>
-                <div style={{ display: "flex", gap: 0 }}>
+                {/* sync 는 카드 오른쪽 위 모서리로 이동 — 여기 자리(약 44px)만큼 네비를 왼쪽으로 비킨다 */}
+                <div style={{ display: "flex", gap: 0, marginRight: 44 }}>
                   <button className="r770tc-nav" style={navStyle} onClick={() => setMonthOff((v) => v - 1)}>
                     ‹
                   </button>
@@ -1361,6 +1370,7 @@ const TileCalendar = (props) => {
                 justifyContent: "space-between",
                 height: 15,
                 paddingLeft: 1,
+                paddingRight: 44,
                 gap: 6,
               }}
             >
@@ -1430,82 +1440,7 @@ const TileCalendar = (props) => {
         </div>
       )}
 
-      {/* ── 아래 : $ add 입력창 (코드 블록) ── */}
-      <div
-        style={{
-          flex: "0 0 auto",
-          marginTop: 9,
-          paddingTop: 8,
-          paddingLeft: 1,
-          borderTop: "1px solid rgba(255,255,255,0.08)",
-        }}
-      >
-        <div
-          style={{
-            fontSize: 10,
-            lineHeight: "12px",
-            color: HINT,
-            letterSpacing: 0.2,
-            marginBottom: 5,
-          }}
-        >
-          {"// add"}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span
-            onClick={() => focusInput()}
-            style={{
-              fontSize: 12,
-              lineHeight: "14px",
-              color: focusOn ? "#4ade80" : "#3f4750",
-              cursor: "text",
-            }}
-          >
-            ❯
-          </span>
-          <input
-            ref={inputRef}
-            className="r770tc-add"
-            style={inputStyle}
-            value={input}
-            spellCheck={false}
-            autoComplete="off"
-            disabled={busy}
-            onFocus={() => setFocusOn(true)}
-            onBlur={() => setFocusOn(false)}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={onKey}
-          />
-          <span
-            onClick={() => focusInput()}
-            style={{
-              flex: "0 0 auto",
-              fontSize: 10,
-              lineHeight: "12px",
-              color: "#5f6b7a",
-              cursor: "text",
-            }}
-          >
-            ⏎
-          </span>
-        </div>
-        {showLog ? null : (
-          <div
-            style={{
-              marginTop: 4,
-              fontSize: 10,
-              lineHeight: "13px",
-              color: HINT,
-              letterSpacing: 0.2,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {hint || "\u00a0"}
-          </div>
-        )}
-      </div>
+      {/* ── 아래 : `$ add` 입력창 블록은 화면에서 제거 (파서·등록 함수는 내부에 유지) ── */}
     </div>
   );
 };
