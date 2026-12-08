@@ -900,7 +900,7 @@ const S = {
   barFill: { position: "absolute", left: 0, top: 0, height: "100%", borderRadius: 1 },
   mVal: { fontSize: 12, color: T.text, flex: 1, textAlign: "right", fontVariantNumeric: "tabular-nums", overflow: "hidden", whiteSpace: "nowrap" },
 
-  launchRow: { display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" },
+  launchRow: { display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", flexShrink: 0 },
   launchBtn: {
     display: "inline-flex",
     alignItems: "center",
@@ -914,7 +914,7 @@ const S = {
     cursor: "pointer",
   },
   launchBtnHot: { border: "1px solid " + T.violet, color: T.violet, background: "rgba(179,136,255,0.08)", textShadow: "0 0 8px rgba(179,136,255,0.35)" },
-  launchCmd: { marginTop: 8, fontSize: 10.5, height: 14, overflow: "hidden", whiteSpace: "nowrap" },
+  launchCmd: { marginTop: 6, fontSize: 10.5, height: 14, overflow: "hidden", whiteSpace: "nowrap", flexShrink: 0 },
 
   month: { fontSize: 13, color: T.text },
   year: { fontSize: 10.5, color: T.sub },
@@ -967,12 +967,14 @@ const S = {
   togOn: { fontSize: 10.5, color: T.text, cursor: "pointer", padding: "0 0 2px 0", borderBottom: "1px solid " + T.cyan },
   remCount: { fontSize: 10.5, color: T.cmt, marginLeft: 4, flexShrink: 0, maxWidth: 120, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   block: { flex: "1 1 auto", minHeight: 0, overflowY: "auto", overflowX: "hidden", marginTop: 6 },
-  line: { display: "flex", alignItems: "center", gap: 8, height: 19, minWidth: 0 },
+  line: { display: "flex", alignItems: "center", gap: 8, height: 19, minWidth: 0, flexShrink: 0 },
+  tokens: { display: "flex", alignItems: "center", minWidth: 0, flex: "1 1 auto", gap: 0, whiteSpace: "pre", overflow: "hidden" },
   gutter: { fontSize: 10.5, color: "#3f4650", width: 16, flexShrink: 0, textAlign: "right", fontVariantNumeric: "tabular-nums" },
   check: { fontSize: 12, color: T.cyan, cursor: "pointer", flexShrink: 0 },
   checkHot: { fontSize: 12, color: T.green, cursor: "pointer", flexShrink: 0, textShadow: "0 0 8px rgba(74,222,128,0.4)" },
   objKey: { fontSize: 12, color: T.kw },
   objStr: { fontSize: 12, color: T.str },
+  objNum: { fontSize: 12, color: T.num },
   objDue: { fontSize: 12, color: T.str2 },
   objDueLate: { fontSize: 12, color: T.red },
 
@@ -986,7 +988,7 @@ const S = {
   logLine: { display: "flex", gap: 6, fontSize: 12, lineHeight: "17px", whiteSpace: "pre-wrap", wordBreak: "break-word" },
   preDot: { flexShrink: 0, width: 34, fontSize: 10.5, lineHeight: "17px" },
 
-  promptRow: { display: "flex", alignItems: "center", gap: 4, height: 28, marginTop: 8, paddingTop: 8, borderTop: "1px solid " + T.line, flexShrink: 0, fontSize: 12 },
+  promptRow: { display: "flex", alignItems: "center", gap: 1, height: 28, marginTop: 8, paddingTop: 8, borderTop: "1px solid " + T.line, flexShrink: 0, fontSize: 12, whiteSpace: "pre" },
   input: {
     flex: "1 1 auto",
     minWidth: 20,
@@ -1304,7 +1306,7 @@ function TerminalDesk({ output }) {
         ::-webkit-scrollbar { width: 6px; height: 6px }
         ::-webkit-scrollbar-thumb { background: #2b3038; border-radius: 3px }
         ::-webkit-scrollbar-track { background: transparent }
-        input::placeholder { color: #414a55 }
+        input::placeholder { color: #4f5b69 }
       `}</style>
       <div style={S.scan} />
 
@@ -1341,7 +1343,7 @@ function TerminalDesk({ output }) {
               <span style={{ color: T.sub, fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>{clockText}</span>
             </span>
           </div>
-          <div style={{ marginTop: 8, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden" }}>
+          <div style={{ marginTop: 6, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", flexShrink: 0 }}>
             <span style={S.kw}>import</span>
             <span style={S.op}> {"{"} </span>
             <span style={S.ident}>finder</span>
@@ -1369,7 +1371,7 @@ function TerminalDesk({ output }) {
           </div>
           <div style={S.launchCmd}>
             {hoverCmd
-              ? <span><span style={{ color: T.cmt }}>// </span><span style={{ color: T.green }}>{"$ " + hoverCmd.cmd.split(" || ")[0]}</span></span>
+              ? <span><span style={{ color: T.cmt }}>{"// "}</span><span style={{ color: T.green }}>{"$ " + hoverCmd.cmd.split(" || ")[0]}</span></span>
               : <span style={{ color: T.cmt }}>{"// click to open"}</span>}
           </div>
         </div>
@@ -1523,10 +1525,12 @@ function TerminalDesk({ output }) {
             <div style={S.block}>
               <div style={S.line}>
                 <span style={S.gutter}>01</span>
-                <span style={S.kw}>const</span>
-                <span style={S.ident}>todos</span>
-                <span style={S.op}>= [</span>
-                <span style={{ marginLeft: "auto", fontSize: 10.5, color: T.cmt }}>{`// ${activeList.name || "--"}`}</span>
+                <span style={S.tokens}>
+                  <span style={S.kw}>const </span>
+                  <span style={S.ident}>todos</span>
+                  <span style={S.op}>{" = ["}</span>
+                  <span style={{ paddingLeft: 10, fontSize: 10.5, color: T.cmt }}>{`// ${activeList.name || "--"}`}</span>
+                </span>
               </div>
               {items.length === 0 && (
                 <div style={S.line}>
@@ -1537,6 +1541,7 @@ function TerminalDesk({ output }) {
               {items.map((it, i) => {
                 const dl = dueLabel(it.due, todayKey);
                 const overdue = dl.indexOf("지남") >= 0;
+                const label = it.name.length > 20 ? it.name.slice(0, 19) + "…" : it.name;
                 return (
                   <div key={it.id || i} style={S.line}>
                     <span style={S.gutter}>{pad(i + 2)}</span>
@@ -1548,19 +1553,25 @@ function TerminalDesk({ output }) {
                     >
                       {hover === "rem:" + (it.id || i) ? "[x]" : "[ ]"}
                     </span>
-                    <span style={S.op}>{"{"}</span>
-                    <span style={S.objKey}>text</span>
-                    <span style={S.op}>:</span>
-                    <span style={S.objStr}>{`'${it.name}'`}</span>
-                    {dl ? (
-                      <span>
-                        <span style={S.op}>, </span>
-                        <span style={S.objKey}>due</span>
-                        <span style={S.op}>:</span>
-                        <span style={overdue ? S.objDueLate : S.objDue}>{`'${dl}'`}</span>
-                      </span>
-                    ) : null}
-                    <span style={S.op}>{" },"}</span>
+                    <span style={S.tokens}>
+                      <span style={S.op}>{"{"} </span>
+                      <span style={S.objKey}>id</span>
+                      <span style={S.op}>:</span>
+                      <span style={S.objNum}>{String(i + 1)}</span>
+                      <span style={S.op}>{", "}</span>
+                      <span style={S.objKey}>text</span>
+                      <span style={S.op}>:</span>
+                      <span style={S.objStr}>{`'${label}'`}</span>
+                      {dl ? (
+                        <span>
+                          <span style={S.op}>{", "}</span>
+                          <span style={S.objKey}>due</span>
+                          <span style={S.op}>:</span>
+                          <span style={overdue ? S.objDueLate : S.objDue}>{`'${dl}'`}</span>
+                        </span>
+                      ) : null}
+                      <span style={S.op}>{" },"}</span>
+                    </span>
                   </div>
                 );
               })}
@@ -1591,21 +1602,23 @@ function TerminalDesk({ output }) {
             </div>
 
             <div style={S.log} ref={logRef}>
-              {log.map((l) => (
-                <div key={l.id} style={S.logLine}>
-                  <span
-                    style={Object.assign({}, S.preDot, {
-                      color: l.preColor || T.cmt,
-                      textShadow: l.tone === "ok" ? "0 0 8px rgba(74,222,128,0.35)" : null,
-                    })}
-                  >
-                    {l.pre}
-                  </span>
-                  <span style={{ color: logColor(l.tone), textShadow: l.tone === "ok" ? "0 0 8px rgba(74,222,128,0.28)" : null }}>
-                    {l.s}
-                  </span>
-                </div>
-              ))}
+              <div style={{ marginTop: "auto" }}>
+                {log.map((l) => (
+                  <div key={l.id} style={S.logLine}>
+                    <span
+                      style={Object.assign({}, S.preDot, {
+                        color: l.preColor || T.cmt,
+                        textShadow: l.tone === "ok" ? "0 0 8px rgba(74,222,128,0.35)" : null,
+                      })}
+                    >
+                      {l.pre}
+                    </span>
+                    <span style={{ color: logColor(l.tone), textShadow: l.tone === "ok" ? "0 0 8px rgba(74,222,128,0.28)" : null }}>
+                      {l.s}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
 
             <div style={S.promptRow}>
