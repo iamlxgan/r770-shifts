@@ -451,6 +451,199 @@ function parseNatural(raw, now) {
   };
 }
 
+/* ── 슬래시 파서 (개인 / 1219 / 0945 /큰이모댁 방문/) ──────────────────
+   `/` 가 2개 이상이면 슬래시 형식. 조각 순서와 무관하게 판별한다.
+   AI 를 부르지 않고 즉시 결정론적으로 해석한다. */
+
+const SLASH_SCOPE = {
+  개인: ["calendar", "personal"],
+  personal: ["calendar", "personal"],
+  가족: ["calendar", "family"],
+  family: ["calendar", "family"],
+  투두: ["reminder", "personal"],
+  todo: ["reminder", "personal"],
+  투두개인: ["reminder", "personal"],
+  투두가족: ["reminder", "family"],
+  todopersonal: ["reminder", "personal"],
+  todofamily: ["reminder", "family"],
+};
+
+// 2026/12/19 처럼 연도가 붙은 날짜의 `/` 는 슬래시 구분자로 세지 않는다
+function isSlashForm(src) {
+  const t = String(src || "").replace(/\d{4}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,2}/g, " ");
+  return (t.match(/\//g) || []).length >= 2;
+}
+
+function mmddOf(y, mm, dd) {
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  const d = new Date(y, mm - 1, dd);
+  if (d.getMonth() !== mm - 1 || d.getDate() !== dd) return null;
+  return { y, mm, dd };
+}
+
+function hhmmOf(h, mi) {
+  if (h < 0 || h > 23 || mi < 0 || mi > 59) return null;
+  return `${pad(h)}:${pad(mi)}`;
+}
+
+const MER = "(오전|오후|아침|점심|저녁|밤|새벽|낮)";
+
+function merHour(mer, h) {
+  if (mer === "오후" || mer === "저녁" || mer === "밤" || mer === "점심" || mer === "낮") {
+    if (h < 12) h += 12;
+  } else if (mer === "새벽") {
+    if (h === 12) h = 0;
+  }
+  return h;
+}
+
+// 12-19 · 12.19 · 12월 19일 · 2026-12-19
+function slashDateOf(frag, year) {
+  let m = frag.match(/^(20\d{2})\s*[-.]\s*(\d{1,2})\s*[-.]\s*(\d{1,2})$/);
+  if (m) return mmddOf(Number(m[1]), Number(m[2]), Number(m[3]));
+  m = frag.match(/^(\d{1,2})\s*[-.]\s*(\d{1,2})$/);
+  if (m) return mmddOf(year, Number(m[1]), Number(m[2]));
+  m = frag.match(/^(\d{1,2})\s*월\s*(\d{1,2})\s*일?$/);
+  if (m) return mmddOf(year, Number(m[1]), Number(m[2]));
+  return null;
+}
+
+// 9:45 · 오후 3:30 · 오전 11시 · 저녁 7시 반
+function slashTimeOf(frag) {
+  let m = frag.match(new RegExp(`^${MER}?\\s*(\\d{1,2})\\s*:\\s*(\\d{2})$`));
+  if (m) {
+    const h = merHour(m[1] || "", Number(m[2]));
+    return hhmmOf(h === 24 ? 0 : h, Number(m[3]));
+  }
+  m = frag.match(new RegExp(`^${MER}?\\s*(\\d{1,2})\\s*시(?:\\s*(반|\\d{1,2})\\s*분?)?$`));
+  if (m) {
+    const mer = m[1] || "";
+    let h = Number(m[2]);
+    const mi = m[3] === "반" ? 30 : m[3] ? Number(m[3]) : 0;
+    if (!mer && h >= 1 && h <= 6) h += 12;
+    h = merHour(mer, h);
+    if (h === 24) h = 0;
+    return hhmmOf(h, mi);
+  }
+  return null;
+}
+
+// 1219(날짜) · 0945(시각) · 1230(둘 다) — 네 자리 숫자
+function fourDigitOf(frag, year) {
+  const m = frag.match(/^(\d{4})$/);
+  if (!m) return null;
+  const v = m[1];
+  const asDate = mmddOf(year, Number(v.slice(0, 2)), Number(v.slice(2)));
+  const asTime = hhmmOf(Number(v.slice(0, 2)), Number(v.slice(2)));
+  if (!asDate && !asTime) return null;
+  return { asDate, asTime };
+}
+
+function parseSlash(src, now) {
+  const year = now.getFullYear();
+  const frags = String(src || "")
+    .split("/")
+    .map((f) => f.replace(/\s+/g, " ").trim())
+    .filter((f) => f.length > 0);
+  const used = frags.map(() => false);
+
+  let kind = "calendar";
+  let scope = "personal";
+  let day = null;
+  let time = "";
+
+  // 1) 범위 · 종류
+  frags.forEach((f, i) => {
+    const hit = SLASH_SCOPE[f.replace(/\s/g, "").toLowerCase()];
+    if (hit) {
+      kind = hit[0];
+      scope = hit[1];
+      used[i] = true;
+    }
+  });
+
+  // 2) 명시적 날짜 · 시각 (12-19 · 12월 19일 · 9:45 · 오전 11시)
+  frags.forEach((f, i) => {
+    if (used[i]) return;
+    if (!day) {
+      const d = slashDateOf(f, year);
+      if (d) {
+        day = d;
+        used[i] = true;
+        return;
+      }
+    }
+    if (!time) {
+      const t = slashTimeOf(f);
+      if (t) {
+        time = t;
+        used[i] = true;
+      }
+    }
+  });
+
+  // 3) 네 자리 숫자 — 앞자리가 날짜로 읽히면 날짜, 아니면 시각.
+  //    둘 다 되는 값(1230)은 날짜가 비어 있으면 날짜, 이미 날짜가 있으면 시각.
+  frags.forEach((f, i) => {
+    if (used[i]) return;
+    const four = fourDigitOf(f, year);
+    if (!four) return;
+    if (!day && four.asDate) {
+      day = four.asDate;
+      used[i] = true;
+    } else if (!time && four.asTime) {
+      time = four.asTime;
+      used[i] = true;
+    }
+  });
+
+  // 4) `12 / 19` 처럼 잘린 날짜 — 붙어 있는 한두 자리 숫자 두 조각
+  if (!day) {
+    const nums = [];
+    frags.forEach((f, i) => {
+      if (!used[i] && /^\d{1,2}$/.test(f)) nums.push(i);
+    });
+    for (let k = 0; k + 1 < nums.length; k++) {
+      if (nums[k + 1] !== nums[k] + 1) continue;
+      const d = mmddOf(year, Number(frags[nums[k]]), Number(frags[nums[k + 1]]));
+      if (d) {
+        day = d;
+        used[nums[k]] = true;
+        used[nums[k + 1]] = true;
+        break;
+      }
+    }
+  }
+
+  // 5) 남은 조각 = 제목
+  const title = frags
+    .filter((f, i) => !used[i])
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const date = day ? `${day.y}-${pad(day.mm)}-${pad(day.dd)}` : "";
+
+  return {
+    kind,
+    scope,
+    title,
+    date,
+    hasDate: !!date,
+    time,
+    hasTime: !!time,
+    target: targetOf(kind, scope),
+    raw: String(src || "").trim(),
+    mode: "slash",
+  };
+}
+
+// 입력 진입점 — 슬래시 형식이면 결정론 파서, 아니면 기존 자유 문장 파서
+function parseInput(raw, now) {
+  const src = String(raw || "").replace(/\s+/g, " ").trim();
+  return isSlashForm(src) ? parseSlash(src, now) : parseNatural(src, now);
+}
+
 /* ── AI (gemini → openai → claude) ──────────────────────────────────── */
 
 function aiKeyOf(p) {
@@ -655,6 +848,7 @@ const TileCalendar = (props) => {
   const inputRef = React.useRef(null);
   const hideTimer = React.useRef(null);
   const [focusOn, setFocusOn] = React.useState(false);
+  const [syncFlash, setSyncFlash] = React.useState(false);
 
   const events = readEvents(props);
   const now = new Date();
@@ -685,7 +879,15 @@ const TileCalendar = (props) => {
     const txt = String(input || "").trim();
     if (!txt) return "";
     try {
-      const p = parseNatural(txt, now);
+      const p = parseInput(txt, now);
+      if (p.mode === "slash") {
+        const ttl = p.title ? ` · "${p.title}"` : " · no title";
+        if (p.kind === "reminder") {
+          return `→ ${p.scope} · todo${p.date ? ` ${mdOf(p.date)}` : ""}${p.time ? ` ${p.time}` : ""}${ttl}`;
+        }
+        const w = p.date ? `${mdOf(p.date)}${p.time ? ` ${p.time}` : " all-day"}` : "no date";
+        return `→ ${p.scope} · ${w}${ttl}`;
+      }
       if (p.kind === "reminder") {
         return `→ ${p.scope} · todo${p.date ? ` ${mdOf(p.date)}` : ""}${p.time ? ` ${p.time}` : ""}`;
       }
@@ -756,6 +958,21 @@ const TileCalendar = (props) => {
     setSel(null);
   };
 
+  // ● sync — 캐시를 지우고 Übersicht 새로고침, 0.3초 밝게 깜박인다
+  const doSync = () => {
+    setSyncFlash(true);
+    const cmd =
+      "rm -f /tmp/r770-tile-cal.json; " +
+      "osascript -e 'tell application id \"tracesOf.Uebersicht\" to refresh' 2>/dev/null || " +
+      "osascript -e 'tell application \"Übersicht\" to refresh' 2>/dev/null";
+    try {
+      Promise.resolve()
+        .then(() => run(cmd))
+        .catch(() => {});
+    } catch (e) {}
+    setTimeout(() => setSyncFlash(false), 300);
+  };
+
   /* ── 등록 파이프라인 ── */
   const pushLog = (spans) => {
     const id = ++logSeq;
@@ -781,15 +998,32 @@ const TileCalendar = (props) => {
     ]);
     await sleep(130);
 
-    // [1/4] parse — 규칙 파서 먼저, 키가 있으면 AI로 보정
+    // [1/4] parse — 슬래시 형식은 결정론 파싱(즉시), 그 외는 규칙 파서 → 키가 있으면 AI 보정
     const provider = aiProvider();
-    let p = parseNatural(txt, new Date());
+    let p = parseInput(txt, new Date());
+    const slash = p.mode === "slash";
     const id1 = pushLog([
       { t: "[1/4]", c: DIM },
       { t: " parse", c: BODY },
     ]);
     await sleep(220);
-    if (provider) {
+    if (slash) {
+      patchLog(id1, [
+        { t: "[1/4]", c: DIM },
+        { t: " parse", c: BODY },
+        { t: "  (slash)", c: DIM },
+      ]);
+      if (!p.title) {
+        await sleep(180);
+        pushLog([
+          { t: "[!]", c: DIM },
+          { t: " no title", c: ERR },
+        ]);
+        setBusy(false);
+        hideTimer.current = setTimeout(() => setShowLog(false), 2600);
+        return;
+      }
+    } else if (provider) {
       try {
         const ai = await parseWithAi(txt, provider, new Date());
         p = mergeAi(p, ai);
@@ -996,13 +1230,44 @@ const TileCalendar = (props) => {
                 </span>
                 <span style={{ fontSize: 11, color: "#8b949e", letterSpacing: 0.2 }}>{year}</span>
               </div>
-              <div style={{ display: "flex", gap: 0 }}>
-                <button className="r770tc-nav" style={navStyle} onClick={() => setMonthOff((v) => v - 1)}>
-                  ‹
-                </button>
-                <button className="r770tc-nav" style={navStyle} onClick={() => setMonthOff((v) => v + 1)}>
-                  ›
-                </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span
+                  className="r770tc-sync"
+                  onClick={doSync}
+                  title="refresh"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 4,
+                    fontSize: 10,
+                    lineHeight: "10px",
+                    color: HINT,
+                    letterSpacing: 0.2,
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: "50%",
+                      background: GREEN,
+                      opacity: syncFlash ? 1 : busy ? 0.4 : 0.9,
+                      boxShadow: syncFlash ? `0 0 6px ${GREEN}` : "none",
+                      transition: "opacity 120ms ease-out, box-shadow 120ms ease-out",
+                    }}
+                  />
+                  sync
+                </span>
+                <div style={{ display: "flex", gap: 0 }}>
+                  <button className="r770tc-nav" style={navStyle} onClick={() => setMonthOff((v) => v - 1)}>
+                    ‹
+                  </button>
+                  <button className="r770tc-nav" style={navStyle} onClick={() => setMonthOff((v) => v + 1)}>
+                    ›
+                  </button>
+                </div>
               </div>
             </div>
 
