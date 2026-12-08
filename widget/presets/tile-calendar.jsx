@@ -124,7 +124,7 @@ export const className = `
 
 /* ── 상수 · 유틸 ─────────────────────────────────────────────────────── */
 
-const WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const MON3 = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const GREEN = "#4ade80"; // 오늘·선택일 — 입력창 프롬프트와 같은 그린
 const TITLE = "#c9d1d9"; // 목록 제목 — 중립
@@ -860,7 +860,7 @@ const TileCalendar = (props) => {
   const year = base.getFullYear();
   const month = base.getMonth();
 
-  const startDow = new Date(year, month, 1).getDay();
+  const startDow = (new Date(year, month, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const cells = [];
   for (let i = 0; i < startDow; i++) cells.push(null);
@@ -917,8 +917,9 @@ const TileCalendar = (props) => {
     }, 60);
   };
 
-  // Calendar.app 을 그 날짜(09:00)로 열고 새 일정 창(command+N)을 띄운다.
-  // 렌더를 막지 않게 비동기로 던지고, 실패는 조용히 삼킨다(System Events 권한 없으면 날짜 이동까지만).
+  // Calendar.app 을 그 날짜(09:00)로 보여준 뒤 File ▸ New Event 메뉴를 클릭해 새 일정 창을 띄운다.
+  // 키스트로크는 쓰지 않는다(검색·태그 입력에 글자가 들어가는 문제).
+  // 렌더를 막지 않게 비동기로 던지고, 실패는 조용히 삼킨다.
   const openCalendarAt = (y, mo, da) => {
     const lines = [
       "set d to current date",
@@ -927,13 +928,20 @@ const TileCalendar = (props) => {
       `set month of d to ${mo}`,
       `set day of d to ${da}`,
       "set time of d to 9 * 3600",
-      'tell application "Calendar"',
-      "  activate",
-      "  view calendar at d",
+      'tell application "Calendar" to activate',
+      'tell application "Calendar" to view calendar at d',
+      "delay 0.35",
+      'tell application "System Events"',
+      '  tell process "Calendar"',
+      "    try",
+      '      click menu item "New Event" of menu 1 of menu bar item "File" of menu bar 1',
+      "    on error",
+      "      try",
+      "        click menu item 1 of menu 1 of menu bar item 4 of menu bar 1",
+      "      end try",
+      "    end try",
+      "  end tell",
       "end tell",
-      "try",
-      '  tell application "System Events" to keystroke "n" using command down',
-      "end try",
     ];
     const cmd = "osascript " + lines.map((l) => `-e '${escSingle(l)}'`).join(" ") + " 2>/dev/null";
     try {
@@ -1295,7 +1303,7 @@ const TileCalendar = (props) => {
                     textAlign: "center",
                     fontSize: 10,
                     letterSpacing: 0.2,
-                    color: i === 0 ? "rgba(232,128,128,0.82)" : DIM,
+                    color: w === "sun" ? "rgba(232,128,128,0.82)" : DIM,
                   }}
                 >
                   {w}
