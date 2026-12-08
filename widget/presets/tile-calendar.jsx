@@ -125,7 +125,7 @@ export const className = `
 
 const WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const MON3 = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-const CYAN = "#2ad4e8";
+const GREEN = "#4ade80"; // 오늘·선택일 — 입력창 프롬프트와 같은 그린
 const TITLE = "#c9d1d9"; // 목록 제목 — 중립
 const META = "#8b949e";  // 목록 날짜·시각 — 중립
 const HINT = "#6e7681";  // 분류 힌트 · add 라벨
@@ -775,7 +775,7 @@ const TileCalendar = (props) => {
     setLog([]);
     setInput("");
     pushLog([
-      { t: "$", c: CYAN },
+      { t: "❯", c: GREEN },
       { t: " add ", c: GRAY },
       { t: txt, c: STRONG },
     ]);
@@ -926,8 +926,8 @@ const TileCalendar = (props) => {
         .r770tc-day { cursor: pointer; }
         .r770tc-day:hover .r770tc-num { background: rgba(255,255,255,0.07); }
         .r770tc-day:hover .r770tc-num.is-today { background: transparent; }
-        .r770tc-num.is-sel, .r770tc-num.is-sel.is-today { background: ${CYAN}; color: #0a0d11; border-color: transparent; }
-        .r770tc-day:hover .r770tc-num.is-sel { background: ${CYAN}; }
+        .r770tc-num.is-sel, .r770tc-num.is-sel.is-today { background: ${GREEN}; color: #0f1116; border-color: transparent; }
+        .r770tc-day:hover .r770tc-num.is-sel { background: ${GREEN}; }
         .r770tc-add::placeholder { color: #4f5663; }
         .r770tc-add:focus { border-bottom-color: rgba(255,255,255,0.28) !important; }
       `}</style>
@@ -1062,8 +1062,8 @@ const TileCalendar = (props) => {
                         fontSize: 12,
                         fontVariantNumeric: "tabular-nums",
                         letterSpacing: 0.2,
-                        color: isSel ? "#0a0d11" : isToday ? "#eafafd" : "#c9cdd4",
-                        border: isToday ? `1px solid rgba(42,212,232,0.55)` : "1px solid transparent",
+                        color: isSel ? "#0f1116" : isToday ? "#e6edf3" : "#c9cdd4",
+                        border: isToday ? `1px solid ${GREEN}` : "1px solid transparent",
                         fontWeight: isSel ? 600 : 400,
                       }}
                     >
@@ -1196,7 +1196,7 @@ const TileCalendar = (props) => {
               cursor: "text",
             }}
           >
-            $
+            ❯
           </span>
           <input
             ref={inputRef}
