@@ -4,7 +4,7 @@ import { React, run } from "uebersicht";
    r770 — TILE / calendar   460 × 300   (좌상단 24,24 기준 타일)
    왼쪽 : 미니 달력  ·  오른쪽 : 다가오는 일정 한 줄씩
    아래 : `$ add …` 입력창 → 파싱 → osascript 실시간 등록
-   날짜 클릭 → 그날 일정, 같은 날짜 다시 클릭 → 다가오는 일정
+   날짜 클릭 → 그날 일정 + Calendar.app 새 일정 창, 같은 날짜 다시 클릭 → 다가오는 일정
    `cal` 클릭 → 오늘로 복귀
    데이터 : Calendar.app 의 '가족 일정' · '개인' 만 (3분 캐시)
    톤    : 짙은 불투명 카드 + 전체 모노스페이스 + 딱 떨어지는 정렬
@@ -714,12 +714,41 @@ const TileCalendar = (props) => {
     }, 60);
   };
 
+  // Calendar.app 을 그 날짜(09:00)로 열고 새 일정 창(command+N)을 띄운다.
+  // 렌더를 막지 않게 비동기로 던지고, 실패는 조용히 삼킨다(System Events 권한 없으면 날짜 이동까지만).
+  const openCalendarAt = (y, mo, da) => {
+    const lines = [
+      "set d to current date",
+      `set year of d to ${y}`,
+      "set day of d to 1",
+      `set month of d to ${mo}`,
+      `set day of d to ${da}`,
+      "set time of d to 9 * 3600",
+      'tell application "Calendar"',
+      "  activate",
+      "  view calendar at d",
+      "end tell",
+      "try",
+      '  tell application "System Events" to keystroke "n" using command down',
+      "end try",
+    ];
+    const cmd = "osascript " + lines.map((l) => `-e '${escSingle(l)}'`).join(" ") + " 2>/dev/null";
+    try {
+      Promise.resolve()
+        .then(() => run(cmd))
+        .catch(() => {});
+    } catch (e) {}
+  };
+
   const pickDay = (day) => {
     if (!day) return;
     const key = `${year}-${pad(month + 1)}-${pad(day)}`;
     const same = sel === key;
     pick(day);
-    if (!same) focusInput(`${mdOf(key)} `);
+    if (!same) {
+      focusInput(`${mdOf(key)} `);
+      openCalendarAt(year, month + 1, day);
+    }
   };
 
   const backToday = () => {
@@ -1174,7 +1203,6 @@ const TileCalendar = (props) => {
             className="r770tc-add"
             style={inputStyle}
             value={input}
-            placeholder="tomorrow 7pm dinner"
             spellCheck={false}
             autoComplete="off"
             disabled={busy}
