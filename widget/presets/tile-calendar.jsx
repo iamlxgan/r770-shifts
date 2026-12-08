@@ -350,8 +350,8 @@ const TileCalendar = (props) => {
           minWidth: 0,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "center",
-          gap: 7,
+          justifyContent: "flex-start",
+          gap: 8,
         }}
       >
         {list.length === 0 ? (
