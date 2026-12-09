@@ -104,7 +104,7 @@ function parseWx(raw) {
       : [];
     const codes = Array.isArray(daily.weather_code) ? daily.weather_code : [];
 
-    const days = times.slice(0, 3).map((t, idx) => ({
+    const days = times.slice(0, 4).map((t, idx) => ({
       tag: dayTag(t, idx),
       code: codes[idx],
       hi: maxs[idx] != null ? Math.round(maxs[idx]) : null,
@@ -290,7 +290,7 @@ const TileWx = (props) => {
         {/* 가운데 : 세로 구분선 */}
         <div style={{ flex: "0 0 1px", background: "rgba(255,255,255,0.08)", margin: "4px 12px" }} />
 
-        {/* 오른쪽 : 오늘 + 2일 예보 */}
+        {/* 오른쪽 : 오늘 + 3일 예보 (4일치) */}
         <div
           style={{
             flex: "0 0 45%",
@@ -298,16 +298,18 @@ const TileWx = (props) => {
             minWidth: 0,
             display: "flex",
             flexDirection: "column",
-            justifyContent: "space-between",
+            justifyContent: "flex-start",
           }}
         >
           <div
             style={{
+              display: "flex",
+              alignItems: "center",
+              height: 15,
               fontSize: 10,
               color: GRAY,
               letterSpacing: 0.2,
               paddingRight: 44,
-              lineHeight: "14px",
             }}
           >
             // forecast
@@ -317,8 +319,8 @@ const TileWx = (props) => {
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: 6,
-              marginTop: 4,
+              gap: 5,
+              marginTop: 7,
             }}
           >
             {wx.days.length === 0 ? (
