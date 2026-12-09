@@ -114,6 +114,9 @@ function parseWx(raw) {
 
     const hTimes = Array.isArray(j.hourly && j.hourly.time) ? j.hourly.time : [];
     const hTemps = Array.isArray(j.hourly && j.hourly.temperature_2m) ? j.hourly.temperature_2m : [];
+    const hPops = Array.isArray(j.hourly && j.hourly.precipitation_probability)
+      ? j.hourly.precipitation_probability
+      : [];
     const curHourPrefix = String(cur.time || "").slice(0, 13);
     let startIdx = hTimes.findIndex((t) => String(t).slice(0, 13) > curHourPrefix);
     if (startIdx < 0) startIdx = 0;
@@ -122,7 +125,8 @@ function parseWx(raw) {
         const idx = startIdx + off;
         if (idx >= hTimes.length || hTemps[idx] == null) return null;
         const hh = String(hTimes[idx]).slice(11, 13);
-        return { hh: `${hh}h`, temp: Math.round(hTemps[idx]) };
+        const pop = hPops[idx] != null ? Math.round(hPops[idx]) : 0;
+        return { hh: `${hh}h`, temp: Math.round(hTemps[idx]), pop };
       })
       .filter(Boolean);
 
@@ -311,9 +315,14 @@ const TileWx = (props) => {
                 style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}
               >
                 <span style={{ fontSize: 9, color: META, lineHeight: "11px" }}>{s.hh}</span>
-                <span style={{ fontSize: 11, color: TITLE, fontWeight: 500, lineHeight: "13px" }}>
-                  {`${s.temp}°`}
-                </span>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 3, lineHeight: "13px" }}>
+                  <span style={{ fontSize: 11, color: TITLE, fontWeight: 500 }}>{`${s.temp}°`}</span>
+                  {s.pop >= 30 ? (
+                    <span style={{ fontSize: 8.5, color: s.pop >= 50 ? GREEN : DIM }}>
+                      {`${s.pop}%`}
+                    </span>
+                  ) : null}
+                </div>
               </div>
             ))}
           </div>

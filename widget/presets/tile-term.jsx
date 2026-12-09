@@ -318,6 +318,8 @@ const TileTerm = (props) => {
   const [focused, setFocused] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [sessionLines, setSessionLines] = React.useState(null);
+  const [histList, setHistList] = React.useState([]);
+  const [histIdx, setHistIdx] = React.useState(-1);
   const inputRef = React.useRef(null);
   const bodyRef = React.useRef(null);
 
@@ -328,6 +330,10 @@ const TileTerm = (props) => {
   }, [syncFlash]);
 
   const term = React.useMemo(() => parseTerm(props.output), [props.output]);
+
+  React.useEffect(() => {
+    setHistList((prev) => (prev.length ? prev : term.cmds));
+  }, [term.cmds]);
 
   React.useEffect(() => {
     if (bodyRef.current) {
@@ -389,6 +395,8 @@ const TileTerm = (props) => {
     }
 
     setCmdText("");
+    setHistList((prev) => [...prev, raw].slice(-50));
+    setHistIdx(-1);
     setBusy(true);
     const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
 
@@ -399,7 +407,7 @@ const TileTerm = (props) => {
       pushLine({ tag: "[1/2]", tagColor: DIM, text: "exec /bin/zsh -l", textColor: META });
       await sleep(160);
       const escaped = shCmd.replace(/'/g, "'\\''");
-      const execCmd = `/bin/zsh -l -c '${escaped}' 2>&1 | head -n 18`;
+      const execCmd = `printf ': %s:0;%s\\n' "$(date +%s)" '${escaped}' >> ~/.zsh_history 2>/dev/null; /bin/zsh -l -c '${escaped}' 2>&1 | head -n 18`;
       try {
         const out = await run(execCmd);
         const outStr = runOut(out).replace(/\s+$/, "");
@@ -472,8 +480,26 @@ const TileTerm = (props) => {
     if (e.key === "Enter") {
       e.preventDefault();
       runInput();
+    } else if (e.key === "ArrowUp") {
+      if (!histList.length) return;
+      e.preventDefault();
+      const nextIdx = histIdx < 0 ? histList.length - 1 : Math.max(0, histIdx - 1);
+      setHistIdx(nextIdx);
+      setCmdText(histList[nextIdx] || "");
+    } else if (e.key === "ArrowDown") {
+      if (histIdx < 0) return;
+      e.preventDefault();
+      const nextIdx = histIdx + 1;
+      if (nextIdx >= histList.length) {
+        setHistIdx(-1);
+        setCmdText("");
+      } else {
+        setHistIdx(nextIdx);
+        setCmdText(histList[nextIdx] || "");
+      }
     } else if (e.key === "Escape") {
       setCmdText("");
+      setHistIdx(-1);
       if (inputRef.current) inputRef.current.blur();
     }
   };

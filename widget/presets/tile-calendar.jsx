@@ -54,6 +54,7 @@ if [ "$FRESH" -eq 0 ]; then
       var sc = "";
       if (nm.indexOf("가족") >= 0) sc = "family";
       else if (nm.indexOf("개인") >= 0) sc = "personal";
+      else if (nm.indexOf("근무일정") >= 0) sc = "shift";
       else continue;
       var evs = null;
       try {
@@ -851,10 +852,15 @@ const TileCalendar = (props) => {
   const [focusOn, setFocusOn] = React.useState(false);
   const [syncFlash, setSyncFlash] = React.useState(false);
 
-  const events = readEvents(props);
+  const allEvents = readEvents(props);
+  const events = allEvents.filter((ev) => ev.k !== "shift");
   const now = new Date();
   const nowMs = now.getTime();
   const todayKey = ymd(now);
+  const shiftKey = sel || todayKey;
+  const dayShifts = allEvents
+    .filter((ev) => ev.k === "shift" && ev.key <= shiftKey && shiftKey <= ev.lastKey)
+    .map((ev) => ev.title);
 
   const base = new Date(now.getFullYear(), now.getMonth() + monthOff, 1);
   const year = base.getFullYear();
@@ -1351,6 +1357,27 @@ const TileCalendar = (props) => {
                   </div>
                 );
               })}
+            </div>
+
+            <div
+              style={{
+                marginTop: "auto",
+                paddingTop: 5,
+                borderTop: "1px solid rgba(255,255,255,0.06)",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 9.5,
+                lineHeight: "13px",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              <span style={{ color: GREEN, flex: "0 0 auto" }}>shift</span>
+              <span style={{ color: dayShifts.length ? TITLE : DIM, overflow: "hidden", textOverflow: "ellipsis" }}>
+                {dayShifts.length ? dayShifts.join(" · ") : "off"}
+              </span>
             </div>
           </div>
 

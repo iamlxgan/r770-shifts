@@ -43,6 +43,7 @@ BAT=$(pmset -g batt 2>/dev/null | awk '
 if [ -z "$BAT" ]; then BAT="--|ac"; fi
 
 UP=$(uptime 2>/dev/null | sed -E 's/.*up ([^,]+).*/\\1/' | xargs)
+WIFI=$(networksetup -getairportnetwork en0 2>/dev/null | sed -E 's/^Current Wi-Fi Network: //' | grep -v 'You are not associated' || true)
 
 PROCS=$(ps -Arc -o %cpu= -o comm= 2>/dev/null | awk '
   $2 !~ /^(ps|awk|sh|sed|xargs)$/ {
@@ -53,7 +54,7 @@ PROCS=$(ps -Arc -o %cpu= -o comm= 2>/dev/null | awk '
     if(n>=4) exit
   }')
 
-printf "CPU=%s\\nRAM=%s\\nDISK=%s\\nBAT=%s\\nUP=%s\\n---PROCS---\\n%s\\n" "$CPU" "$RAM_INFO" "$DISK_INFO" "$BAT" "$UP" "$PROCS"
+printf "CPU=%s\\nRAM=%s\\nDISK=%s\\nBAT=%s\\nUP=%s\\nWIFI=%s\\n---PROCS---\\n%s\\n" "$CPU" "$RAM_INFO" "$DISK_INFO" "$BAT" "$UP" "$WIFI" "$PROCS"
 `;
 
 export const refreshFrequency = 5000;
@@ -96,6 +97,7 @@ function parseSys(raw) {
     batPct: "--",
     batState: "ac",
     up: "",
+    wifi: "",
     procs: [],
   };
   const lines = String(raw || "").split(/\r?\n/);
@@ -133,6 +135,8 @@ function parseSys(raw) {
       res.batState = p[1] || "ac";
     } else if (ln.indexOf("UP=") === 0) {
       res.up = ln.slice(3);
+    } else if (ln.indexOf("WIFI=") === 0) {
+      res.wifi = ln.slice(5);
     }
   }
   return res;
@@ -295,8 +299,8 @@ const TileSys = (props) => {
             >
               MAC
             </span>
-            <span style={{ marginLeft: "auto", fontSize: 9.5, color: DIM, fontVariantNumeric: "tabular-nums" }}>
-              {sys.batPct !== "--" ? `${sys.batState} ${sys.batPct}%` : ""}
+            <span style={{ marginLeft: "auto", fontSize: 9.5, color: DIM, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 120 }}>
+              {[sys.wifi, sys.batPct !== "--" ? `${sys.batState} ${sys.batPct}%` : ""].filter(Boolean).join(" · ")}
             </span>
           </div>
 
@@ -365,12 +369,13 @@ const TileSys = (props) => {
                     fontSize: 10.5,
                     lineHeight: "14px",
                     fontVariantNumeric: "tabular-nums",
-                    gap: 6,
+                    gap: 10,
                   }}
                 >
                   <span
                     style={{
                       flex: 1,
+                      minWidth: 0,
                       color: TITLE,
                       whiteSpace: "nowrap",
                       overflow: "hidden",
