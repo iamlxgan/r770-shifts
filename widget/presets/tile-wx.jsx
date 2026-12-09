@@ -232,10 +232,11 @@ const TileWx = (props) => {
             minWidth: 0,
           }}
         >
-          <div style={{ fontSize: 10, letterSpacing: 0.3, color: GRAY }}>
-            <span style={{ color: GREEN, fontWeight: 600 }}>wx</span>
-            <span style={{ color: DIM }}> · </span>
-            <span style={{ color: STRONG, fontWeight: 600 }}>HANAM</span>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 7, height: 15 }}>
+            <span style={{ fontSize: 10, color: GRAY, letterSpacing: 0.2 }}>wx</span>
+            <span style={{ fontSize: 12, color: STRONG, letterSpacing: 1, fontWeight: 600 }}>
+              HANAM
+            </span>
           </div>
 
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 2 }}>
@@ -335,7 +336,7 @@ const TileWx = (props) => {
                     gap: 6,
                   }}
                 >
-                  <span style={{ flex: "0 0 64px", color: i === 0 ? GREEN : META, fontSize: 10 }}>
+                  <span style={{ flex: "0 0 64px", color: i === 0 ? STRONG : META, fontSize: 10 }}>
                     {d.tag}
                   </span>
                   <span
