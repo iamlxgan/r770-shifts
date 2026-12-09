@@ -917,8 +917,7 @@ const TileCalendar = (props) => {
     }, 60);
   };
 
-  // Calendar.app 을 그 날짜(09:00)로 보여준 뒤 File ▸ New Event 메뉴를 클릭해 새 일정 창을 띄운다.
-  // 키스트로크는 쓰지 않는다(검색·태그 입력에 글자가 들어가는 문제).
+  // Calendar.app 을 그 날짜(09:00) 화면으로 바로 이동시킨다.
   // 렌더를 막지 않게 비동기로 던지고, 실패는 조용히 삼킨다.
   const openCalendarAt = (y, mo, da) => {
     const lines = [
@@ -930,18 +929,6 @@ const TileCalendar = (props) => {
       "set time of d to 9 * 3600",
       'tell application "Calendar" to activate',
       'tell application "Calendar" to view calendar at d',
-      "delay 0.35",
-      'tell application "System Events"',
-      '  tell process "Calendar"',
-      "    try",
-      '      click menu item "New Event" of menu 1 of menu bar item "File" of menu bar 1',
-      "    on error",
-      "      try",
-      "        click menu item 1 of menu 1 of menu bar item 4 of menu bar 1",
-      "      end try",
-      "    end try",
-      "  end tell",
-      "end tell",
     ];
     const cmd = "osascript " + lines.map((l) => `-e '${escSingle(l)}'`).join(" ") + " 2>/dev/null";
     try {
@@ -949,6 +936,13 @@ const TileCalendar = (props) => {
         .then(() => run(cmd))
         .catch(() => {});
     } catch (e) {}
+  };
+
+  const openEventDay = (ev) => {
+    const k = String((ev && (ev.key || (ev.s || "").slice(0, 10))) || "");
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(k);
+    if (!m) return;
+    openCalendarAt(Number(m[1]), Number(m[2]), Number(m[3]));
   };
 
   const pickDay = (day) => {
@@ -1410,7 +1404,14 @@ const TileCalendar = (props) => {
                 shown.map((ev, i) => (
                   <div
                     key={`${ev.key}-${i}`}
-                    style={{ display: "flex", alignItems: "baseline", gap: 7, minWidth: 0 }}
+                    onClick={() => openEventDay(ev)}
+                    style={{
+                      display: "flex",
+                      alignItems: "baseline",
+                      gap: 7,
+                      minWidth: 0,
+                      cursor: "pointer",
+                    }}
                   >
                     <span
                       style={{
