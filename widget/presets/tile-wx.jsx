@@ -21,7 +21,7 @@ if [ -f "$CACHE" ]; then
 fi
 
 if [ "$FRESH" -eq 0 ]; then
-  TMP=$(curl -fsSL --max-time 4 "https://api.open-meteo.com/v1/forecast?latitude=37.5392&longitude=127.2149&current=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=4" 2>/dev/null || true)
+  TMP=$(curl -fsSL --max-time 4 "https://api.open-meteo.com/v1/forecast?latitude=37.5392&longitude=127.2149&current=temperature_2m,weather_code,precipitation_probability&hourly=temperature_2m,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=5" 2>/dev/null || true)
   if [ -n "$TMP" ]; then
     printf "%s" "$TMP" > "$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE"
   fi
@@ -104,7 +104,7 @@ function parseWx(raw) {
       : [];
     const codes = Array.isArray(daily.weather_code) ? daily.weather_code : [];
 
-    const days = times.slice(0, 4).map((t, idx) => ({
+    const days = times.slice(0, 5).map((t, idx) => ({
       tag: dayTag(t, idx),
       code: codes[idx],
       hi: maxs[idx] != null ? Math.round(maxs[idx]) : null,
@@ -112,17 +112,30 @@ function parseWx(raw) {
       pop: pops[idx] != null ? Math.round(pops[idx]) : null,
     }));
 
+    const hTimes = Array.isArray(j.hourly && j.hourly.time) ? j.hourly.time : [];
+    const hTemps = Array.isArray(j.hourly && j.hourly.temperature_2m) ? j.hourly.temperature_2m : [];
+    const curHourPrefix = String(cur.time || "").slice(0, 13);
+    let startIdx = hTimes.findIndex((t) => String(t).slice(0, 13) > curHourPrefix);
+    if (startIdx < 0) startIdx = 0;
+    const slots = [0, 3, 6, 9]
+      .map((off) => {
+        const idx = startIdx + off;
+        if (idx >= hTimes.length || hTemps[idx] == null) return null;
+        const hh = String(hTimes[idx]).slice(11, 13);
+        return { hh: `${hh}h`, temp: Math.round(hTemps[idx]) };
+      })
+      .filter(Boolean);
+
     return {
       ok: cur.temperature_2m != null,
       temp: cur.temperature_2m != null ? Math.round(cur.temperature_2m) : null,
       code: cur.weather_code,
       pop: cur.precipitation_probability != null ? Math.round(cur.precipitation_probability) : null,
-      todayHi: maxs[0] != null ? Math.round(maxs[0]) : null,
-      todayLo: mins[0] != null ? Math.round(mins[0]) : null,
+      slots,
       days,
     };
   } catch (e) {
-    return { ok: false, days: [] };
+    return { ok: false, slots: [], days: [] };
   }
 }
 
@@ -239,12 +252,12 @@ const TileWx = (props) => {
             </span>
           </div>
 
-          <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 2 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 6 }}>
             <span
               className="r770tw-temp"
               style={{
-                fontSize: 28,
-                lineHeight: "30px",
+                fontSize: 26,
+                lineHeight: "28px",
                 fontWeight: 600,
                 color: STRONG,
                 fontVariantNumeric: "tabular-nums",
@@ -264,26 +277,43 @@ const TileWx = (props) => {
             >
               {wx.ok ? wmoText(wx.code) : "offline"}
             </span>
+            {wx.pop != null ? (
+              <span
+                style={{
+                  marginLeft: "auto",
+                  fontSize: 10,
+                  color: wx.pop >= 50 ? GREEN : DIM,
+                  fontVariantNumeric: "tabular-nums",
+                  flex: "0 0 auto",
+                }}
+              >
+                {`${wx.pop}%`}
+              </span>
+            ) : null}
           </div>
 
           <div
             style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              fontSize: 10,
-              color: META,
+              marginTop: "auto",
+              display: "grid",
+              gridTemplateColumns: "repeat(4, 1fr)",
+              gap: 4,
+              paddingTop: 6,
+              borderTop: "1px solid rgba(255,255,255,0.06)",
               fontVariantNumeric: "tabular-nums",
             }}
           >
-            <span>
-              {wx.todayHi != null && wx.todayLo != null
-                ? `H ${wx.todayHi}°  L ${wx.todayLo}°`
-                : "H --°  L --°"}
-            </span>
-            <span style={{ color: wx.pop != null && wx.pop >= 50 ? GREEN : DIM }}>
-              {wx.pop != null ? `rain ${wx.pop}%` : ""}
-            </span>
+            {wx.slots.map((s) => (
+              <div
+                key={s.hh}
+                style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}
+              >
+                <span style={{ fontSize: 9, color: META, lineHeight: "11px" }}>{s.hh}</span>
+                <span style={{ fontSize: 11, color: TITLE, fontWeight: 500, lineHeight: "13px" }}>
+                  {`${s.temp}°`}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -319,8 +349,8 @@ const TileWx = (props) => {
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: 5,
-              marginTop: 7,
+              gap: 3,
+              marginTop: 5,
             }}
           >
             {wx.days.length === 0 ? (
@@ -333,7 +363,8 @@ const TileWx = (props) => {
                     display: "flex",
                     alignItems: "baseline",
                     justifyContent: "space-between",
-                    fontSize: 11,
+                    fontSize: 10.5,
+                    lineHeight: "13px",
                     fontVariantNumeric: "tabular-nums",
                     gap: 6,
                   }}
