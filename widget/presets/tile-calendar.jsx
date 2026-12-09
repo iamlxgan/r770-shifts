@@ -1217,14 +1217,15 @@ const TileCalendar = (props) => {
             title="refresh"
             style={{
               position: "absolute",
-              top: 10,
-              right: 12,
+              top: 13,
+              right: 16,
+              height: 15,
               zIndex: 2,
               display: "flex",
               alignItems: "center",
               gap: 4,
               fontSize: 10,
-              lineHeight: "10px",
+              lineHeight: "15px",
               color: HINT,
               letterSpacing: 0.2,
               cursor: "pointer",
