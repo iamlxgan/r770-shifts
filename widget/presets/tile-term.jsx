@@ -2,15 +2,15 @@ import { React, run } from "uebersicht";
 
 /* ══════════════════════════════════════════════════════════════════════
    r770 — TILE / term   460 × 240   (좌상단 24,566 기준 타일 — sys 바로 아래)
-   실제 macOS zsh 터미널 : 최근 ~/.zsh_history + 직접 입력/실행 + 출력 표시
-   클릭 : 프롬프트 클릭 → 바로 타이핑 & Enter 실행 / 상단 헤더 클릭 → Terminal 열기
-   오른쪽 위 모서리 : ● sync (새로고침)
+   통합 터미널 : zsh 명령어 실행 + 자연어/슬래시 캘린더·미리알림 자동 파싱 등록
+   모드 : auto (자동 판별) · sh (셸 강제) · ai (일정/투두 강제) — 헤더 클릭 전환
+   프로세스 : [1/4] tokenize → [2/4] classify → [3/4] dispatch → [4/4] committed
    ══════════════════════════════════════════════════════════════════════ */
 
 export const command = `
 USR=$(whoami 2>/dev/null || echo mac)
 HST=$(hostname -s 2>/dev/null || echo MacBookPro)
-HIST=$(tail -n 60 ~/.zsh_history 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | grep -v '^$' | tail -n 9)
+HIST=$(tail -n 60 ~/.zsh_history 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | grep -v '^$' | tail -n 8)
 printf "HOST=%s@%s\\n---HIST---\\n%s\\n" "$USR" "$HST" "$HIST"
 `;
 
@@ -34,7 +34,243 @@ const TITLE = "#d8dee9";
 const GRAY = "#8b949e";
 const META = "#7d8590";
 const DIM = "#6e7681";
+const WARN = "#f59e0b";
 const ERR = "#f87171";
+
+const pad = (n) => String(n).padStart(2, "0");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const escSingle = (s) => String(s || "").replace(/'/g, "'\\''");
+const runOut = (res) => {
+  if (typeof res === "string") return res;
+  if (res && typeof res.output === "string") return res.output;
+  return "";
+};
+
+function isShellInput(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return true;
+  if (/^[$!/.~]/.test(s)) return true;
+  const first = s.split(/\s+/)[0].toLowerCase();
+  const cmds = new Set([
+    "ls", "cd", "pwd", "cat", "echo", "printf", "git", "gh", "curl", "wget",
+    "brew", "open", "killall", "pkill", "ps", "top", "htop", "df", "du",
+    "python", "python3", "node", "npm", "npx", "bun", "pnpm", "yarn",
+    "rm", "mv", "cp", "mkdir", "rmdir", "touch", "chmod", "chown", "ln",
+    "grep", "rg", "find", "fd", "sed", "awk", "head", "tail", "wc", "sort",
+    "which", "where", "whoami", "hostname", "uname", "uptime", "date", "cal",
+    "osascript", "pbcopy", "pbpaste", "defaults", "launchctl", "zsh", "bash",
+    "sh", "env", "export", "alias", "history", "clear", "ping", "ifconfig", "lsof",
+  ]);
+  if (cmds.has(first)) return true;
+  if (/[|><;&]/.test(s)) return true;
+  return false;
+}
+
+function targetOf(kind, scope) {
+  if (kind === "reminder") return scope === "personal" ? "To Do Personal" : "To Do";
+  return scope === "personal" ? "개인 일정" : "가족 일정";
+}
+
+function parseNaturalEntry(raw) {
+  let s = String(raw || "").trim();
+  const now = new Date();
+  const yNow = now.getFullYear();
+
+  // 1. 슬래시 문법 우선: "개인 / 1219 / 0945 /큰이모댁 방문/"
+  if (s.includes("/")) {
+    const slashParts = s.split("/").map((x) => x.trim()).filter(Boolean);
+    if (slashParts.length >= 2) {
+      let scope = "family";
+      let kind = "calendar";
+      let date = "";
+      let time = "";
+      const titleParts = [];
+      for (const p of slashParts) {
+        if (/^(개인|personal|내|혼자)$/i.test(p)) { scope = "personal"; continue; }
+        if (/^(가족|family|우리|해인)$/i.test(p)) { scope = "family"; continue; }
+        if (/^(투두|미리알림|todo|할일|rem)$/i.test(p)) { kind = "reminder"; continue; }
+        if (/^\d{4}$/.test(p)) {
+          const a = parseInt(p.slice(0, 2), 10);
+          const b = parseInt(p.slice(2, 4), 10);
+          if (!date && a >= 1 && a <= 12 && b >= 1 && b <= 31) {
+            const yr = a < now.getMonth() + 1 - 2 ? yNow + 1 : yNow;
+            date = `${yr}-${pad(a)}-${pad(b)}`;
+            continue;
+          }
+          if (!time && a <= 23 && b <= 59) {
+            time = `${pad(a)}:${pad(b)}`;
+            continue;
+          }
+        }
+        const mSep = /^(\d{1,2})[./-](\d{1,2})$/.exec(p);
+        if (!date && mSep) {
+          date = `${yNow}-${pad(mSep[1])}-${pad(mSep[2])}`;
+          continue;
+        }
+        const tSep = /^(\d{1,2}):(\d{2})$/.exec(p);
+        if (!time && tSep) {
+          time = `${pad(tSep[1])}:${tSep[2]}`;
+          continue;
+        }
+        titleParts.push(p);
+      }
+      if (titleParts.length) {
+        return {
+          kind,
+          scope,
+          date,
+          time,
+          title: titleParts.join(" "),
+          target: targetOf(kind, scope),
+        };
+      }
+    }
+  }
+
+  // 2. 자연어 파싱
+  let kind = "calendar";
+  if (/(투두|할\s*일|미리\s*알림|todo|리마인더|사기|챙기기)/i.test(s)) {
+    kind = "reminder";
+    s = s.replace(/(투두|미리\s*알림|todo|리마인더)/gi, " ");
+  }
+
+  let scope = "family";
+  if (/(개인\s*일정|개인|혼자|내\s*일정|personal)/i.test(s)) {
+    scope = "personal";
+    s = s.replace(/(개인\s*일정|개인|personal)/gi, " ");
+  } else if (/(가족\s*일정|가족|우리|family)/i.test(s)) {
+    scope = "family";
+    s = s.replace(/(가족\s*일정|가족|family)/gi, " ");
+  }
+
+  let date = "";
+  const mFull = s.match(/(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
+  const mMD = s.match(/(\d{1,2})[./](\d{1,2})/);
+  const mKor = s.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  if (mFull) {
+    date = `${mFull[1]}-${pad(mFull[2])}-${pad(mFull[3])}`;
+    s = s.replace(mFull[0], " ");
+  } else if (mMD) {
+    date = `${yNow}-${pad(mMD[1])}-${pad(mMD[2])}`;
+    s = s.replace(mMD[0], " ");
+  } else if (mKor) {
+    date = `${yNow}-${pad(mKor[1])}-${pad(mKor[2])}`;
+    s = s.replace(mKor[0], " ");
+  } else if (/오늘/.test(s)) {
+    date = `${yNow}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    s = s.replace(/오늘/, " ");
+  } else if (/내일/.test(s)) {
+    const d = new Date(now.getTime() + 86400000);
+    date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    s = s.replace(/내일/, " ");
+  } else if (/모레/.test(s)) {
+    const d = new Date(now.getTime() + 172800000);
+    date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    s = s.replace(/모레/, " ");
+  }
+
+  let time = "";
+  const mCol = s.match(/(오전|오후|am|pm)?\s*(\d{1,2}):(\d{2})/i);
+  const mSi = s.match(/(오전|오후|저녁|밤|아침)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|(\s*반))?/);
+  if (mCol) {
+    let hh = parseInt(mCol[2], 10);
+    const mm = parseInt(mCol[3], 10);
+    const ap = (mCol[1] || "").toLowerCase();
+    if ((ap === "오후" || ap === "pm") && hh < 12) hh += 12;
+    if ((ap === "오전" || ap === "am") && hh === 12) hh = 0;
+    time = `${pad(hh)}:${pad(mm)}`;
+    s = s.replace(mCol[0], " ");
+  } else if (mSi) {
+    let hh = parseInt(mSi[2], 10);
+    const mm = mSi[4] ? 30 : mSi[3] ? parseInt(mSi[3], 10) : 0;
+    const ap = mSi[1] || "";
+    if ((ap === "오후" || ap === "저녁" || ap === "밤") && hh < 12) hh += 12;
+    if (ap === "오전" && hh === 12) hh = 0;
+    time = `${pad(hh)}:${pad(mm)}`;
+    s = s.replace(mSi[0], " ");
+  }
+
+  if (!date && kind === "calendar") {
+    date = `${yNow}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+
+  const title = s.replace(/\s+/g, " ").trim() || String(raw || "").trim();
+  return { kind, scope, date, time, title, target: targetOf(kind, scope) };
+}
+
+function registerEntry(p) {
+  const script = [
+    "on run argv",
+    "  set t to item 1 of argv",
+    "  set dstr to item 2 of argv",
+    "  set tstr to item 3 of argv",
+    "  set mmode to item 4 of argv",
+    "  set tgt to item 5 of argv",
+    '  set hasDay to (dstr is not "")',
+    "  set d0 to current date",
+    "  if hasDay then",
+    "    set y to (text 1 thru 4 of dstr) as integer",
+    "    set mo to (text 6 thru 7 of dstr) as integer",
+    "    set da to (text 9 thru 10 of dstr) as integer",
+    "    set day of d0 to 1",
+    "    set year of d0 to y",
+    "    set month of d0 to mo",
+    "    set day of d0 to da",
+    "  end if",
+    '  if tstr is not "" then',
+    "    set hh to (text 1 thru 2 of tstr) as integer",
+    "    set mi to (text 4 thru 5 of tstr) as integer",
+    "    set time of d0 to hh * 3600 + mi * 60",
+    "  else",
+    "    set time of d0 to 32400",
+    "  end if",
+    '  if mmode is "cal" then',
+    '    tell application "Calendar"',
+    "      set chosen to missing value",
+    "      repeat with c in calendars",
+    "        if name of c is tgt then set chosen to c",
+    "      end repeat",
+    "      if chosen is missing value then set chosen to first calendar",
+    "      set endD to d0 + 3600",
+    '      set isAll to (tstr is "")',
+    "      tell chosen",
+    "        make new event with properties {summary:t, start date:d0, end date:endD, allday event:isAll}",
+    "      end tell",
+    '      return "calendar:" & (name of chosen)',
+    "    end tell",
+    "  else",
+    '    tell application "Reminders"',
+    "      set chosen to missing value",
+    "      repeat with l in lists",
+    "        if name of l is tgt then set chosen to l",
+    "      end repeat",
+    "      if chosen is missing value then set chosen to default list",
+    "      if hasDay then",
+    "        tell chosen to make new reminder with properties {name:t, due date:d0, remind me date:d0}",
+    "      else",
+    "        tell chosen to make new reminder with properties {name:t}",
+    "      end if",
+    '      return "reminder:" & (name of chosen)',
+    "    end tell",
+    "  end if",
+    "end run",
+  ].join("\n");
+  const cmd = `cat > /tmp/r770-tile-add.applescript <<'R770SCPT'\n${script}\nR770SCPT\nrm -f /tmp/r770-tile-cal.json\nosascript /tmp/r770-tile-add.applescript '${escSingle(p.title)}' '${escSingle(p.date || "")}' '${escSingle(p.time || "")}' '${p.kind === "calendar" ? "cal" : "rem"}' '${escSingle(p.target || "")}' 2>&1`;
+  return Promise.resolve()
+    .then(() => run(cmd))
+    .then((res) => {
+      const out = runOut(res).trim();
+      const lines = out.split("\n").filter((x) => String(x).trim());
+      const last = lines.length ? lines[lines.length - 1].trim() : "";
+      const ok = /^(calendar|reminder):/.test(last);
+      return {
+        ok,
+        target: ok ? last.split(":").slice(1).join(":") : "",
+        err: ok ? "" : out.slice(0, 140) || "osascript error",
+      };
+    })
+    .catch((e) => ({ ok: false, target: "", err: String((e && e.message) || e) }));
+}
 
 function parseTerm(raw) {
   const lines = String(raw || "").split(/\r?\n/);
@@ -61,6 +297,7 @@ function parseTerm(raw) {
 
 const TileTerm = (props) => {
   const [syncFlash, setSyncFlash] = React.useState(false);
+  const [mode, setMode] = React.useState("auto"); // auto | sh | ai
   const [cmdText, setCmdText] = React.useState("");
   const [focused, setFocused] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -82,6 +319,16 @@ const TileTerm = (props) => {
     }
   }, [sessionLines, term.cmds.length]);
 
+  const pushLine = (ln) => {
+    setSessionLines((prev) => {
+      const base =
+        prev !== null
+          ? prev
+          : term.cmds.map((c) => ({ tag: "❯", tagColor: GREEN, text: c, textColor: TITLE }));
+      return [...base, ln].slice(-40);
+    });
+  };
+
   const doSync = () => {
     setSyncFlash(true);
     setSessionLines(null);
@@ -93,6 +340,11 @@ const TileTerm = (props) => {
         .then(() => run(cmd))
         .catch(() => {});
     } catch (e) {}
+  };
+
+  const cycleMode = (e) => {
+    e.stopPropagation();
+    setMode((m) => (m === "auto" ? "sh" : m === "sh" ? "ai" : "auto"));
   };
 
   const openTerminal = () => {
@@ -111,7 +363,7 @@ const TileTerm = (props) => {
     }
   };
 
-  const runCommand = async () => {
+  const runInput = async () => {
     const raw = cmdText.trim();
     if (!raw || busy) return;
     if (raw === "clear") {
@@ -120,37 +372,90 @@ const TileTerm = (props) => {
       return;
     }
 
-    const base =
-      sessionLines !== null
-        ? sessionLines
-        : term.cmds.map((c) => ({ kind: "cmd", text: c }));
-    const next = [...base, { kind: "cmd", text: raw }];
-    setSessionLines(next);
     setCmdText("");
     setBusy(true);
+    const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
 
-    const escaped = raw.replace(/'/g, "'\\''");
-    const shellCmd = `/bin/zsh -l -c '${escaped}' 2>&1 | head -n 20`;
-    try {
-      const out = await run(shellCmd);
-      const outStr = String(out || "").replace(/\s+$/, "");
-      if (outStr) {
-        const outLines = outStr.split(/\r?\n/).map((l) => ({ kind: "out", text: l }));
-        setSessionLines((prev) => [...(prev || next), ...outLines].slice(-30));
+    if (useShell) {
+      const shCmd = raw.replace(/^[$!]\s*/, "");
+      pushLine({ tag: "❯", tagColor: GREEN, text: shCmd, textColor: STRONG });
+      await sleep(140);
+      pushLine({ tag: "[1/2]", tagColor: DIM, text: "exec /bin/zsh -l", textColor: META });
+      await sleep(160);
+      const escaped = shCmd.replace(/'/g, "'\\''");
+      const execCmd = `/bin/zsh -l -c '${escaped}' 2>&1 | head -n 18`;
+      try {
+        const out = await run(execCmd);
+        const outStr = runOut(out).replace(/\s+$/, "");
+        if (outStr) {
+          outStr.split(/\r?\n/).forEach((l) => {
+            pushLine({ tag: " ", tagColor: DIM, text: l, textColor: META });
+          });
+        }
+        pushLine({ tag: "[2/2]", tagColor: DIM, text: "✓ exit 0", textColor: GREEN });
+      } catch (e) {
+        pushLine({
+          tag: "[err]",
+          tagColor: ERR,
+          text: String((e && e.message) || "exec failed"),
+          textColor: ERR,
+        });
+      } finally {
+        setBusy(false);
       }
-    } catch (e) {
-      setSessionLines((prev) =>
-        [...(prev || next), { kind: "err", text: String((e && e.message) || "error") }].slice(-30)
-      );
-    } finally {
-      setBusy(false);
+      return;
     }
+
+    // AI / 자연어 캘린더·미리알림 등록 파이프라인
+    pushLine({ tag: "❯", tagColor: GREEN, text: raw, textColor: STRONG });
+    await sleep(180);
+    pushLine({ tag: "[1/4]", tagColor: DIM, text: `tokenize  "${raw}"`, textColor: META });
+    await sleep(220);
+
+    const parsed = parseNaturalEntry(raw);
+    const whenStr = [parsed.date, parsed.time].filter(Boolean).join(" ") || "unscheduled";
+    pushLine({
+      tag: "[2/4]",
+      tagColor: DIM,
+      text: `classify  ${parsed.kind} · ${parsed.target} · ${whenStr}`,
+      textColor: WARN,
+    });
+    await sleep(240);
+
+    pushLine({
+      tag: "[3/4]",
+      tagColor: DIM,
+      text: `dispatch  ${parsed.kind === "calendar" ? "Calendar.app" : "Reminders.app"} · "${parsed.title}"`,
+      textColor: META,
+    });
+    const res = await registerEntry(parsed);
+    await sleep(180);
+
+    if (res.ok) {
+      pushLine({
+        tag: "[4/4]",
+        tagColor: GREEN,
+        text: `✓ committed → ${res.target || parsed.target}`,
+        textColor: GREEN,
+      });
+      try {
+        run('osascript -e \'tell application id "tracesOf.Uebersicht" to refresh\' 2>/dev/null');
+      } catch (e) {}
+    } else {
+      pushLine({
+        tag: "[4/4]",
+        tagColor: ERR,
+        text: `✗ ${res.err}`,
+        textColor: ERR,
+      });
+    }
+    setBusy(false);
   };
 
   const onKeyDown = (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      runCommand();
+      runInput();
     } else if (e.key === "Escape") {
       setCmdText("");
       if (inputRef.current) inputRef.current.blur();
@@ -160,7 +465,7 @@ const TileTerm = (props) => {
   const displayLines =
     sessionLines !== null
       ? sessionLines
-      : term.cmds.map((c) => ({ kind: "cmd", text: c }));
+      : term.cmds.map((c) => ({ tag: "❯", tagColor: GREEN, text: c, textColor: TITLE }));
 
   return (
     <div
@@ -188,6 +493,8 @@ const TileTerm = (props) => {
         .r770tm-sync:hover { color: #ffffff !important; }
         .r770tm-open { cursor: pointer; }
         .r770tm-open:hover { color: #ffffff !important; }
+        .r770tm-mode { cursor: pointer; }
+        .r770tm-mode:hover { color: #ffffff !important; border-color: rgba(255,255,255,0.25) !important; }
         .r770tm-inp:focus { outline: none; }
       `}</style>
 
@@ -228,34 +535,61 @@ const TileTerm = (props) => {
 
       {/* 헤더 */}
       <div
-        onClick={openTerminal}
-        className="r770tm-open"
-        title="Terminal 앱 열기"
         style={{
           display: "flex",
-          alignItems: "baseline",
+          alignItems: "center",
           gap: 7,
           height: 15,
           paddingRight: 48,
         }}
       >
-        <span style={{ fontSize: 10, color: GRAY, letterSpacing: 0.2 }}>term</span>
-        <span style={{ fontSize: 12, color: STRONG, letterSpacing: 1, fontWeight: 600 }}>ZSH</span>
+        <span
+          onClick={openTerminal}
+          className="r770tm-open"
+          title="Terminal 앱 열기"
+          style={{ fontSize: 10, color: GRAY, letterSpacing: 0.2 }}
+        >
+          term
+        </span>
+        <span
+          onClick={openTerminal}
+          className="r770tm-open"
+          title="Terminal 앱 열기"
+          style={{ fontSize: 12, color: STRONG, letterSpacing: 1, fontWeight: 600 }}
+        >
+          ZSH
+        </span>
+        <span
+          onClick={cycleMode}
+          className="r770tm-mode"
+          title="모드 전환 (auto / sh / ai)"
+          style={{
+            fontSize: 9,
+            lineHeight: "12px",
+            padding: "0 5px",
+            borderRadius: 4,
+            border: "1px solid rgba(255,255,255,0.12)",
+            color: mode === "ai" ? GREEN : mode === "sh" ? WARN : META,
+            marginLeft: 2,
+          }}
+        >
+          {mode}
+        </span>
         <span
           style={{
             fontSize: 10,
-            color: META,
-            marginLeft: 4,
+            color: DIM,
+            marginLeft: 2,
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
           }}
         >
-          {`${term.host} ~ %`}
+          {busy ? "processing..." : term.host}
         </span>
       </div>
 
-      {/* 히스토리 / 실행 로그 */}
+      {/* 히스토리 / 프로세스 로그 */}
       <div
         ref={bodyRef}
         onClick={focusInput}
@@ -287,14 +621,21 @@ const TileTerm = (props) => {
                 minWidth: 0,
               }}
             >
-              {ln.kind === "cmd" ? (
-                <span style={{ flex: "0 0 auto", color: GREEN, fontSize: 10 }}>❯</span>
-              ) : null}
+              <span
+                style={{
+                  flex: "0 0 auto",
+                  color: ln.tagColor || GREEN,
+                  fontSize: 10,
+                  minWidth: ln.tag.length > 1 ? 32 : 8,
+                }}
+              >
+                {ln.tag}
+              </span>
               <span
                 style={{
                   flex: 1,
                   minWidth: 0,
-                  color: ln.kind === "err" ? ERR : ln.kind === "cmd" ? TITLE : META,
+                  color: ln.textColor || TITLE,
                   whiteSpace: "pre-wrap",
                   wordBreak: "break-all",
                 }}
@@ -362,7 +703,7 @@ const TileTerm = (props) => {
             />
           ) : null}
         </div>
-        {busy ? <span style={{ fontSize: 9.5, color: GREEN }}>...</span> : null}
+        {busy ? <span style={{ fontSize: 9.5, color: GREEN }}>run</span> : null}
       </div>
     </div>
   );
