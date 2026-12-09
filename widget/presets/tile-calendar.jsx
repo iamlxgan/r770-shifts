@@ -1431,7 +1431,8 @@ const TileCalendar = (props) => {
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        fontSize: 12,
+                        fontSize: 11,
+                        lineHeight: "14px",
                         letterSpacing: 0.2,
                         color: TITLE,
                         whiteSpace: "nowrap",
