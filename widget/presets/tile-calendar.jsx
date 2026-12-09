@@ -1395,14 +1395,14 @@ const TileCalendar = (props) => {
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: 7,
-                marginTop: 9,
+                gap: 6,
+                marginTop: 8,
                 minHeight: 0,
                 overflow: "hidden",
               }}
             >
               {all.length === 0 ? (
-                <div style={{ fontSize: 12, color: DIM, letterSpacing: 0.2 }}>no events</div>
+                <div style={{ fontSize: 10.5, color: DIM, letterSpacing: 0.2 }}>no events</div>
               ) : (
                 shown.map((ev, i) => (
                   <div
@@ -1418,8 +1418,9 @@ const TileCalendar = (props) => {
                   >
                     <span
                       style={{
-                        flex: "0 0 30px",
+                        flex: "0 0 32px",
                         fontSize: 10,
+                        lineHeight: "14px",
                         color: META,
                         fontVariantNumeric: "tabular-nums",
                         letterSpacing: 0.2,
@@ -1431,9 +1432,9 @@ const TileCalendar = (props) => {
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        fontSize: 11,
+                        fontSize: 10.5,
                         lineHeight: "14px",
-                        letterSpacing: 0.2,
+                        letterSpacing: 0.1,
                         color: TITLE,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
