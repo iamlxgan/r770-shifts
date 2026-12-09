@@ -20,7 +20,7 @@ export const className = `
   top: 566px;
   left: 24px;
   width: 460px;
-  height: 240px;
+  height: 285px;
   font-family: "Share Tech Mono", "Galmuri11", "Menlo", monospace;
   color: #c9cdd4;
   user-select: none;
