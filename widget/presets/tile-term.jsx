@@ -1,26 +1,26 @@
 import { React, run } from "uebersicht";
 
 /* ══════════════════════════════════════════════════════════════════════
-   r770 — TILE / term   460 × 175   (좌상단 24,566 기준 타일 — sys 바로 아래)
-   실제 macOS zsh 터미널 감성 : 최근 ~/.zsh_history 명령어 + 프롬프트 커서
-   클릭 : 명령어 줄 클릭 시 클립보드 복사 / 상단·프롬프트 클릭 시 Terminal 열기
+   r770 — TILE / term   460 × 240   (좌상단 24,566 기준 타일 — sys 바로 아래)
+   실제 macOS zsh 터미널 : 최근 ~/.zsh_history + 직접 입력/실행 + 출력 표시
+   클릭 : 프롬프트 클릭 → 바로 타이핑 & Enter 실행 / 상단 헤더 클릭 → Terminal 열기
    오른쪽 위 모서리 : ● sync (새로고침)
    ══════════════════════════════════════════════════════════════════════ */
 
 export const command = `
 USR=$(whoami 2>/dev/null || echo mac)
 HST=$(hostname -s 2>/dev/null || echo MacBookPro)
-HIST=$(tail -n 40 ~/.zsh_history 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | grep -v '^$' | tail -n 6)
+HIST=$(tail -n 60 ~/.zsh_history 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | grep -v '^$' | tail -n 9)
 printf "HOST=%s@%s\\n---HIST---\\n%s\\n" "$USR" "$HST" "$HIST"
 `;
 
-export const refreshFrequency = 10000;
+export const refreshFrequency = 15000;
 
 export const className = `
   top: 566px;
   left: 24px;
   width: 460px;
-  height: 175px;
+  height: 240px;
   font-family: "Share Tech Mono", "Galmuri11", "Menlo", monospace;
   color: #c9cdd4;
   user-select: none;
@@ -34,6 +34,7 @@ const TITLE = "#d8dee9";
 const GRAY = "#8b949e";
 const META = "#7d8590";
 const DIM = "#6e7681";
+const ERR = "#f87171";
 
 function parseTerm(raw) {
   const lines = String(raw || "").split(/\r?\n/);
@@ -60,7 +61,12 @@ function parseTerm(raw) {
 
 const TileTerm = (props) => {
   const [syncFlash, setSyncFlash] = React.useState(false);
-  const [copiedIdx, setCopiedIdx] = React.useState(-1);
+  const [cmdText, setCmdText] = React.useState("");
+  const [focused, setFocused] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [sessionLines, setSessionLines] = React.useState(null);
+  const inputRef = React.useRef(null);
+  const bodyRef = React.useRef(null);
 
   React.useEffect(() => {
     if (!syncFlash) return;
@@ -68,16 +74,17 @@ const TileTerm = (props) => {
     return () => clearTimeout(t);
   }, [syncFlash]);
 
-  React.useEffect(() => {
-    if (copiedIdx < 0) return;
-    const t = setTimeout(() => setCopiedIdx(-1), 900);
-    return () => clearTimeout(t);
-  }, [copiedIdx]);
-
   const term = React.useMemo(() => parseTerm(props.output), [props.output]);
+
+  React.useEffect(() => {
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+    }
+  }, [sessionLines, term.cmds.length]);
 
   const doSync = () => {
     setSyncFlash(true);
+    setSessionLines(null);
     const cmd =
       'osascript -e \'tell application id "tracesOf.Uebersicht" to refresh\' 2>/dev/null || ' +
       'osascript -e \'tell application "Übersicht" to refresh\' 2>/dev/null';
@@ -96,15 +103,64 @@ const TileTerm = (props) => {
     } catch (e) {}
   };
 
-  const copyCmd = (cmd, idx) => {
-    setCopiedIdx(idx);
-    const escaped = String(cmd || "").replace(/'/g, "'\\''");
-    try {
-      Promise.resolve()
-        .then(() => run(`printf '%s' '${escaped}' | pbcopy`))
-        .catch(() => {});
-    } catch (e) {}
+  const focusInput = () => {
+    if (inputRef.current) {
+      try {
+        inputRef.current.focus();
+      } catch (e) {}
+    }
   };
+
+  const runCommand = async () => {
+    const raw = cmdText.trim();
+    if (!raw || busy) return;
+    if (raw === "clear") {
+      setSessionLines([]);
+      setCmdText("");
+      return;
+    }
+
+    const base =
+      sessionLines !== null
+        ? sessionLines
+        : term.cmds.map((c) => ({ kind: "cmd", text: c }));
+    const next = [...base, { kind: "cmd", text: raw }];
+    setSessionLines(next);
+    setCmdText("");
+    setBusy(true);
+
+    const escaped = raw.replace(/'/g, "'\\''");
+    const shellCmd = `/bin/zsh -l -c '${escaped}' 2>&1 | head -n 20`;
+    try {
+      const out = await run(shellCmd);
+      const outStr = String(out || "").replace(/\s+$/, "");
+      if (outStr) {
+        const outLines = outStr.split(/\r?\n/).map((l) => ({ kind: "out", text: l }));
+        setSessionLines((prev) => [...(prev || next), ...outLines].slice(-30));
+      }
+    } catch (e) {
+      setSessionLines((prev) =>
+        [...(prev || next), { kind: "err", text: String((e && e.message) || "error") }].slice(-30)
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runCommand();
+    } else if (e.key === "Escape") {
+      setCmdText("");
+      if (inputRef.current) inputRef.current.blur();
+    }
+  };
+
+  const displayLines =
+    sessionLines !== null
+      ? sessionLines
+      : term.cmds.map((c) => ({ kind: "cmd", text: c }));
 
   return (
     <div
@@ -130,10 +186,9 @@ const TileTerm = (props) => {
         @import url('https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css');
         @keyframes r770tm-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
         .r770tm-sync:hover { color: #ffffff !important; }
-        .r770tm-cmd { cursor: pointer; border-radius: 4px; padding: 1px 4px; margin: 0 -4px; }
-        .r770tm-cmd:hover { background: rgba(255,255,255,0.06); }
         .r770tm-open { cursor: pointer; }
         .r770tm-open:hover { color: #ffffff !important; }
+        .r770tm-inp:focus { outline: none; }
       `}</style>
 
       {/* 오른쪽 위 모서리 : ● sync */}
@@ -175,7 +230,7 @@ const TileTerm = (props) => {
       <div
         onClick={openTerminal}
         className="r770tm-open"
-        title="Terminal 열기"
+        title="Terminal 앱 열기"
         style={{
           display: "flex",
           alignItems: "baseline",
@@ -200,80 +255,114 @@ const TileTerm = (props) => {
         </span>
       </div>
 
-      {/* 최근 명령어 리스트 */}
+      {/* 히스토리 / 실행 로그 */}
       <div
+        ref={bodyRef}
+        onClick={focusInput}
         style={{
           flex: 1,
           minHeight: 0,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "flex-start",
-          gap: 4,
-          marginTop: 9,
-          overflow: "hidden",
+          justifyContent: "flex-end",
+          gap: 3,
+          marginTop: 8,
+          marginBottom: 6,
+          overflowY: "auto",
+          cursor: "text",
         }}
       >
-        {term.cmds.length === 0 ? (
-          <div style={{ fontSize: 10.5, color: DIM }}>no zsh history</div>
+        {displayLines.length === 0 ? (
+          <div style={{ fontSize: 10.5, color: DIM }}>ready</div>
         ) : (
-          term.cmds.map((c, idx) => (
+          displayLines.map((ln, idx) => (
             <div
-              key={`${idx}-${c.slice(0, 12)}`}
-              onClick={() => copyCmd(c, idx)}
-              className="r770tm-cmd"
-              title="클릭하여 복사"
+              key={`${idx}-${ln.text.slice(0, 10)}`}
               style={{
                 display: "flex",
                 alignItems: "baseline",
                 gap: 6,
                 fontSize: 10.5,
-                lineHeight: "15px",
+                lineHeight: "14px",
                 minWidth: 0,
               }}
             >
-              <span style={{ flex: "0 0 auto", color: GREEN, fontSize: 10 }}>❯</span>
+              {ln.kind === "cmd" ? (
+                <span style={{ flex: "0 0 auto", color: GREEN, fontSize: 10 }}>❯</span>
+              ) : null}
               <span
                 style={{
                   flex: 1,
                   minWidth: 0,
-                  color: copiedIdx === idx ? GREEN : TITLE,
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
+                  color: ln.kind === "err" ? ERR : ln.kind === "cmd" ? TITLE : META,
+                  whiteSpace: "pre-wrap",
+                  wordBreak: "break-all",
                 }}
               >
-                {copiedIdx === idx ? "copied to clipboard" : c}
+                {ln.text}
               </span>
             </div>
           ))
         )}
       </div>
 
-      {/* 하단 프롬프트 커서 */}
+      {/* 하단 입력 프롬프트 */}
       <div
-        onClick={openTerminal}
-        className="r770tm-open"
+        onClick={focusInput}
         style={{
           display: "flex",
           alignItems: "center",
           gap: 5,
           fontSize: 10.5,
-          lineHeight: "14px",
-          color: META,
+          lineHeight: "15px",
           paddingTop: 6,
           borderTop: "1px solid rgba(255,255,255,0.06)",
+          cursor: "text",
         }}
       >
-        <span style={{ color: GRAY }}>{`${term.host} ~ %`}</span>
-        <span
-          style={{
-            width: 6,
-            height: 11,
-            background: GREEN,
-            display: "inline-block",
-            animation: "r770tm-blink 1.1s steps(1) infinite",
-          }}
-        />
+        <span style={{ flex: "0 0 auto", color: GRAY }}>{`${term.host} ~ %`}</span>
+        <div style={{ position: "relative", flex: 1, minWidth: 0, display: "flex", alignItems: "center" }}>
+          <input
+            ref={inputRef}
+            className="r770tm-inp"
+            type="text"
+            value={cmdText}
+            onChange={(e) => setCmdText(e.target.value)}
+            onKeyDown={onKeyDown}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            spellCheck={false}
+            autoComplete="off"
+            style={{
+              width: "100%",
+              background: "transparent",
+              border: "none",
+              color: STRONG,
+              fontFamily: "inherit",
+              fontSize: 10.5,
+              lineHeight: "15px",
+              padding: 0,
+              margin: 0,
+              caretColor: GREEN,
+              userSelect: "text",
+              WebkitUserSelect: "text",
+            }}
+          />
+          {!focused && !cmdText ? (
+            <span
+              style={{
+                position: "absolute",
+                left: 0,
+                width: 2,
+                height: 12,
+                background: GREEN,
+                pointerEvents: "none",
+                animation: "r770tm-blink 1.1s steps(1) infinite",
+              }}
+            />
+          ) : null}
+        </div>
+        {busy ? <span style={{ fontSize: 9.5, color: GREEN }}>...</span> : null}
       </div>
     </div>
   );
