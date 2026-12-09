@@ -106,7 +106,7 @@ printf '{"events":%s,"ts":%s}' "$CAL" "$SEC"
 
 export const refreshFrequency = 60000;
 
-const MONO = `"SF Mono", Menlo, "Apple SD Gothic Neo", monospace`;
+const MONO = `"JetBrains Mono", "D2Coding", "Menlo", monospace`;
 
 export const className = `
   position: fixed;
@@ -1158,6 +1158,8 @@ const TileCalendar = (props) => {
       }}
     >
       <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap');
+        @import url('https://cdn.jsdelivr.net/gh/wan2land/d2coding/d2coding-full.css');
         .r770tc-nav:hover { color: #ffffff !important; background: rgba(255,255,255,0.07) !important; }
         .r770tc-sync:hover { color: #ffffff !important; }
         .r770tc-cal { cursor: pointer; }

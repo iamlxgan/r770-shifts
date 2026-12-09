@@ -63,7 +63,7 @@ export const className = `
   left: 24px;
   width: 460px;
   height: 125px;
-  font-family: "SF Mono", "JetBrains Mono", "Menlo", "Monaco", "Apple SD Gothic Neo", monospace;
+  font-family: "JetBrains Mono", "D2Coding", "Menlo", monospace;
   color: #c9cdd4;
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -232,6 +232,8 @@ const TileSys = (props) => {
       }}
     >
       <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap');
+        @import url('https://cdn.jsdelivr.net/gh/wan2land/d2coding/d2coding-full.css');
         .r770ts-sync:hover { color: #ffffff !important; }
         .r770ts-open { cursor: pointer; }
         .r770ts-open:hover .r770ts-title { color: #ffffff !important; }
