@@ -225,7 +225,7 @@ const TileWx = (props) => {
           onClick={openWeatherApp}
           className="r770tw-open"
           style={{
-            flex: "0 0 43%",
+            flex: "1 1 55%",
             display: "flex",
             flexDirection: "column",
             justifyContent: "space-between",
@@ -292,7 +292,8 @@ const TileWx = (props) => {
         {/* 오른쪽 : 오늘 + 2일 예보 */}
         <div
           style={{
-            flex: 1,
+            flex: "0 0 45%",
+            maxWidth: "45%",
             minWidth: 0,
             display: "flex",
             flexDirection: "column",
