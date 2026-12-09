@@ -190,6 +190,22 @@ function parseNaturalEntry(raw) {
     s = s.replace(mSi[0], " ");
   }
 
+  // 4자리 숫자(예: 1219, 1100)도 자연어에서 날짜·시간으로 분리
+  s = s.replace(/(^|\s)(\d{4})(?=\s|$)/g, (full, pre, num) => {
+    const a = parseInt(num.slice(0, 2), 10);
+    const b = parseInt(num.slice(2, 4), 10);
+    if (!date && a >= 1 && a <= 12 && b >= 1 && b <= 31) {
+      const yr = a < now.getMonth() + 1 - 2 ? yNow + 1 : yNow;
+      date = `${yr}-${pad(a)}-${pad(b)}`;
+      return pre;
+    }
+    if (!time && a <= 23 && b <= 59) {
+      time = `${pad(a)}:${pad(b)}`;
+      return pre;
+    }
+    return full;
+  });
+
   if (!date && kind === "calendar") {
     date = `${yNow}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   }
@@ -467,6 +483,25 @@ const TileTerm = (props) => {
       ? sessionLines
       : term.cmds.map((c) => ({ tag: "❯", tagColor: GREEN, text: c, textColor: TITLE }));
 
+  const livePreview = React.useMemo(() => {
+    const raw = cmdText.trim();
+    if (!raw || raw === "clear") return null;
+    const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
+    if (useShell) {
+      return { isShell: true, text: `zsh · ${raw}` };
+    }
+    const p = parseNaturalEntry(raw);
+    const mdStr = p.date ? `${p.date.slice(5, 7)}/${p.date.slice(8, 10)}` : "날짜 미지정";
+    const tmStr = p.time || (p.kind === "calendar" ? "종일" : "");
+    const when = [mdStr, tmStr].filter(Boolean).join(" ");
+    return {
+      isShell: false,
+      target: p.target,
+      when,
+      title: p.title,
+    };
+  }, [cmdText, mode]);
+
   return (
     <div
       style={{
@@ -646,6 +681,39 @@ const TileTerm = (props) => {
           ))
         )}
       </div>
+
+      {/* 실시간 파싱 미리보기 (입력 중일 때만) */}
+      {livePreview ? (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            fontSize: 10,
+            lineHeight: "14px",
+            padding: "3px 0 4px 0",
+            borderTop: "1px solid rgba(255,255,255,0.05)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          <span style={{ color: GREEN, flex: "0 0 auto" }}>→</span>
+          {livePreview.isShell ? (
+            <span style={{ color: WARN, overflow: "hidden", textOverflow: "ellipsis" }}>
+              {livePreview.text}
+            </span>
+          ) : (
+            <span style={{ color: META, overflow: "hidden", textOverflow: "ellipsis" }}>
+              <span style={{ color: GREEN }}>{livePreview.target}</span>
+              <span style={{ color: DIM }}> · </span>
+              <span style={{ color: TITLE }}>{livePreview.when}</span>
+              <span style={{ color: DIM }}> · </span>
+              <span style={{ color: STRONG }}>{`"${livePreview.title}"`}</span>
+            </span>
+          )}
+        </div>
+      ) : null}
 
       {/* 하단 입력 프롬프트 */}
       <div
