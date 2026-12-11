@@ -67,11 +67,13 @@ function isShellInput(raw) {
   return false;
 }
 
-function askAiQuery(question) {
+function askAiQuery(question, preferProvider) {
   const qB64 = btoa(unescape(encodeURIComponent(String(question || ""))));
+  const pref = preferProvider === "openai" ? "openai" : "gemini";
   const py = `
 import os, re, json, glob, base64, subprocess
 q = base64.b64decode('${qB64}').decode('utf-8')
+pref = '${pref}'
 gem = os.environ.get('GEMINI_API_KEY', '').strip()
 oai = os.environ.get('OPENAI_API_KEY', '').strip()
 kf = os.path.expanduser('~/.r770-ai-keys.json')
@@ -98,24 +100,24 @@ def call_curl(url, headers, payload):
     cmd += ['-H', f'{k}: {v}']
   cmd += ['-d', json.dumps(payload)]
   return json.loads(subprocess.check_output(cmd).decode('utf-8'))
-err_msg = ''
-if gem:
+def run_gem():
+  if not gem: return None, ''
   try:
     res = call_curl(
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
       {'Content-Type': 'application/json', 'x-goog-api-key': gem},
-      {'contents': [{'parts': [{'text': '간결하고 정확하게 한국어로 답해줘(최대 4줄): ' + q}]}]}
+      {
+        'tools': [{'google_search': {}}],
+        'contents': [{'parts': [{'text': '간결하고 정확하게 한국어로 답해줘(최대 4줄): ' + q}]}]
+      }
     )
     if 'candidates' in res:
-      print('PROVIDER:gemini-2.5-flash')
-      print(res['candidates'][0]['content']['parts'][0]['text'].strip())
-      raise SystemExit(0)
-    err_msg = str((res.get('error') or {}).get('message') or res)[:120]
-  except SystemExit:
-    raise
+      return ('gemini-2.5-flash+search', res['candidates'][0]['content']['parts'][0]['text'].strip()), ''
+    return None, str((res.get('error') or {}).get('message') or res)[:120]
   except Exception as e:
-    err_msg = str(e)[:120]
-if oai:
+    return None, str(e)[:120]
+def run_oai():
+  if not oai: return None, ''
   try:
     res = call_curl(
       'https://api.openai.com/v1/chat/completions',
@@ -123,14 +125,19 @@ if oai:
       {'model': 'gpt-4o-mini', 'messages': [{'role': 'system', 'content': '간결하고 정확하게 한국어로 답해줘(최대 4줄).'}, {'role': 'user', 'content': q}]}
     )
     if 'choices' in res:
-      print('PROVIDER:gpt-4o-mini')
-      print(res['choices'][0]['message']['content'].strip())
-      raise SystemExit(0)
-    err_msg = str((res.get('error') or {}).get('message') or res)[:120]
-  except SystemExit:
-    raise
+      return ('gpt-4o-mini', res['choices'][0]['message']['content'].strip()), ''
+    return None, str((res.get('error') or {}).get('message') or res)[:120]
   except Exception as e:
-    err_msg = str(e)[:120]
+    return None, str(e)[:120]
+order = [run_oai, run_gem] if pref == 'openai' else [run_gem, run_oai]
+err_msg = ''
+for fn in order:
+  ok, err = fn()
+  if ok:
+    print('PROVIDER:' + ok[0])
+    print(ok[1])
+    raise SystemExit(0)
+  if err: err_msg = err
 print('ERR:' + (err_msg or 'no_key'))
 `.trim();
   const cmd = `/usr/bin/python3 -c '${escSingle(py)}' 2>&1`;
@@ -649,12 +656,13 @@ const TileTerm = (props) => {
     const t0 = Date.now();
     const isAsk = mode === "ask" || (mode === "auto" && /^[?？]/.test(raw));
     if (isAsk) {
-      const q = raw.replace(/^[?？]\s*/, "").trim();
+      const isGpt = /^[?？]{2}/.test(raw);
+      const q = raw.replace(/^[?？]+\s*/, "").trim();
       if (!q) { setBusy(false); return; }
-      pushLine({ tag: "❯", tagColor: "#67e8f9", text: `? ${q}`, textColor: STRONG });
+      pushLine({ tag: "❯", tagColor: "#67e8f9", text: `${isGpt ? "??" : "?"} ${q}`, textColor: STRONG });
       await sleep(70);
-      pushLine({ tag: "[1/3]", tagColor: DIM, text: "auth.resolve(local_keys) -> checking...", textColor: META });
-      const res = await askAiQuery(q);
+      pushLine({ tag: "[1/3]", tagColor: DIM, text: `auth.resolve(${isGpt ? "openai" : "gemini+search"}) -> checking...`, textColor: META });
+      const res = await askAiQuery(q, isGpt ? "openai" : "gemini");
       const ms = Date.now() - t0;
       if (res.ok) {
         pushLine({ tag: "[2/3]", tagColor: DIM, text: `llm.stream(${res.provider}) -> 200 OK`, textColor: WARN });
@@ -817,7 +825,11 @@ const TileTerm = (props) => {
     const raw = cmdText.trim();
     if (!raw || raw === "clear") return null;
     if (mode === "ask" || (mode === "auto" && /^[?？]/.test(raw))) {
-      return { isShell: true, text: `ask · ${raw.replace(/^[?？]\s*/, "")}` };
+      const isGpt = /^[?？]{2}/.test(raw);
+      return {
+        isShell: true,
+        text: `${isGpt ? "gpt-4o-mini" : "gemini+search"} · ${raw.replace(/^[?？]+\s*/, "")}`,
+      };
     }
     const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
     if (useShell) {
