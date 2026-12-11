@@ -67,6 +67,69 @@ function isShellInput(raw) {
   return false;
 }
 
+function askAiQuery(question) {
+  const qB64 = btoa(unescape(encodeURIComponent(String(question || ""))));
+  const py = `
+import os, re, json, glob, base64, urllib.request
+q = base64.b64decode('${qB64}').decode('utf-8')
+gem = os.environ.get('GEMINI_API_KEY', '').strip()
+oai = os.environ.get('OPENAI_API_KEY', '').strip()
+kf = os.path.expanduser('~/.r770-ai-keys.json')
+if os.path.exists(kf):
+  try:
+    d = json.load(open(kf))
+    gem = gem or str(d.get('gemini') or '').strip()
+    oai = oai or str(d.get('openai') or '').strip()
+  except Exception: pass
+if not gem or not oai:
+  for p in glob.glob(os.path.expanduser('~/Desktop/r770-backup/*v9*')):
+    try:
+      txt = open(p, errors='ignore').read()
+      if not gem:
+        m = re.search(r'gemini\\s*:\\s*["\\x27]([^"\\x27]+)["\\x27]', txt)
+        if m: gem = m.group(1).strip()
+      if not oai:
+        m = re.search(r'openai\\s*:\\s*["\\x27]([^"\\x27]+)["\\x27]', txt)
+        if m: oai = m.group(1).strip()
+    except Exception: pass
+if gem:
+  url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+  body = json.dumps({'contents':[{'parts':[{'text': '간결하고 정확하게 한국어로 답해줘(최대 4줄): ' + q}]}]}).encode()
+  req = urllib.request.Request(url, data=body, headers={'Content-Type':'application/json','x-goog-api-key':gem})
+  res = json.loads(urllib.request.urlopen(req, timeout=25).read().decode())
+  txt = res['candidates'][0]['content']['parts'][0]['text'].strip()
+  print('PROVIDER:gemini-2.5-flash')
+  print(txt)
+elif oai:
+  url = 'https://api.openai.com/v1/chat/completions'
+  body = json.dumps({'model':'gpt-4o-mini','messages':[{'role':'system','content':'간결하고 정확하게 한국어로 답해줘(최대 4줄).'},{'role':'user','content':q}]}).encode()
+  req = urllib.request.Request(url, data=body, headers={'Content-Type':'application/json','Authorization':'Bearer '+oai})
+  res = json.loads(urllib.request.urlopen(req, timeout=25).read().decode())
+  txt = res['choices'][0]['message']['content'].strip()
+  print('PROVIDER:gpt-4o-mini')
+  print(txt)
+else:
+  print('ERR:no_key')
+`.trim();
+  const cmd = `/usr/bin/python3 -c '${escSingle(py)}' 2>&1`;
+  return Promise.resolve()
+    .then(() => run(cmd))
+    .then((res) => {
+      const out = runOut(res).trim();
+      if (out.startsWith("PROVIDER:")) {
+        const lines = out.split(/\r?\n/);
+        const provider = lines[0].slice(9).trim();
+        const text = lines.slice(1).join("\n").trim();
+        return { ok: true, provider, text };
+      }
+      if (out.includes("ERR:no_key")) {
+        return { ok: false, err: "no API key (~/.r770-ai-keys.json or V9 backup)" };
+      }
+      return { ok: false, err: out.slice(0, 140) || "ai request failed" };
+    })
+    .catch((e) => ({ ok: false, err: String((e && e.message) || e) }));
+}
+
 function targetOf(kind, scope) {
   if (kind === "reminder") return scope === "personal" ? "To Do Personal" : "To Do";
   return scope === "personal" ? "개인 일정" : "가족 일정";
@@ -226,7 +289,7 @@ function parseNaturalEntry(raw) {
   if (s.includes("/")) {
     const slashParts = s.split("/").map((x) => x.trim()).filter(Boolean);
     if (slashParts.length >= 2) {
-      let scope = "family";
+      let scope = "personal";
       let kind = "calendar";
       let date = "";
       let time = "";
@@ -280,13 +343,13 @@ function parseNaturalEntry(raw) {
     s = s.replace(/(투두|미리\s*알림|todo|리마인더)/gi, " ");
   }
 
-  let scope = "family";
-  if (/(개인\s*일정|개인|혼자|내\s*일정|personal)/i.test(s)) {
+  let scope = "personal";
+  if (/(가족\s*일정|가족|우리|해인|family)/i.test(s)) {
+    scope = "family";
+    s = s.replace(/(가족\s*일정|가족|우리|family)/gi, " ");
+  } else if (/(개인\s*일정|개인|혼자|내\s*일정|personal)/i.test(s)) {
     scope = "personal";
     s = s.replace(/(개인\s*일정|개인|personal)/gi, " ");
-  } else if (/(가족\s*일정|가족|우리|family)/i.test(s)) {
-    scope = "family";
-    s = s.replace(/(가족\s*일정|가족|family)/gi, " ");
   }
 
   let date = "";
@@ -525,7 +588,7 @@ const TileTerm = (props) => {
 
   const cycleMode = (e) => {
     e.stopPropagation();
-    setMode((m) => (m === "auto" ? "sh" : m === "sh" ? "ai" : "auto"));
+    setMode((m) => (m === "auto" ? "sh" : m === "sh" ? "ai" : m === "ai" ? "ask" : "auto"));
   };
 
   const openTerminal = () => {
@@ -559,6 +622,30 @@ const TileTerm = (props) => {
     setHistIdx(-1);
     setBusy(true);
     const t0 = Date.now();
+    const isAsk = mode === "ask" || (mode === "auto" && /^[?？]/.test(raw));
+    if (isAsk) {
+      const q = raw.replace(/^[?？]\s*/, "").trim();
+      if (!q) { setBusy(false); return; }
+      pushLine({ tag: "❯", tagColor: "#67e8f9", text: `? ${q}`, textColor: STRONG });
+      await sleep(70);
+      pushLine({ tag: "[1/3]", tagColor: DIM, text: "auth.resolve(local_keys) -> checking...", textColor: META });
+      const res = await askAiQuery(q);
+      const ms = Date.now() - t0;
+      if (res.ok) {
+        pushLine({ tag: "[2/3]", tagColor: DIM, text: `llm.stream(${res.provider}) -> 200 OK`, textColor: WARN });
+        const ansLines = res.text.split(/\r?\n/).filter((x) => x.trim());
+        for (const al of ansLines) {
+          pushLine({ tag: "│", tagColor: "#67e8f9", text: al, textColor: STRONG });
+          await sleep(25);
+        }
+        pushLine({ tag: "[3/3]", tagColor: GREEN, text: `✓ ai.done (${ms}ms)`, textColor: GREEN });
+      } else {
+        pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${res.err} (${ms}ms)`, textColor: ERR });
+      }
+      setBusy(false);
+      return;
+    }
+
     const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
 
     if (useShell) {
@@ -704,6 +791,9 @@ const TileTerm = (props) => {
   const livePreview = React.useMemo(() => {
     const raw = cmdText.trim();
     if (!raw || raw === "clear") return null;
+    if (mode === "ask" || (mode === "auto" && /^[?？]/.test(raw))) {
+      return { isShell: true, text: `ask · ${raw.replace(/^[?？]\s*/, "")}` };
+    }
     const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
     if (useShell) {
       return { isShell: true, text: `zsh · ${raw}` };
