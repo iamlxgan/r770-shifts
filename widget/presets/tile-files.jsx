@@ -166,14 +166,14 @@ const TileFiles = (props) => {
           position: "absolute",
           top: 12,
           right: 16,
-          height: 15,
+          height: 16,
           display: "inline-flex",
           alignItems: "center",
           gap: 5,
-          fontSize: 10,
-          lineHeight: "15px",
+          fontSize: 11.5,
+          lineHeight: "16px",
           letterSpacing: 0.2,
-          color: syncFlash ? STRONG : DIM,
+          color: syncFlash ? STRONG : GRAY,
           cursor: "pointer",
           transition: "color 120ms ease",
           zIndex: 2,
@@ -181,12 +181,12 @@ const TileFiles = (props) => {
       >
         <span
           style={{
-            width: 5,
-            height: 5,
+            width: 6,
+            height: 6,
             borderRadius: "50%",
             background: GREEN,
             boxShadow: syncFlash ? `0 0 6px ${GREEN}` : "none",
-            opacity: syncFlash ? 1 : 0.85,
+            opacity: syncFlash ? 1 : 0.9,
           }}
         />
         sync

@@ -131,7 +131,7 @@ if [ "$RFRESH" -eq 0 ]; then
     out.sort(function(a, b) { return a.dueTs - b.dueTs; });
   } catch (e) {}
   JSON.stringify(out.slice(0, 15));
-  ' > "${RCACHE}.tmp" 2>/dev/null && mv "${RCACHE}.tmp" "$RCACHE"
+  ' > "$RCACHE.tmp" 2>/dev/null && mv "$RCACHE.tmp" "$RCACHE"
 fi
 REM=$(cat "$RCACHE" 2>/dev/null)
 [ -z "$REM" ] && REM="[]"
@@ -1280,14 +1280,14 @@ const TileCalendar = (props) => {
               position: "absolute",
               top: 13,
               right: 16,
-              height: 15,
+              height: 16,
               zIndex: 2,
               display: "flex",
               alignItems: "center",
-              gap: 4,
-              fontSize: 10,
-              lineHeight: "15px",
-              color: HINT,
+              gap: 5,
+              fontSize: 11.5,
+              lineHeight: "16px",
+              color: syncFlash ? STRONG : GRAY,
               letterSpacing: 0.2,
               cursor: "pointer",
               whiteSpace: "nowrap",
