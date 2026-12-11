@@ -787,66 +787,6 @@ const TileTerm = (props) => {
             </span>
           )}
         </div>
-
-        <div style={{ flex: "0 0 auto", display: "flex", alignItems: "center", gap: 4 }}>
-          <span
-            className="r770tm-chip"
-            onClick={(e) => {
-              e.stopPropagation();
-              setMode("ai");
-              setCmdText("가족 / ");
-              focusInput();
-            }}
-            style={{
-              fontSize: 9,
-              lineHeight: "13px",
-              padding: "0 5px",
-              borderRadius: 4,
-              border: "1px solid rgba(255,255,255,0.1)",
-              color: META,
-            }}
-          >
-            +일정
-          </span>
-          <span
-            className="r770tm-chip"
-            onClick={(e) => {
-              e.stopPropagation();
-              setMode("ai");
-              setCmdText("투두 / ");
-              focusInput();
-            }}
-            style={{
-              fontSize: 9,
-              lineHeight: "13px",
-              padding: "0 5px",
-              borderRadius: 4,
-              border: "1px solid rgba(255,255,255,0.1)",
-              color: META,
-            }}
-          >
-            +투두
-          </span>
-          <span
-            className="r770tm-chip"
-            onClick={(e) => {
-              e.stopPropagation();
-              setEntries([]);
-              setCmdText("");
-              focusInput();
-            }}
-            style={{
-              fontSize: 9,
-              lineHeight: "13px",
-              padding: "0 5px",
-              borderRadius: 4,
-              border: "1px solid rgba(255,255,255,0.1)",
-              color: DIM,
-            }}
-          >
-            clr
-          </span>
-        </div>
       </div>
 
       {/* 하단 입력 프롬프트 */}
