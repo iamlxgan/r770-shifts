@@ -398,30 +398,35 @@ const TileTerm = (props) => {
     setHistList((prev) => [...prev, raw].slice(-50));
     setHistIdx(-1);
     setBusy(true);
+    const t0 = Date.now();
     const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
 
     if (useShell) {
       const shCmd = raw.replace(/^[$!]\s*/, "");
       pushLine({ tag: "❯", tagColor: GREEN, text: shCmd, textColor: STRONG });
-      await sleep(140);
-      pushLine({ tag: "[1/2]", tagColor: DIM, text: "exec /bin/zsh -l", textColor: META });
-      await sleep(160);
+      await sleep(75);
+      pushLine({ tag: "[init]", tagColor: DIM, text: "spawning /bin/zsh -l (utf-8)", textColor: META });
+      await sleep(85);
+      pushLine({ tag: "[exec]", tagColor: DIM, text: `dispatching "${shCmd.slice(0, 36)}"...`, textColor: META });
       const escaped = shCmd.replace(/'/g, "'\\''");
       const execCmd = `printf ': %s:0;%s\\n' "$(date +%s)" '${escaped}' >> ~/.zsh_history 2>/dev/null; /bin/zsh -l -c '${escaped}' 2>&1 | head -n 18`;
       try {
         const out = await run(execCmd);
         const outStr = runOut(out).replace(/\s+$/, "");
         if (outStr) {
-          outStr.split(/\r?\n/).forEach((l) => {
-            pushLine({ tag: " ", tagColor: DIM, text: l, textColor: META });
-          });
+          const linesOut = outStr.split(/\r?\n/);
+          for (const l of linesOut) {
+            pushLine({ tag: "│", tagColor: DIM, text: l, textColor: TITLE });
+            await sleep(25);
+          }
         }
-        pushLine({ tag: "[2/2]", tagColor: DIM, text: "✓ exit 0", textColor: GREEN });
+        const ms = Date.now() - t0;
+        pushLine({ tag: "[done]", tagColor: GREEN, text: `✓ process exited 0 · elapsed=${ms}ms`, textColor: GREEN });
       } catch (e) {
         pushLine({
           tag: "[err]",
           tagColor: ERR,
-          text: String((e && e.message) || "exec failed"),
+          text: `✗ ${String((e && e.message) || "exec failed")}`,
           textColor: ERR,
         });
       } finally {
@@ -432,34 +437,43 @@ const TileTerm = (props) => {
 
     // AI / 자연어 캘린더·미리알림 등록 파이프라인
     pushLine({ tag: "❯", tagColor: GREEN, text: raw, textColor: STRONG });
-    await sleep(180);
-    pushLine({ tag: "[1/4]", tagColor: DIM, text: `tokenize  "${raw}"`, textColor: META });
-    await sleep(220);
+    await sleep(80);
+    pushLine({ tag: "[1/5]", tagColor: DIM, text: `lex.tokenize(len=${raw.length}) -> ok`, textColor: META });
+    await sleep(90);
 
     const parsed = parseNaturalEntry(raw);
     const whenStr = [parsed.date, parsed.time].filter(Boolean).join(" ") || "unscheduled";
     pushLine({
-      tag: "[2/4]",
+      tag: "[2/5]",
       tagColor: DIM,
-      text: `classify  ${parsed.kind} · ${parsed.target} · ${whenStr}`,
+      text: `nlp.classify() -> kind=${parsed.kind} scope=${parsed.scope}`,
       textColor: WARN,
     });
-    await sleep(240);
+    await sleep(90);
 
     pushLine({
-      tag: "[3/4]",
+      tag: "[3/5]",
       tagColor: DIM,
-      text: `dispatch  ${parsed.kind === "calendar" ? "Calendar.app" : "Reminders.app"} · "${parsed.title}"`,
+      text: `dt.resolve() -> ${whenStr} · title="${parsed.title}"`,
+      textColor: META,
+    });
+    await sleep(90);
+
+    pushLine({
+      tag: "[4/5]",
+      tagColor: DIM,
+      text: `ipc.osascript("${parsed.kind === "calendar" ? "Calendar.app" : "Reminders.app"}") -> writing...`,
       textColor: META,
     });
     const res = await registerEntry(parsed);
-    await sleep(180);
+    await sleep(80);
 
+    const ms = Date.now() - t0;
     if (res.ok) {
       pushLine({
-        tag: "[4/4]",
+        tag: "[5/5]",
         tagColor: GREEN,
-        text: `✓ committed → ${res.target || parsed.target}`,
+        text: `✓ commit.ok -> target="${res.target || parsed.target}" (${ms}ms)`,
         textColor: GREEN,
       });
       try {
@@ -467,9 +481,9 @@ const TileTerm = (props) => {
       } catch (e) {}
     } else {
       pushLine({
-        tag: "[4/4]",
+        tag: "[5/5]",
         tagColor: ERR,
-        text: `✗ ${res.err}`,
+        text: `✗ commit.fail -> ${res.err} (${ms}ms)`,
         textColor: ERR,
       });
     }
