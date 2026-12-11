@@ -126,6 +126,53 @@ function parseSystemAction(raw) {
     return { kind: "wifi", on, label: `wifi=${on ? "on" : "off"}`, target: "Network" };
   }
 
+  // 6. 앱 실행/종료: "사파리 켜줘", "카톡 열어줘", "캘린더 꺼줘"
+  const mApp = s.match(/^(.+?)\s*(?:앱)?\s*(켜줘|켜|열어줘|열어|실행해줘|실행|틀어줘|틀어|꺼줘|꺼|닫아줘|닫아|종료해줘|종료)$/);
+  if (mApp) {
+    const rawName = mApp[1].replace(/^(맥북|맥)\s*/, "").trim();
+    const verb = mApp[2];
+    const isClose = /(꺼|닫|종료)/.test(verb);
+    const appMap = {
+      사파리: "Safari", safari: "Safari",
+      크롬: "Google Chrome", chrome: "Google Chrome",
+      카톡: "KakaoTalk", 카카오톡: "KakaoTalk",
+      슬랙: "Slack", slack: "Slack",
+      노션: "Notion", notion: "Notion",
+      캘린더: "Calendar", 달력: "Calendar",
+      미리알림: "Reminders", 리마인더: "Reminders",
+      메모: "Notes", 노트: "Notes",
+      음악: "Music", 애플뮤직: "Music",
+      터미널: "Terminal",
+      파인더: "Finder",
+      설정: "System Settings", 환경설정: "System Settings",
+      피클: "Pickle",
+      메시지: "Messages", 문자: "Messages",
+      메일: "Mail",
+      사진: "Photos",
+      코드: "Visual Studio Code", vscode: "Visual Studio Code",
+    };
+    const urlMap = {
+      유튜브: "https://www.youtube.com",
+      네이버: "https://www.naver.com",
+      구글: "https://www.google.com",
+      지메일: "https://mail.google.com",
+      깃허브: "https://github.com",
+    };
+    const key = rawName.toLowerCase();
+    if (!isClose && urlMap[key]) {
+      return { kind: "url", url: urlMap[key], label: `open(${key})`, target: "Browser" };
+    }
+    const appName = appMap[key] || rawName;
+    if (appName && appName.length <= 30) {
+      return {
+        kind: isClose ? "app_quit" : "app_open",
+        app: appName,
+        label: `${isClose ? "quit" : "launch"}("${appName}")`,
+        target: "LaunchServices",
+      };
+    }
+  }
+
   return null;
 }
 
@@ -151,6 +198,14 @@ function execSystemAction(act) {
     sh = `pmset displaysleepnow && echo "ok:display.sleep"`;
   } else if (act.kind === "wifi") {
     sh = `networksetup -setairportpower en0 ${act.on ? "on" : "off"} && echo "ok:${act.label}"`;
+  } else if (act.kind === "app_open") {
+    const a = escSingle(act.app);
+    sh = `open -a '${a}' && echo "ok:${act.label}"`;
+  } else if (act.kind === "app_quit") {
+    const a = escSingle(act.app);
+    sh = `osascript -e 'tell application "${a.replace(/"/g, '\\"')}" to quit' && echo "ok:${act.label}"`;
+  } else if (act.kind === "url") {
+    sh = `open '${escSingle(act.url)}' && echo "ok:${act.label}"`;
   }
   return Promise.resolve()
     .then(() => run(sh))
