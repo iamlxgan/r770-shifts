@@ -1,7 +1,7 @@
 import { React, run } from "uebersicht";
 
 /* ══════════════════════════════════════════════════════════════════════
-   r770 — TILE / term   460 × 240   (좌상단 24,566 기준 타일 — sys 바로 아래)
+   r770 — TILE / term   460 × 424   (좌상단 24,427 기준 타일 — wx 바로 아래, sys 통합 확장)
    통합 터미널 : zsh 명령어 실행 + 자연어/슬래시 캘린더·미리알림 자동 파싱 등록
    모드 : auto (자동 판별) · sh (셸 강제) · ai (일정/투두 강제) — 헤더 클릭 전환
    프로세스 : [1/4] tokenize → [2/4] classify → [3/4] dispatch → [4/4] committed
@@ -17,10 +17,10 @@ printf "HOST=%s@%s\\n---HIST---\\n%s\\n" "$USR" "$HST" "$HIST"
 export const refreshFrequency = 15000;
 
 export const className = `
-  top: 566px;
+  top: 427px;
   left: 24px;
   width: 460px;
-  height: 285px;
+  height: 424px;
   font-family: "Share Tech Mono", "Galmuri11", "Menlo", monospace;
   color: #c9cdd4;
   user-select: none;
@@ -551,11 +551,16 @@ const TileTerm = (props) => {
         @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
         @import url('https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css');
         @keyframes r770tm-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+        @keyframes r770tm-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+        @keyframes r770tm-scan { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
         .r770tm-sync:hover { color: #ffffff !important; }
         .r770tm-open { cursor: pointer; }
         .r770tm-open:hover { color: #ffffff !important; }
         .r770tm-mode { cursor: pointer; }
         .r770tm-mode:hover { color: #ffffff !important; border-color: rgba(255,255,255,0.25) !important; }
+        .r770tm-chip { cursor: pointer; transition: color 120ms ease, border-color 120ms ease, background 120ms ease; }
+        .r770tm-chip:hover { color: #ffffff !important; border-color: rgba(74,222,128,0.45) !important; background: rgba(74,222,128,0.08) !important; }
+        .r770tm-line:hover { background: rgba(255,255,255,0.03); }
         .r770tm-inp:focus { outline: none; }
       `}</style>
 
@@ -673,6 +678,14 @@ const TileTerm = (props) => {
           displayLines.map((ln, idx) => (
             <div
               key={`${idx}-${ln.text.slice(0, 10)}`}
+              className="r770tm-line"
+              onClick={(e) => {
+                if (ln.tag === "$" || ln.tag === ">") {
+                  e.stopPropagation();
+                  setCmdText(ln.text);
+                  focusInput();
+                }
+              }}
               style={{
                 display: "flex",
                 alignItems: "baseline",
@@ -680,6 +693,9 @@ const TileTerm = (props) => {
                 fontSize: 10.5,
                 lineHeight: "14px",
                 minWidth: 0,
+                borderRadius: 3,
+                padding: "0 2px",
+                cursor: ln.tag === "$" || ln.tag === ">" ? "pointer" : "text",
               }}
             >
               <span
@@ -708,38 +724,130 @@ const TileTerm = (props) => {
         )}
       </div>
 
-      {/* 실시간 파싱 미리보기 (입력 중일 때만) */}
-      {livePreview ? (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            fontSize: 10,
-            lineHeight: "14px",
-            padding: "3px 0 4px 0",
-            borderTop: "1px solid rgba(255,255,255,0.05)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
-          <span style={{ color: GREEN, flex: "0 0 auto" }}>→</span>
-          {livePreview.isShell ? (
-            <span style={{ color: WARN, overflow: "hidden", textOverflow: "ellipsis" }}>
-              {livePreview.text}
+      {/* 인터렉티브 프로세싱 · 실시간 파싱 · 퀵 액션 바 */}
+      <div
+        style={{
+          position: "relative",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          height: 22,
+          padding: "3px 0 4px 0",
+          borderTop: "1px solid rgba(255,255,255,0.06)",
+          overflow: "hidden",
+        }}
+      >
+        {busy ? (
+          <div
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width: "30%",
+              height: 1,
+              background: `linear-gradient(90deg, transparent, ${GREEN}, transparent)`,
+              animation: "r770tm-scan 1.1s linear infinite",
+            }}
+          />
+        ) : null}
+
+        <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, fontSize: 10, lineHeight: "14px" }}>
+          <span
+            style={{
+              width: 5,
+              height: 5,
+              borderRadius: "50%",
+              flex: "0 0 auto",
+              background: busy ? GREEN : livePreview ? (livePreview.isShell ? WARN : GREEN) : "rgba(74,222,128,0.55)",
+              animation: busy ? "r770tm-pulse 0.7s ease-in-out infinite" : "none",
+            }}
+          />
+          {busy ? (
+            <span style={{ color: GREEN, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {`processing · ${mode === "sh" ? "zsh exec" : "tokenize → dispatch"}`}
             </span>
+          ) : livePreview ? (
+            livePreview.isShell ? (
+              <span style={{ color: WARN, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {livePreview.text}
+              </span>
+            ) : (
+              <span style={{ color: META, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                <span style={{ color: GREEN }}>{livePreview.target}</span>
+                <span style={{ color: DIM }}> · </span>
+                <span style={{ color: TITLE }}>{livePreview.when}</span>
+                <span style={{ color: DIM }}> · </span>
+                <span style={{ color: STRONG }}>{`"${livePreview.title}"`}</span>
+              </span>
+            )
           ) : (
-            <span style={{ color: META, overflow: "hidden", textOverflow: "ellipsis" }}>
-              <span style={{ color: GREEN }}>{livePreview.target}</span>
-              <span style={{ color: DIM }}> · </span>
-              <span style={{ color: TITLE }}>{livePreview.when}</span>
-              <span style={{ color: DIM }}> · </span>
-              <span style={{ color: STRONG }}>{`"${livePreview.title}"`}</span>
+            <span style={{ color: DIM, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {`pipeline ready · ${mode} · click log to reuse`}
             </span>
           )}
         </div>
-      ) : null}
+
+        <div style={{ flex: "0 0 auto", display: "flex", alignItems: "center", gap: 4 }}>
+          <span
+            className="r770tm-chip"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMode("ai");
+              setCmdText("가족 / ");
+              focusInput();
+            }}
+            style={{
+              fontSize: 9,
+              lineHeight: "13px",
+              padding: "0 5px",
+              borderRadius: 4,
+              border: "1px solid rgba(255,255,255,0.1)",
+              color: META,
+            }}
+          >
+            +일정
+          </span>
+          <span
+            className="r770tm-chip"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMode("ai");
+              setCmdText("투두 / ");
+              focusInput();
+            }}
+            style={{
+              fontSize: 9,
+              lineHeight: "13px",
+              padding: "0 5px",
+              borderRadius: 4,
+              border: "1px solid rgba(255,255,255,0.1)",
+              color: META,
+            }}
+          >
+            +투두
+          </span>
+          <span
+            className="r770tm-chip"
+            onClick={(e) => {
+              e.stopPropagation();
+              setEntries([]);
+              setCmdText("");
+              focusInput();
+            }}
+            style={{
+              fontSize: 9,
+              lineHeight: "13px",
+              padding: "0 5px",
+              borderRadius: 4,
+              border: "1px solid rgba(255,255,255,0.1)",
+              color: DIM,
+            }}
+          >
+            clr
+          </span>
+        </div>
+      </div>
 
       {/* 하단 입력 프롬프트 */}
       <div
