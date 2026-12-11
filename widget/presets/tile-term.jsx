@@ -11,7 +11,8 @@ export const command = `
 USR=$(whoami 2>/dev/null || echo mac)
 HST=$(hostname -s 2>/dev/null || echo MacBookPro)
 HIST=$(tail -n 60 ~/.zsh_history 2>/dev/null | sed -E 's/^: [0-9]+:[0-9]+;//' | grep -v '^$' | tail -n 8)
-printf "HOST=%s@%s\\n---HIST---\\n%s\\n" "$USR" "$HST" "$HIST"
+LOGS=$(tail -n 32 /tmp/r770-term-log.jsonl 2>/dev/null)
+printf "HOST=%s@%s\\n---HIST---\\n%s\\n---LOGS---\\n%s\\n" "$USR" "$HST" "$HIST" "$LOGS"
 `;
 
 export const refreshFrequency = 15000;
@@ -69,6 +70,96 @@ function isShellInput(raw) {
 function targetOf(kind, scope) {
   if (kind === "reminder") return scope === "personal" ? "To Do Personal" : "To Do";
   return scope === "personal" ? "개인 일정" : "가족 일정";
+}
+
+function parseSystemAction(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+
+  // 1. 화면 밝기: "밝기 50%", "맥 화면 밝기 50%로 해줘", "밝기 최대/최소"
+  if (/(밝기|brightness)/i.test(s)) {
+    const m = s.match(/(\d{1,3})\s*%?/);
+    let pct = m ? Math.max(0, Math.min(100, parseInt(m[1], 10))) : null;
+    if (pct === null) {
+      if (/(최대|가장\s*밝|100|풀)/i.test(s)) pct = 100;
+      else if (/(최소|가장\s*어둡|어둡|낮)/i.test(s)) pct = 20;
+      else if (/(밝게|올려|높)/i.test(s)) pct = 80;
+      else if (/(반|중간)/i.test(s)) pct = 50;
+    }
+    if (pct !== null) {
+      return { kind: "brightness", pct, label: `brightness=${pct}%`, target: "Display" };
+    }
+  }
+
+  // 2. 볼륨 / 음소거: "볼륨 30%", "소리 50", "음소거", "음소거 해제"
+  if (/(음소거|뮤트|mute)/i.test(s)) {
+    const off = /(해제|끄|켜|풀|unmute)/i.test(s) && !/음소거\s*켜/.test(s);
+    return {
+      kind: "mute",
+      muted: !off,
+      label: off ? "audio.unmute" : "audio.mute",
+      target: "CoreAudio",
+    };
+  }
+  if (/(볼륨|소리|음량|volume)/i.test(s)) {
+    const m = s.match(/(\d{1,3})/);
+    if (m) {
+      const pct = Math.max(0, Math.min(100, parseInt(m[1], 10)));
+      return { kind: "volume", pct, label: `volume=${pct}%`, target: "CoreAudio" };
+    }
+  }
+
+  // 3. 다크모드 / 라이트모드
+  if (/(다크\s*모드|라이트\s*모드|dark\s*mode|light\s*mode)/i.test(s)) {
+    const dark = /(다크|dark)/i.test(s);
+    return { kind: "darkmode", dark, label: dark ? "appearance=dark" : "appearance=light", target: "Appearance" };
+  }
+
+  // 4. 화면 잠금 / 디스플레이 끄기
+  if (/(화면\s*꺼|화면\s*잠금|디스플레이\s*꺼|display\s*sleep)/i.test(s)) {
+    return { kind: "displaysleep", label: "display.sleep", target: "PowerMgmt" };
+  }
+
+  // 5. 와이파이 켜기/끄기
+  if (/(와이파이|wifi|wi-fi)/i.test(s) && /(켜|꺼|on|off)/i.test(s)) {
+    const on = /(켜|on)/i.test(s);
+    return { kind: "wifi", on, label: `wifi=${on ? "on" : "off"}`, target: "Network" };
+  }
+
+  return null;
+}
+
+function execSystemAction(act) {
+  let sh = "";
+  if (act.kind === "brightness") {
+    const frac = (act.pct / 100).toFixed(2);
+    const steps = Math.round((act.pct / 100) * 16);
+    sh =
+      `if command -v brightness >/dev/null 2>&1; then brightness ${frac} && echo "ok:brightness=${act.pct}%"; ` +
+      `else osascript -e 'tell application "System Events" to repeat 16 times' -e 'key code 145' -e 'end repeat' ` +
+      (steps > 0
+        ? `-e 'tell application "System Events" to repeat ${steps} times' -e 'key code 144' -e 'end repeat' `
+        : "") +
+      `&& echo "ok:brightness=${act.pct}%"; fi`;
+  } else if (act.kind === "volume") {
+    sh = `osascript -e 'set volume output volume ${act.pct}' && echo "ok:volume=${act.pct}%"`;
+  } else if (act.kind === "mute") {
+    sh = `osascript -e 'set volume ${act.muted ? "with" : "without"} output muted' && echo "ok:${act.label}"`;
+  } else if (act.kind === "darkmode") {
+    sh = `osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to ${act.dark ? "true" : "false"}' && echo "ok:${act.label}"`;
+  } else if (act.kind === "displaysleep") {
+    sh = `pmset displaysleepnow && echo "ok:display.sleep"`;
+  } else if (act.kind === "wifi") {
+    sh = `networksetup -setairportpower en0 ${act.on ? "on" : "off"} && echo "ok:${act.label}"`;
+  }
+  return Promise.resolve()
+    .then(() => run(sh))
+    .then((res) => {
+      const out = runOut(res).trim();
+      const ok = out.includes("ok:");
+      return { ok, err: ok ? "" : out.slice(0, 120) || "osascript error" };
+    })
+    .catch((e) => ({ ok: false, err: String((e && e.message) || e) }));
 }
 
 function parseNaturalEntry(raw) {
@@ -292,23 +383,26 @@ function parseTerm(raw) {
   const lines = String(raw || "").split(/\r?\n/);
   let host = "mac@MacBookPro";
   const cmds = [];
-  let inHist = false;
+  const logs = [];
+  let sec = "";
   for (let i = 0; i < lines.length; i++) {
     const ln = lines[i];
     if (!ln.trim()) continue;
-    if (ln === "---HIST---") {
-      inHist = true;
-      continue;
-    }
-    if (!inHist && ln.indexOf("HOST=") === 0) {
+    if (ln === "---HIST---") { sec = "hist"; continue; }
+    if (ln === "---LOGS---") { sec = "logs"; continue; }
+    if (!sec && ln.indexOf("HOST=") === 0) {
       host = ln.slice(5).trim() || host;
       continue;
     }
-    if (inHist) {
-      cmds.push(ln.trim());
+    if (sec === "hist") cmds.push(ln.trim());
+    else if (sec === "logs") {
+      try {
+        const obj = JSON.parse(ln);
+        if (obj && typeof obj.text === "string") logs.push(obj);
+      } catch (e) {}
     }
   }
-  return { host, cmds };
+  return { host, cmds, logs };
 }
 
 const TileTerm = (props) => {
@@ -335,20 +429,30 @@ const TileTerm = (props) => {
     setHistList((prev) => (prev.length ? prev : term.cmds));
   }, [term.cmds]);
 
+  const savedLines = React.useMemo(() => {
+    if (term.logs && term.logs.length) return term.logs;
+    return term.cmds.map((c) => ({ tag: "❯", tagColor: GREEN, text: c, textColor: TITLE }));
+  }, [term.logs, term.cmds]);
+
   React.useEffect(() => {
     if (bodyRef.current) {
       bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
     }
-  }, [sessionLines, term.cmds.length]);
+  }, [sessionLines, savedLines.length]);
+
+  const appendLogFile = (ln) => {
+    try {
+      const payload = escSingle(JSON.stringify(ln));
+      run(`printf '%s\\n' '${payload}' >> /tmp/r770-term-log.jsonl && tail -n 40 /tmp/r770-term-log.jsonl > /tmp/r770-term-log.tmp && mv /tmp/r770-term-log.tmp /tmp/r770-term-log.jsonl`);
+    } catch (e) {}
+  };
 
   const pushLine = (ln) => {
     setSessionLines((prev) => {
-      const base =
-        prev !== null
-          ? prev
-          : term.cmds.map((c) => ({ tag: "❯", tagColor: GREEN, text: c, textColor: TITLE }));
+      const base = prev !== null ? prev : savedLines;
       return [...base, ln].slice(-40);
     });
+    appendLogFile(ln);
   };
 
   const doSync = () => {
@@ -391,6 +495,7 @@ const TileTerm = (props) => {
     if (raw === "clear") {
       setSessionLines([]);
       setCmdText("");
+      try { run("rm -f /tmp/r770-term-log.jsonl"); } catch (e) {}
       return;
     }
 
@@ -432,6 +537,27 @@ const TileTerm = (props) => {
       } finally {
         setBusy(false);
       }
+      return;
+    }
+
+    const sysAct = mode === "auto" ? parseSystemAction(raw) : null;
+    if (sysAct) {
+      pushLine({ tag: "❯", tagColor: GREEN, text: raw, textColor: STRONG });
+      await sleep(75);
+      pushLine({ tag: "[1/4]", tagColor: DIM, text: `lex.tokenize(len=${raw.length}) -> ok`, textColor: META });
+      await sleep(85);
+      pushLine({ tag: "[2/4]", tagColor: DIM, text: `sys.intent() -> ${sysAct.label}`, textColor: WARN });
+      await sleep(85);
+      pushLine({ tag: "[3/4]", tagColor: DIM, text: `macos.ipc("${sysAct.target}") -> applying...`, textColor: META });
+      const res = await execSystemAction(sysAct);
+      await sleep(70);
+      const ms = Date.now() - t0;
+      if (res.ok) {
+        pushLine({ tag: "[4/4]", tagColor: GREEN, text: `✓ sys.ok -> ${sysAct.label} (${ms}ms)`, textColor: GREEN });
+      } else {
+        pushLine({ tag: "[4/4]", tagColor: ERR, text: `✗ sys.fail -> ${res.err} (${ms}ms)`, textColor: ERR });
+      }
+      setBusy(false);
       return;
     }
 
@@ -518,10 +644,7 @@ const TileTerm = (props) => {
     }
   };
 
-  const displayLines =
-    sessionLines !== null
-      ? sessionLines
-      : term.cmds.map((c) => ({ tag: "❯", tagColor: GREEN, text: c, textColor: TITLE }));
+  const displayLines = sessionLines !== null ? sessionLines : savedLines;
 
   const livePreview = React.useMemo(() => {
     const raw = cmdText.trim();
@@ -529,6 +652,10 @@ const TileTerm = (props) => {
     const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
     if (useShell) {
       return { isShell: true, text: `zsh · ${raw}` };
+    }
+    const sysAct = mode === "auto" ? parseSystemAction(raw) : null;
+    if (sysAct) {
+      return { isShell: true, text: `sys · ${sysAct.target} -> ${sysAct.label}` };
     }
     const p = parseNaturalEntry(raw);
     const mdStr = p.date ? `${p.date.slice(5, 7)}/${p.date.slice(8, 10)}` : "날짜 미지정";
@@ -678,64 +805,64 @@ const TileTerm = (props) => {
           minHeight: 0,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "flex-end",
-          gap: 3,
           marginTop: 8,
           marginBottom: 6,
           overflowY: "auto",
           cursor: "text",
         }}
       >
-        {displayLines.length === 0 ? (
-          <div style={{ fontSize: 10.5, color: DIM }}>ready</div>
-        ) : (
-          displayLines.map((ln, idx) => (
-            <div
-              key={`${idx}-${ln.text.slice(0, 10)}`}
-              className="r770tm-line"
-              onClick={(e) => {
-                if (ln.tag === "$" || ln.tag === ">") {
-                  e.stopPropagation();
-                  setCmdText(ln.text);
-                  focusInput();
-                }
-              }}
-              style={{
-                display: "flex",
-                alignItems: "baseline",
-                gap: 6,
-                fontSize: 10.5,
-                lineHeight: "14px",
-                minWidth: 0,
-                borderRadius: 3,
-                padding: "0 2px",
-                cursor: ln.tag === "$" || ln.tag === ">" ? "pointer" : "text",
-              }}
-            >
-              <span
-                style={{
-                  flex: "0 0 auto",
-                  color: ln.tagColor || GREEN,
-                  fontSize: 10,
-                  minWidth: ln.tag.length > 1 ? 32 : 8,
+        <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
+          {displayLines.length === 0 ? (
+            <div style={{ fontSize: 10.5, color: DIM }}>ready</div>
+          ) : (
+            displayLines.map((ln, idx) => (
+              <div
+                key={`${idx}-${ln.text.slice(0, 10)}`}
+                className="r770tm-line"
+                onClick={(e) => {
+                  if (ln.tag === "$" || ln.tag === ">" || ln.tag === "❯") {
+                    e.stopPropagation();
+                    setCmdText(ln.text);
+                    focusInput();
+                  }
                 }}
-              >
-                {ln.tag}
-              </span>
-              <span
                 style={{
-                  flex: 1,
+                  display: "flex",
+                  alignItems: "baseline",
+                  gap: 6,
+                  fontSize: 10.5,
+                  lineHeight: "14px",
                   minWidth: 0,
-                  color: ln.textColor || TITLE,
-                  whiteSpace: "pre-wrap",
-                  wordBreak: "break-all",
+                  borderRadius: 3,
+                  padding: "0 2px",
+                  cursor: ln.tag === "$" || ln.tag === ">" || ln.tag === "❯" ? "pointer" : "text",
                 }}
               >
-                {ln.text}
-              </span>
-            </div>
-          ))
-        )}
+                <span
+                  style={{
+                    flex: "0 0 auto",
+                    color: ln.tagColor || GREEN,
+                    fontSize: 10,
+                    minWidth: ln.tag.length > 1 ? 36 : 10,
+                  }}
+                >
+                  {ln.tag}
+                </span>
+                <span
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    color: ln.textColor || TITLE,
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-all",
+                  }}
+                >
+                  {ln.text}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
       </div>
 
       {/* 인터렉티브 프로세싱 · 실시간 파싱 · 퀵 액션 바 */}
