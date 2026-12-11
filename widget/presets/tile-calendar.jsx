@@ -101,7 +101,42 @@ fi
 
 CAL=$(cat "$CACHE" 2>/dev/null)
 [ -z "$CAL" ] && CAL="[]"
-printf '{"events":%s,"ts":%s}' "$CAL" "$SEC"
+
+RCACHE="/tmp/r770-tile-rem.json"
+RFRESH=0
+if [ -s "$RCACHE" ]; then
+  RMT=$(stat -f %m "$RCACHE" 2>/dev/null || echo 0)
+  [ $((SEC - RMT)) -lt 60 ] && RFRESH=1
+fi
+if [ "$RFRESH" -eq 0 ]; then
+  osascript -l JavaScript -e '
+  var out = [];
+  try {
+    var app = Application("Reminders");
+    var lists = app.lists();
+    for (var i = 0; i < lists.length; i++) {
+      var l = lists[i];
+      var ln = l.name();
+      if (ln !== "To Do" && ln !== "To Do Personal") continue;
+      var items = l.reminders.whose({ completed: false })();
+      for (var j = 0; j < items.length; j++) {
+        var r = items[j];
+        var d = null;
+        try { d = r.dueDate(); } catch (e) {}
+        var dueTs = d ? d.getTime() : 9999999999999;
+        var dueStr = d ? (String(d.getMonth() + 1).padStart(2, "0") + "/" + String(d.getDate()).padStart(2, "0")) : "";
+        out.push({ id: r.id(), name: r.name(), list: ln, dueTs: dueTs, dueStr: dueStr });
+      }
+    }
+    out.sort(function(a, b) { return a.dueTs - b.dueTs; });
+  } catch (e) {}
+  JSON.stringify(out.slice(0, 15));
+  ' > "${RCACHE}.tmp" 2>/dev/null && mv "${RCACHE}.tmp" "$RCACHE"
+fi
+REM=$(cat "$RCACHE" 2>/dev/null)
+[ -z "$REM" ] && REM="[]"
+
+printf '{"events":%s,"todos":%s,"ts":%s}' "$CAL" "$REM" "$SEC"
 `;
 
 export const refreshFrequency = 60000;
@@ -196,6 +231,15 @@ function readEvents(res) {
   });
   out.sort((a, b) => a.s - b.s);
   return out;
+}
+
+function readTodos(res) {
+  try {
+    const parsed = JSON.parse(runOut(res) || "{}");
+    return Array.isArray(parsed && parsed.todos) ? parsed.todos : [];
+  } catch (e) {
+    return [];
+  }
 }
 
 /* ── 파서 (로컬 규칙 · 한국어 + 영어) ───────────────────────────────── */
@@ -850,8 +894,11 @@ const TileCalendar = (props) => {
   const hideTimer = React.useRef(null);
   const [focusOn, setFocusOn] = React.useState(false);
   const [syncFlash, setSyncFlash] = React.useState(false);
+  const [rightTab, setRightTab] = React.useState("events"); // events | todo
+  const [doneIds, setDoneIds] = React.useState({});
 
   const events = readEvents(props);
+  const todos = readTodos(props).filter((t) => !doneIds[t.id]);
   const now = new Date();
   const nowMs = now.getTime();
   const todayKey = ymd(now);
@@ -961,11 +1008,23 @@ const TileCalendar = (props) => {
     setSel(null);
   };
 
+  const toggleTodoDone = (id) => {
+    setDoneIds((prev) => ({ ...prev, [id]: true }));
+    const safe = escSingle(id).replace(/"/g, '\\"');
+    const cmd =
+      `rm -f /tmp/r770-tile-rem.json; ` +
+      `osascript -l JavaScript -e 'var app = Application("Reminders"); var r = app.reminders.byId("${safe}"); r.completed = true;' 2>/dev/null; ` +
+      `osascript -e 'tell application id "tracesOf.Uebersicht" to refresh' 2>/dev/null`;
+    try {
+      Promise.resolve().then(() => run(cmd)).catch(() => {});
+    } catch (e) {}
+  };
+
   // ● sync — 캐시를 지우고 Übersicht 새로고침, 0.3초 밝게 깜박인다
   const doSync = () => {
     setSyncFlash(true);
     const cmd =
-      "rm -f /tmp/r770-tile-cal.json; " +
+      "rm -f /tmp/r770-tile-cal.json /tmp/r770-tile-rem.json; " +
       "osascript -e 'tell application id \"tracesOf.Uebersicht\" to refresh' 2>/dev/null || " +
       "osascript -e 'tell application \"Übersicht\" to refresh' 2>/dev/null";
     try {
@@ -1357,7 +1416,7 @@ const TileCalendar = (props) => {
           {/* 가운데 : 세로 구분선 */}
           <div style={{ flex: "0 0 1px", background: "rgba(255,255,255,0.08)", margin: "12px 12px" }} />
 
-          {/* 오른쪽 : 일정 목록 */}
+          {/* 오른쪽 : 일정 / 리마인더 전환 목록 */}
           <div
             style={{
               flex: "0 0 45%",
@@ -1372,86 +1431,168 @@ const TileCalendar = (props) => {
               style={{
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "space-between",
                 height: 15,
                 paddingLeft: 1,
                 paddingRight: 44,
                 gap: 6,
               }}
             >
-              <span style={{ fontSize: 10, color: GRAY, letterSpacing: 0.2 }}>
-                {sel ? `// ${mdOf(sel)}` : "// upcoming"}
+              <span
+                onClick={() => setRightTab("events")}
+                style={{
+                  fontSize: 10,
+                  color: rightTab === "events" ? GREEN : GRAY,
+                  letterSpacing: 0.2,
+                  cursor: "pointer",
+                }}
+              >
+                {sel ? `// ${mdOf(sel)}` : "// cal"}
               </span>
-              {sel && (famN > 0 || perN > 0) ? (
-                <span style={{ fontSize: 9, color: DIM, letterSpacing: 0.2, whiteSpace: "nowrap" }}>
-                  {famN > 0 ? `family ${famN}` : ""}
-                  {famN > 0 && perN > 0 ? " · " : ""}
-                  {perN > 0 ? `personal ${perN}` : ""}
-                </span>
-              ) : null}
+              <span style={{ fontSize: 9, color: DIM }}>·</span>
+              <span
+                onClick={() => setRightTab("todo")}
+                style={{
+                  fontSize: 10,
+                  color: rightTab === "todo" ? GREEN : GRAY,
+                  letterSpacing: 0.2,
+                  cursor: "pointer",
+                }}
+              >
+                {`todo(${todos.length})`}
+              </span>
             </div>
 
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 6,
-                marginTop: 8,
-                minHeight: 0,
-                overflow: "hidden",
-              }}
-            >
-              {all.length === 0 ? (
-                <div style={{ fontSize: 10.5, color: DIM, letterSpacing: 0.2 }}>no events</div>
-              ) : (
-                shown.map((ev, i) => (
-                  <div
-                    key={`${ev.key}-${i}`}
-                    onClick={() => openEventDay(ev)}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 7,
-                      minWidth: 0,
-                      height: 14,
-                      cursor: "pointer",
-                    }}
-                  >
-                    <span
+            {rightTab === "todo" ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  marginTop: 8,
+                  minHeight: 0,
+                  overflow: "hidden",
+                }}
+              >
+                {todos.length === 0 ? (
+                  <div style={{ fontSize: 10.5, color: DIM, letterSpacing: 0.2 }}>no open tasks</div>
+                ) : (
+                  todos.slice(0, 6).map((td) => (
+                    <div
+                      key={td.id}
+                      onClick={() => toggleTodoDone(td.id)}
+                      title="클릭하면 완료 처리됩니다"
                       style={{
-                        flex: "0 0 32px",
-                        fontSize: 10,
-                        lineHeight: "14px",
-                        color: META,
-                        fontVariantNumeric: "tabular-nums",
-                        letterSpacing: 0.2,
-                      }}
-                    >
-                      {dayEvents ? (ev.a ? "all" : hhmm(ev.s)) : md(ev.s)}
-                    </span>
-                    <span
-                      style={{
-                        flex: 1,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
                         minWidth: 0,
-                        fontSize: 9.5,
-                        lineHeight: "14px",
-                        letterSpacing: 0.1,
-                        color: TITLE,
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        transform: "translateY(1.4px)",
+                        height: 14,
+                        cursor: "pointer",
                       }}
                     >
-                      {ev.title}
-                    </span>
-                  </div>
-                ))
-              )}
-              {more > 0 ? (
-                <div style={{ fontSize: 10, color: DIM, letterSpacing: 0.2 }}>{`+${more} more`}</div>
-              ) : null}
-            </div>
+                      <span
+                        style={{
+                          flex: "0 0 8px",
+                          height: 8,
+                          borderRadius: 2,
+                          border: `1px solid ${td.list === "To Do Personal" ? "rgba(103,232,249,0.5)" : "rgba(255,255,255,0.28)"}`,
+                        }}
+                      />
+                      <span
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: 9.5,
+                          lineHeight: "14px",
+                          letterSpacing: 0.1,
+                          color: TITLE,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          transform: "translateY(1.4px)",
+                        }}
+                      >
+                        {td.name}
+                      </span>
+                      {td.dueStr ? (
+                        <span
+                          style={{
+                            flex: "0 0 auto",
+                            fontSize: 9.5,
+                            color: td.dueTs < nowMs ? "#f59e0b" : META,
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {td.dueStr}
+                        </span>
+                      ) : null}
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  marginTop: 8,
+                  minHeight: 0,
+                  overflow: "hidden",
+                }}
+              >
+                {all.length === 0 ? (
+                  <div style={{ fontSize: 10.5, color: DIM, letterSpacing: 0.2 }}>no events</div>
+                ) : (
+                  shown.map((ev, i) => (
+                    <div
+                      key={`${ev.key}-${i}`}
+                      onClick={() => openEventDay(ev)}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 7,
+                        minWidth: 0,
+                        height: 14,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <span
+                        style={{
+                          flex: "0 0 32px",
+                          fontSize: 10,
+                          lineHeight: "14px",
+                          color: META,
+                          fontVariantNumeric: "tabular-nums",
+                          letterSpacing: 0.2,
+                        }}
+                      >
+                        {dayEvents ? (ev.a ? "all" : hhmm(ev.s)) : md(ev.s)}
+                      </span>
+                      <span
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: 9.5,
+                          lineHeight: "14px",
+                          letterSpacing: 0.1,
+                          color: TITLE,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          transform: "translateY(1.4px)",
+                        }}
+                      >
+                        {ev.title}
+                      </span>
+                    </div>
+                  ))
+                )}
+                {more > 0 ? (
+                  <div style={{ fontSize: 10, color: DIM, letterSpacing: 0.2 }}>{`+${more} more`}</div>
+                ) : null}
+              </div>
+            )}
           </div>
         </div>
       )}
