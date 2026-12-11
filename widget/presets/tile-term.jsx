@@ -268,7 +268,87 @@ function parseSystemAction(raw) {
     }
   }
 
+  // 7. 근무표 조회 / 스왑 멘트 복사: "shift", "근무", "swap 12/14", "스왑 1214"
+  if (/^(shift|shifts|근무|근무표)$/i.test(s)) {
+    return { kind: "shift_list", label: "shifts.next(3)", target: "MyShift" };
+  }
+  const mSwap = s.match(/^(?:swap|스왑)(?:\s+(\d{1,2})[./-]?(\d{1,2})|\s+(\d{4}))?$/i);
+  if (mSwap) {
+    let dk = "";
+    const now = new Date();
+    const yNow = now.getFullYear();
+    if (mSwap[1] && mSwap[2]) {
+      dk = `${yNow}-${pad(mSwap[1])}-${pad(mSwap[2])}`;
+    } else if (mSwap[3]) {
+      dk = `${yNow}-${mSwap[3].slice(0, 2)}-${mSwap[3].slice(2, 4)}`;
+    }
+    return { kind: "shift_swap", dateKey: dk, label: `swap(${dk || "next"})`, target: "MyShift" };
+  }
+
   return null;
+}
+
+function execShiftAction(act) {
+  const py =
+    act.kind === "shift_list"
+      ? `
+import json, urllib.request, datetime, subprocess
+raw = subprocess.check_output(['curl', '-sS', '-m', '6', 'https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12']).decode('utf-8')
+data = json.loads(raw or '{}').get('shifts', {})
+logan = data.get('logan', {})
+lilly = data.get('lilly', {})
+dow = ['월','화','수','목','금','토','일']
+today = datetime.date.today()
+out = []
+for i in range(14):
+  d = today + datetime.timedelta(days=i)
+  dk = d.strftime('%Y-%m-%d')
+  lg = logan.get(dk, {})
+  ll = lilly.get(dk, {})
+  lg_s = lg.get('start', '-') if lg.get('type') == 'work' else ('휴가' if lg.get('type') == 'away' else '휴무')
+  ll_s = ll.get('start', '-') if ll.get('type') == 'work' else ('휴가' if ll.get('type') == 'away' else '휴무')
+  if lg.get('type') == 'work' or ll.get('type') == 'work':
+    out.append(f"{d.month}/{d.day}({dow[d.weekday()]}) · 로건 {lg_s} / 릴리 {ll_s}")
+  if len(out) >= 4: break
+print('OK:' + ('\\n'.join(out) if out else 'no upcoming shifts'))
+`.trim()
+      : `
+import json, datetime, subprocess
+raw = subprocess.check_output(['curl', '-sS', '-m', '6', 'https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12']).decode('utf-8')
+data = json.loads(raw or '{}').get('shifts', {})
+logan = data.get('logan', {})
+lilly = data.get('lilly', {})
+dow = ['월','화','수','목','금','토','일']
+dk = '${act.dateKey || ""}'
+today = datetime.date.today()
+if not dk:
+  for i in range(14):
+    d = today + datetime.timedelta(days=i)
+    k = d.strftime('%Y-%m-%d')
+    lg, ll = logan.get(k, {}), lilly.get(k, {})
+    if lg.get('type') == 'work' and ll.get('type') == 'work' and lg.get('start') != ll.get('start'):
+      dk = k
+      break
+if not dk: dk = today.strftime('%Y-%m-%d')
+d = datetime.date.fromisoformat(dk)
+lg = logan.get(dk, {}).get('start', '00:00')
+ll = lilly.get(dk, {}).get('start', '00:00')
+msg = f"안녕하세요 로건입니다.\\n보유 근무 : {d.month}/{d.day}({dow[d.weekday()]}) {lg}\\n희망 근무 : {d.month}/{d.day}({dow[d.weekday()]}) {ll}\\n가능하신 분, 부탁 드립니다!"
+p = subprocess.Popen(['pbcopy'], stdin=subprocess.PIPE)
+p.communicate(msg.encode('utf-8'))
+print('OK:' + msg)
+`.trim();
+
+  return Promise.resolve()
+    .then(() => run(`/usr/bin/python3 -c '${escSingle(py)}' 2>&1`))
+    .then((res) => {
+      const out = runOut(res).trim();
+      if (out.startsWith("OK:")) {
+        return { ok: true, text: out.slice(3).trim() };
+      }
+      return { ok: false, err: out.slice(0, 140) || "shift fetch error" };
+    })
+    .catch((e) => ({ ok: false, err: String((e && e.message) || e) }));
 }
 
 function execSystemAction(act) {
@@ -717,6 +797,25 @@ const TileTerm = (props) => {
 
     const sysAct = mode === "auto" ? parseSystemAction(raw) : null;
     if (sysAct) {
+      if (sysAct.kind === "shift_list" || sysAct.kind === "shift_swap") {
+        pushLine({ tag: "❯", tagColor: GREEN, text: raw, textColor: STRONG });
+        await sleep(70);
+        pushLine({ tag: "[1/3]", tagColor: DIM, text: `fetch.textdb("MyShift") -> ${sysAct.label}`, textColor: META });
+        const res = await execShiftAction(sysAct);
+        const ms = Date.now() - t0;
+        if (res.ok) {
+          pushLine({ tag: "[2/3]", tagColor: DIM, text: sysAct.kind === "shift_swap" ? "pbcopy.write() -> clipboard ready" : "shifts.resolved -> 200 OK", textColor: WARN });
+          for (const ln of res.text.split(/\r?\n/)) {
+            pushLine({ tag: "│", tagColor: GREEN, text: ln, textColor: STRONG });
+            await sleep(25);
+          }
+          pushLine({ tag: "[3/3]", tagColor: GREEN, text: `✓ shift.ok (${ms}ms)`, textColor: GREEN });
+        } else {
+          pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${res.err} (${ms}ms)`, textColor: ERR });
+        }
+        setBusy(false);
+        return;
+      }
       pushLine({ tag: "❯", tagColor: GREEN, text: raw, textColor: STRONG });
       await sleep(75);
       pushLine({ tag: "[1/4]", tagColor: DIM, text: `lex.tokenize(len=${raw.length}) -> ok`, textColor: META });
