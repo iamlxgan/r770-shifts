@@ -1440,7 +1440,7 @@ const TileCalendar = (props) => {
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
-                        transform: "translateY(2px)",
+                        transform: "translateY(1.4px)",
                       }}
                     >
                       {ev.title}
