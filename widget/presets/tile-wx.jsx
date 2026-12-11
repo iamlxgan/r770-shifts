@@ -117,16 +117,18 @@ function parseWx(raw) {
     const hPops = Array.isArray(j.hourly && j.hourly.precipitation_probability)
       ? j.hourly.precipitation_probability
       : [];
+    const hCodes = Array.isArray(j.hourly && j.hourly.weather_code) ? j.hourly.weather_code : [];
     const curHourPrefix = String(cur.time || "").slice(0, 13);
     let startIdx = hTimes.findIndex((t) => String(t).slice(0, 13) > curHourPrefix);
     if (startIdx < 0) startIdx = 0;
-    const slots = [0, 3, 6, 9]
+    const slots = [0, 3, 6, 9, 12, 15]
       .map((off) => {
         const idx = startIdx + off;
         if (idx >= hTimes.length || hTemps[idx] == null) return null;
         const hh = String(hTimes[idx]).slice(11, 13);
         const pop = hPops[idx] != null ? Math.round(hPops[idx]) : 0;
-        return { hh: `${hh}h`, temp: Math.round(hTemps[idx]), pop };
+        const code = hCodes[idx] != null ? hCodes[idx] : cur.weather_code;
+        return { hh: `${hh}h`, temp: Math.round(hTemps[idx]), pop, code };
       })
       .filter(Boolean);
 
@@ -145,6 +147,7 @@ function parseWx(raw) {
 
 const TileWx = (props) => {
   const [syncFlash, setSyncFlash] = React.useState(false);
+  const [view, setView] = React.useState("hourly"); // hourly | 5-day
 
   React.useEffect(() => {
     if (!syncFlash) return;
@@ -175,6 +178,11 @@ const TileWx = (props) => {
     } catch (e) {}
   };
 
+  const toggleView = (e) => {
+    e.stopPropagation();
+    setView((v) => (v === "hourly" ? "5-day" : "hourly"));
+  };
+
   return (
     <div
       style={{
@@ -184,6 +192,7 @@ const TileWx = (props) => {
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
+        justifyContent: "space-between",
         background: "rgba(20,22,26,0.84)",
         border: "1px solid rgba(255,255,255,0.07)",
         borderRadius: 16,
@@ -200,6 +209,8 @@ const TileWx = (props) => {
         .r770tw-sync:hover { color: #ffffff !important; }
         .r770tw-open { cursor: pointer; }
         .r770tw-open:hover .r770tw-temp { color: #ffffff !important; }
+        .r770tw-mode { cursor: pointer; transition: color 120ms ease, border-color 120ms ease; }
+        .r770tw-mode:hover { color: #ffffff !important; border-color: rgba(255,255,255,0.28) !important; }
       `}</style>
 
       {/* 오른쪽 위 모서리 : ● sync */}
@@ -211,12 +222,12 @@ const TileWx = (props) => {
           position: "absolute",
           top: 13,
           right: 16,
-          height: 14,
+          height: 15,
           display: "inline-flex",
           alignItems: "center",
           gap: 5,
           fontSize: 10,
-          lineHeight: "14px",
+          lineHeight: "15px",
           letterSpacing: 0.2,
           color: syncFlash ? STRONG : DIM,
           cursor: "pointer",
@@ -237,172 +248,157 @@ const TileWx = (props) => {
         sync
       </span>
 
-      {/* 본문 2열 */}
-      <div style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "stretch" }}>
-        {/* 왼쪽 : 현재 날씨 */}
-        <div
-          onClick={openWeatherApp}
-          className="r770tw-open"
+      {/* 상단 통일 헤더 : wx · HANAM · [hourly/5-day] · 현재 기온 */}
+      <div
+        onClick={openWeatherApp}
+        className="r770tw-open"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 7,
+          height: 15,
+          paddingRight: 52,
+        }}
+      >
+        <span style={{ fontSize: 10.5, color: "#c594c5", letterSpacing: 0.2 }}>const</span>
+        <span style={{ fontSize: 11.5, color: STRONG, letterSpacing: 0.6, fontWeight: 600 }}>
+          wx
+        </span>
+        <span style={{ fontSize: 10.5, color: DIM }}>=</span>
+        <span style={{ fontSize: 11, color: "#67e8f9", letterSpacing: 0.5 }}>
+          "HANAM"
+        </span>
+        <span
+          onClick={toggleView}
+          className="r770tw-mode"
+          title="시간별 / 주간 전환"
           style={{
-            flex: "1 1 55%",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            minWidth: 0,
+            fontSize: 9,
+            lineHeight: "12px",
+            padding: "0 5px",
+            borderRadius: 4,
+            border: "1px solid rgba(255,255,255,0.12)",
+            color: view === "5-day" ? GREEN : META,
+            marginLeft: 2,
           }}
         >
-          <div style={{ display: "flex", alignItems: "baseline", gap: 7, height: 15 }}>
-            <span style={{ fontSize: 10, color: GRAY, letterSpacing: 0.2 }}>wx</span>
-            <span style={{ fontSize: 12, color: STRONG, letterSpacing: 1, fontWeight: 600 }}>
-              HANAM
-            </span>
-          </div>
+          {`[${view}]`}
+        </span>
+        <span
+          className="r770tw-temp"
+          style={{
+            marginLeft: "auto",
+            fontSize: 12,
+            fontWeight: 600,
+            color: GREEN,
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          {wx.ok ? `${wx.temp}°` : "--°"}
+        </span>
+        <span
+          style={{
+            fontSize: 9.5,
+            color: GRAY,
+            transform: "translateY(1px)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {wx.ok ? wmoText(wx.code) : "offline"}
+        </span>
+        {wx.pop != null && wx.pop >= 20 ? (
+          <span style={{ fontSize: 9.5, color: wx.pop >= 50 ? GREEN : DIM, fontVariantNumeric: "tabular-nums" }}>
+            {`${wx.pop}%`}
+          </span>
+        ) : null}
+      </div>
 
-          <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 6 }}>
-            <span
-              className="r770tw-temp"
-              style={{
-                fontSize: 26,
-                lineHeight: "28px",
-                fontWeight: 600,
-                color: STRONG,
-                fontVariantNumeric: "tabular-nums",
-                letterSpacing: -0.5,
-              }}
-            >
-              {wx.ok ? `${wx.temp}°` : "--°"}
-            </span>
-            <span
-              style={{
-                fontSize: 11,
-                color: GRAY,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {wx.ok ? wmoText(wx.code) : "offline"}
-            </span>
-            {wx.pop != null ? (
-              <span
-                style={{
-                  marginLeft: "auto",
-                  fontSize: 10,
-                  color: wx.pop >= 50 ? GREEN : DIM,
-                  fontVariantNumeric: "tabular-nums",
-                  flex: "0 0 auto",
-                }}
-              >
-                {`${wx.pop}%`}
-              </span>
-            ) : null}
-          </div>
-
-          <div
-            style={{
-              marginTop: "auto",
-              display: "grid",
-              gridTemplateColumns: "repeat(4, 1fr)",
-              gap: 4,
-              paddingTop: 6,
-              borderTop: "1px solid rgba(255,255,255,0.06)",
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
-            {wx.slots.map((s) => (
+      {/* 가로 타임라인 */}
+      {view === "hourly" ? (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(6, 1fr)",
+            gap: 6,
+            paddingTop: 10,
+            borderTop: "1px solid rgba(255,255,255,0.06)",
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          {wx.slots.length === 0 ? (
+            <div style={{ gridColumn: "1 / -1", fontSize: 10.5, color: DIM }}>offline</div>
+          ) : (
+            wx.slots.map((s, idx) => (
               <div
                 key={s.hh}
-                style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 4,
+                  padding: "6px 2px",
+                  borderRadius: 8,
+                  background: idx === 0 ? "rgba(74,222,128,0.07)" : "rgba(255,255,255,0.025)",
+                  border: idx === 0 ? "1px solid rgba(74,222,128,0.22)" : "1px solid rgba(255,255,255,0.04)",
+                }}
               >
-                <span style={{ fontSize: 9, color: META, lineHeight: "11px" }}>{s.hh}</span>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 3, lineHeight: "13px" }}>
-                  <span style={{ fontSize: 11, color: TITLE, fontWeight: 500 }}>{`${s.temp}°`}</span>
-                  {s.pop >= 30 ? (
-                    <span style={{ fontSize: 8.5, color: s.pop >= 50 ? GREEN : DIM }}>
-                      {`${s.pop}%`}
-                    </span>
-                  ) : null}
-                </div>
+                <span style={{ fontSize: 9.5, color: idx === 0 ? GREEN : META, lineHeight: "12px" }}>
+                  {idx === 0 ? `[${s.hh}]` : s.hh}
+                </span>
+                <span style={{ fontSize: 13.5, fontWeight: 600, color: idx === 0 ? GREEN : STRONG, lineHeight: "16px" }}>
+                  {`${s.temp}°`}
+                </span>
+                <span style={{ fontSize: 9, color: s.pop >= 40 ? "#67e8f9" : GRAY, lineHeight: "12px", transform: "translateY(1px)" }}>
+                  {s.pop >= 20 ? `${wmoShort(s.code)} ${s.pop}%` : `// ${wmoShort(s.code)}`}
+                </span>
               </div>
-            ))}
-          </div>
+            ))
+          )}
         </div>
-
-        {/* 가운데 : 세로 구분선 */}
-        <div style={{ flex: "0 0 1px", background: "rgba(255,255,255,0.08)", margin: "4px 12px" }} />
-
-        {/* 오른쪽 : 오늘 + 3일 예보 (4일치) */}
+      ) : (
         <div
           style={{
-            flex: "0 0 45%",
-            maxWidth: "45%",
-            minWidth: 0,
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "flex-start",
+            display: "grid",
+            gridTemplateColumns: "repeat(5, 1fr)",
+            gap: 6,
+            paddingTop: 10,
+            borderTop: "1px solid rgba(255,255,255,0.06)",
+            fontVariantNumeric: "tabular-nums",
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              height: 15,
-              fontSize: 10,
-              color: GRAY,
-              letterSpacing: 0.2,
-              paddingRight: 44,
-            }}
-          >
-            // forecast
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 3,
-              marginTop: 5,
-            }}
-          >
-            {wx.days.length === 0 ? (
-              <div style={{ fontSize: 11, color: DIM }}>no forecast</div>
-            ) : (
-              wx.days.map((d, i) => (
-                <div
-                  key={d.tag + i}
-                  style={{
-                    display: "flex",
-                    alignItems: "baseline",
-                    justifyContent: "space-between",
-                    fontSize: 10.5,
-                    lineHeight: "13px",
-                    fontVariantNumeric: "tabular-nums",
-                    gap: 6,
-                  }}
-                >
-                  <span style={{ flex: "0 0 64px", color: i === 0 ? STRONG : META, fontSize: 10 }}>
-                    {d.tag}
-                  </span>
-                  <span
-                    style={{
-                      flex: 1,
-                      color: TITLE,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {wmoShort(d.code)}
-                  </span>
-                  <span style={{ flex: "0 0 auto", color: STRONG, fontSize: 10 }}>
-                    {d.lo != null && d.hi != null ? `${d.lo}°/${d.hi}°` : "--"}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
+          {wx.days.length === 0 ? (
+            <div style={{ gridColumn: "1 / -1", fontSize: 10.5, color: DIM }}>no forecast</div>
+          ) : (
+            wx.days.map((d, idx) => (
+              <div
+                key={d.tag + idx}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 4,
+                  padding: "6px 4px",
+                  borderRadius: 8,
+                  background: idx === 0 ? "rgba(74,222,128,0.07)" : "rgba(255,255,255,0.025)",
+                  border: idx === 0 ? "1px solid rgba(74,222,128,0.22)" : "1px solid rgba(255,255,255,0.04)",
+                }}
+              >
+                <span style={{ fontSize: 9.5, color: idx === 0 ? GREEN : META, lineHeight: "12px" }}>
+                  {idx === 0 ? `[${d.tag}]` : d.tag}
+                </span>
+                <span style={{ fontSize: 12, fontWeight: 600, color: idx === 0 ? GREEN : STRONG, lineHeight: "16px" }}>
+                  {d.lo != null && d.hi != null ? `${d.lo}°/${d.hi}°` : "--"}
+                </span>
+                <span style={{ fontSize: 9, color: d.pop != null && d.pop >= 40 ? "#67e8f9" : GRAY, lineHeight: "12px", transform: "translateY(1px)" }}>
+                  {d.pop != null && d.pop >= 20 ? `${wmoShort(d.code)} ${d.pop}%` : `// ${wmoShort(d.code)}`}
+                </span>
+              </div>
+            ))
+          )}
         </div>
-      </div>
+      )}
     </div>
   );
 };
