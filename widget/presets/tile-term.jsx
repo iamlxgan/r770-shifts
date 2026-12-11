@@ -70,7 +70,7 @@ function isShellInput(raw) {
 function askAiQuery(question) {
   const qB64 = btoa(unescape(encodeURIComponent(String(question || ""))));
   const py = `
-import os, re, json, glob, base64, urllib.request
+import os, re, json, glob, base64, subprocess
 q = base64.b64decode('${qB64}').decode('utf-8')
 gem = os.environ.get('GEMINI_API_KEY', '').strip()
 oai = os.environ.get('OPENAI_API_KEY', '').strip()
@@ -82,7 +82,7 @@ if os.path.exists(kf):
     oai = oai or str(d.get('openai') or '').strip()
   except Exception: pass
 if not gem or not oai:
-  for p in glob.glob(os.path.expanduser('~/Desktop/r770-backup/*v9*')):
+  for p in glob.glob(os.path.expanduser('~/Desktop/r770-backup/*v9*')) + glob.glob(os.path.expanduser('~/Desktop/r770-backup/*/*v9*')):
     try:
       txt = open(p, errors='ignore').read()
       if not gem:
@@ -92,24 +92,46 @@ if not gem or not oai:
         m = re.search(r'openai\\s*:\\s*["\\x27]([^"\\x27]+)["\\x27]', txt)
         if m: oai = m.group(1).strip()
     except Exception: pass
+def call_curl(url, headers, payload):
+  cmd = ['curl', '-sS', '-m', '25', '-X', 'POST', url]
+  for k, v in headers.items():
+    cmd += ['-H', f'{k}: {v}']
+  cmd += ['-d', json.dumps(payload)]
+  return json.loads(subprocess.check_output(cmd).decode('utf-8'))
+err_msg = ''
 if gem:
-  url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
-  body = json.dumps({'contents':[{'parts':[{'text': '간결하고 정확하게 한국어로 답해줘(최대 4줄): ' + q}]}]}).encode()
-  req = urllib.request.Request(url, data=body, headers={'Content-Type':'application/json','x-goog-api-key':gem})
-  res = json.loads(urllib.request.urlopen(req, timeout=25).read().decode())
-  txt = res['candidates'][0]['content']['parts'][0]['text'].strip()
-  print('PROVIDER:gemini-2.5-flash')
-  print(txt)
-elif oai:
-  url = 'https://api.openai.com/v1/chat/completions'
-  body = json.dumps({'model':'gpt-4o-mini','messages':[{'role':'system','content':'간결하고 정확하게 한국어로 답해줘(최대 4줄).'},{'role':'user','content':q}]}).encode()
-  req = urllib.request.Request(url, data=body, headers={'Content-Type':'application/json','Authorization':'Bearer '+oai})
-  res = json.loads(urllib.request.urlopen(req, timeout=25).read().decode())
-  txt = res['choices'][0]['message']['content'].strip()
-  print('PROVIDER:gpt-4o-mini')
-  print(txt)
-else:
-  print('ERR:no_key')
+  try:
+    res = call_curl(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      {'Content-Type': 'application/json', 'x-goog-api-key': gem},
+      {'contents': [{'parts': [{'text': '간결하고 정확하게 한국어로 답해줘(최대 4줄): ' + q}]}]}
+    )
+    if 'candidates' in res:
+      print('PROVIDER:gemini-2.5-flash')
+      print(res['candidates'][0]['content']['parts'][0]['text'].strip())
+      raise SystemExit(0)
+    err_msg = str((res.get('error') or {}).get('message') or res)[:120]
+  except SystemExit:
+    raise
+  except Exception as e:
+    err_msg = str(e)[:120]
+if oai:
+  try:
+    res = call_curl(
+      'https://api.openai.com/v1/chat/completions',
+      {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + oai},
+      {'model': 'gpt-4o-mini', 'messages': [{'role': 'system', 'content': '간결하고 정확하게 한국어로 답해줘(최대 4줄).'}, {'role': 'user', 'content': q}]}
+    )
+    if 'choices' in res:
+      print('PROVIDER:gpt-4o-mini')
+      print(res['choices'][0]['message']['content'].strip())
+      raise SystemExit(0)
+    err_msg = str((res.get('error') or {}).get('message') or res)[:120]
+  except SystemExit:
+    raise
+  except Exception as e:
+    err_msg = str(e)[:120]
+print('ERR:' + (err_msg or 'no_key'))
 `.trim();
   const cmd = `/usr/bin/python3 -c '${escSingle(py)}' 2>&1`;
   return Promise.resolve()
@@ -124,6 +146,9 @@ else:
       }
       if (out.includes("ERR:no_key")) {
         return { ok: false, err: "no API key (~/.r770-ai-keys.json or V9 backup)" };
+      }
+      if (out.startsWith("ERR:")) {
+        return { ok: false, err: out.slice(4, 140) };
       }
       return { ok: false, err: out.slice(0, 140) || "ai request failed" };
     })
