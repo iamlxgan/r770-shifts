@@ -1410,9 +1410,10 @@ const TileCalendar = (props) => {
                     onClick={() => openEventDay(ev)}
                     style={{
                       display: "flex",
-                      alignItems: "baseline",
+                      alignItems: "center",
                       gap: 7,
                       minWidth: 0,
+                      height: 14,
                       cursor: "pointer",
                     }}
                   >
@@ -1432,7 +1433,7 @@ const TileCalendar = (props) => {
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        fontSize: 10.5,
+                        fontSize: 9.5,
                         lineHeight: "14px",
                         letterSpacing: 0.1,
                         color: TITLE,
