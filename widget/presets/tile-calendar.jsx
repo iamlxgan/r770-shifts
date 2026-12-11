@@ -1228,6 +1228,8 @@ const TileCalendar = (props) => {
         .r770tc-day:hover .r770tc-num.is-today { background: transparent; }
         .r770tc-num.is-sel, .r770tc-num.is-sel.is-today { background: ${GREEN}; color: #0f1116; border-color: transparent; }
         .r770tc-day:hover .r770tc-num.is-sel { background: ${GREEN}; }
+        .r770tc-tab { cursor: pointer; transition: color 120ms ease; }
+        .r770tc-tab:hover { color: #ffffff !important; }
         .r770tc-add::placeholder { color: #4f5663; }
         .r770tc-add:focus { border-bottom-color: rgba(255,255,255,0.28) !important; }
       `}</style>
@@ -1414,7 +1416,7 @@ const TileCalendar = (props) => {
           </div>
 
           {/* 가운데 : 세로 구분선 */}
-          <div style={{ flex: "0 0 1px", background: "rgba(255,255,255,0.08)", margin: "12px 12px" }} />
+          <div style={{ flex: "0 0 1px", background: "rgba(255,255,255,0.08)", margin: "14px 12px 18px 12px" }} />
 
           {/* 오른쪽 : 일정 / 리마인더 전환 목록 */}
           <div
@@ -1439,11 +1441,11 @@ const TileCalendar = (props) => {
             >
               <span
                 onClick={() => setRightTab("events")}
+                className="r770tc-tab"
                 style={{
                   fontSize: 10,
-                  color: rightTab === "events" ? GREEN : GRAY,
+                  color: rightTab === "events" ? GREEN : "#9ca3af",
                   letterSpacing: 0.2,
-                  cursor: "pointer",
                 }}
               >
                 {sel ? `// ${mdOf(sel)}` : "// cal"}
@@ -1451,11 +1453,11 @@ const TileCalendar = (props) => {
               <span style={{ fontSize: 9, color: DIM }}>·</span>
               <span
                 onClick={() => setRightTab("todo")}
+                className="r770tc-tab"
                 style={{
                   fontSize: 10,
-                  color: rightTab === "todo" ? GREEN : GRAY,
+                  color: rightTab === "todo" ? GREEN : todos.length > 0 ? "#b0b7c3" : GRAY,
                   letterSpacing: 0.2,
-                  cursor: "pointer",
                 }}
               >
                 {`todo(${todos.length})`}

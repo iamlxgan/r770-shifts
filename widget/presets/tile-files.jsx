@@ -281,7 +281,7 @@ const TileFiles = (props) => {
                   whiteSpace: "nowrap",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
-                  transform: "translateY(1px)",
+                  transform: "translateY(0.2px)",
                 }}
               >
                 {it.name}

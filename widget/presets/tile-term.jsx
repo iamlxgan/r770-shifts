@@ -1090,6 +1090,8 @@ const TileTerm = (props) => {
           marginBottom: 6,
           overflowY: "auto",
           cursor: "text",
+          WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, black 16px)",
+          maskImage: "linear-gradient(to bottom, transparent 0px, black 16px)",
         }}
       >
         <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
