@@ -734,27 +734,34 @@ const TileTerm = (props) => {
 
 const isAgendaQuery = (raw) => {
   const t = String(raw || "").trim();
-  if (/^[?？]/.test(t)) return false;
-  return /(다음\s*(일정|약속|스케줄)|오늘\s*(일정|약속|뭐|스케줄)|내일\s*(일정|약속|뭐|스케줄)|이번\s*주\s*일정|일정\s*(뭐|알려|보여|확인|조회)|할\s*일\s*(뭐|알려|보여|확인)|투두\s*(뭐|알려|보여)?|^(next|today|tomorrow|agenda|schedule|events?|todo|reminders?)\b)/i.test(t);
+  if (!t || /^[?？]/.test(t)) return false;
+  // Explicit action words like 추가/등록/넣어/잡아/만들어 -> creation, NOT query
+  if (/(추가|등록|넣어|잡아|만들어|add\b|create\b|book\b)/i.test(t)) return false;
+  return /(다음|담\s*일정|다가오는|upcoming|next|오늘.*(일정|약속|뭐|스케줄|있어|알려)|내일.*(일정|약속|뭐|스케줄|있어|알려)|모레.*(일정|약속|뭐)|이번\s*주|주간|일정\s*([?？]|뭐|알려|보여|확인|조회|있어|있나|전체)?$|약속\s*([?？]|뭐|알려|보여|확인|있어)?$|스케줄\s*([?？]|뭐|알려|보여|확인|있어)?$|할\s*일|할일|투두|^(today|tomorrow|agenda|schedule|events?|todo|reminders?)\b)/i.test(t);
 };
 
 const runAgendaQuery = async (raw) => {
   const q = String(raw || "").replace(/'/g, "'\\''");
   const py = `
 import json, os, sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 q = sys.argv[1].lower()
-now = datetime.now()
+KST = timezone(timedelta(hours=9))
+now = datetime.now(KST)
 today = now.date()
 
 def parse_dt(v):
     if not v: return None
-    s = str(v).replace("Z", "")
+    s = str(v).strip()
     try:
+        if s.endswith("Z"):
+            return datetime.fromisoformat(s[:-1]).replace(tzinfo=timezone.utc).astimezone(KST)
+        if "+" in s[10:] or "-" in s[10:]:
+            return datetime.fromisoformat(s).astimezone(KST)
         if "T" in s:
-            return datetime.fromisoformat(s[:19])
-        return datetime.fromisoformat(s[:10] + "T00:00:00")
+            return datetime.fromisoformat(s[:19]).replace(tzinfo=KST)
+        return datetime.fromisoformat(s[:10] + "T00:00:00").replace(tzinfo=KST)
     except Exception:
         return None
 
@@ -762,7 +769,7 @@ cal_path = "/tmp/r770-tile-cal.json"
 rem_path = "/tmp/r770-tile-rem.json"
 
 want_todo = any(k in q for k in ["할 일", "할일", "투두", "todo", "reminder"])
-want_next = any(k in q for k in ["다음", "next"])
+want_next = any(k in q for k in ["다음", "담 ", "담일정", "next", "upcoming", "다가오는"])
 want_tomorrow = any(k in q for k in ["내일", "tomorrow"])
 want_today = any(k in q for k in ["오늘", "today"])
 want_week = any(k in q for k in ["이번", "주간", "week"])
@@ -774,11 +781,11 @@ if want_todo:
     rems = json.load(open(rem_path, encoding="utf-8"))
     if isinstance(rems, dict): rems = rems.get("items") or rems.get("reminders") or []
     if not rems:
-        print("할 일 없음")
+        print("No reminders.")
     else:
         for r in rems[:8]:
-            name = r.get("name") or r.get("title") or ""
-            due = (r.get("due") or "")[:10]
+            name = r.get("t") or r.get("name") or r.get("title") or ""
+            due = (r.get("d") or r.get("due") or "")[:10]
             print(f"• {name}" + (f"  ({due[5:]})" if len(due) >= 10 else ""))
     raise SystemExit(0)
 
@@ -791,7 +798,8 @@ if isinstance(evs, dict): evs = evs.get("events") or evs.get("items") or []
 
 parsed = []
 for e in evs:
-    title = str(e.get("title") or e.get("summary") or "")
+    title = str(e.get("t") or e.get("title") or e.get("summary") or "").strip()
+    if not title: continue
     cal = str(e.get("cal") or e.get("calendar") or "")
     if "근무" in cal or "R770" in cal:
         continue
@@ -810,11 +818,7 @@ def fmt(dt, all_day, title):
 
 if want_next:
     upcoming = [x for x in parsed if (x[0] >= now if not x[1] else x[0].date() >= today)]
-    if not upcoming:
-        print("No upcoming events.")
-    else:
-        for x in upcoming[:3]:
-            print(fmt(*x))
+    print("\\n".join(fmt(*x) for x in upcoming[:4]) if upcoming else "No upcoming events.")
 elif want_today:
     hits = [x for x in parsed if x[0].date() == today]
     print("\\n".join(fmt(*x) for x in hits) if hits else "No events today.")
@@ -830,7 +834,7 @@ else:
     upcoming = [x for x in parsed if x[0].date() >= today]
     print("\\n".join(fmt(*x) for x in upcoming[:6]) if upcoming else "No upcoming events.")
 `;
-  const cmd = `/usr/bin/python3 -c '${py.replace(/'/g, "'\''")}' '${q}'`;
+  const cmd = `/usr/bin/python3 -c '${py.replace(/'/g, "'\\''")}' '${q}'`;
   try {
     const out = await run(cmd);
     const txt = String(out || "").trim();
