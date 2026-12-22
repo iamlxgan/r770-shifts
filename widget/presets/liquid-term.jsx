@@ -947,7 +947,7 @@ const TileTerm = (props) => {
     if (useShell) return { kind: "cmd", text: `zsh · ${raw.replace(/^[$!]\s*/, "")}` };
     const p = parseNaturalEntry(raw);
     const mdStr = p.date ? `${p.date.slice(5, 7)}/${p.date.slice(8, 10)}` : "No date";
-    const tmStr = p.time || (p.kind === "calendar" ? "종일" : "");
+    const tmStr = p.time || (p.kind === "calendar" ? "All Day" : "");
     const when = [mdStr, tmStr].filter(Boolean).join(" ");
     return { kind: "cal", target: p.target, when, title: p.title };
   }, [cmdText, mode]);
