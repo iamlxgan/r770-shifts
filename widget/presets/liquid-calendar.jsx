@@ -922,7 +922,7 @@ const TileCalendar = (props) => {
   const upcoming = events.filter((ev) => ev.end.getTime() > nowMs);
   const dayEvents = sel ? events.filter((ev) => ev.key <= sel && sel <= ev.lastKey) : null;
   const all = dayEvents || upcoming;
-  const shown = all.slice(0, 6);
+  const shown = all.slice(0, 8);
   const more = all.length - shown.length;
   const famN = dayEvents ? dayEvents.filter((ev) => ev.k === "family").length : 0;
   const perN = dayEvents ? dayEvents.filter((ev) => ev.k === "personal").length : 0;
@@ -1192,8 +1192,8 @@ const TileCalendar = (props) => {
   const MN_FULL = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const caption = selDate ? `${WD_EN[selDate.getDay()]}, ${MN_EN[selDate.getMonth()]} ${selDate.getDate()}` : "Upcoming";
 
-  const rowStyle = { display: "flex", alignItems: "center", gap: 7, height: 22, minHeight: 22, padding: "0 5px", borderRadius: 10, minWidth: 0, cursor: "pointer", boxSizing: "border-box" };
-  const ellipsis = { flex: 1, minWidth: 0, fontSize: 12, lineHeight: "16px", letterSpacing: "-0.01em", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+  const rowStyle = { display: "flex", alignItems: "center", gap: 7, height: 19, minHeight: 19, padding: "0 4px", borderRadius: 10, minWidth: 0, cursor: "pointer", boxSizing: "border-box" };
+  const ellipsis = { flex: 1, minWidth: 0, fontSize: 10.5, lineHeight: "14px", letterSpacing: "-0.01em", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
   const emptyStyle = { fontSize: 11.5, lineHeight: "18px", color: DIM, padding: "6px 6px" };
 
   return (
@@ -1252,44 +1252,11 @@ const TileCalendar = (props) => {
         }}
       />
 
-      {/* 우상단 동기화 버튼 */}
-      <button
-        className="r770lc-sync"
-        onClick={doSync}
-        title="Refresh"
-        style={{
-          position: "absolute",
-          top: 12,
-          right: 12,
-          zIndex: 3,
-          width: 26,
-          height: 26,
-          padding: 0,
-          borderRadius: 999,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "rgba(255,255,255,0.12)",
-          border: "1px solid rgba(255,255,255,0.22)",
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.4), 0 2px 6px rgba(0,0,0,0.18)",
-          color: syncFlash ? "#FFFFFF" : "rgba(235,235,245,0.78)",
-          cursor: "pointer",
-          outline: "none",
-          opacity: busy ? 0.5 : 1,
-          transition: "background 120ms ease, color 120ms ease, transform 120ms ease",
-        }}
-      >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M20 12a8 8 0 1 1-2.6-5.9" />
-          <path d="M20 4v4.2h-4.2" />
-        </svg>
-      </button>
-
       <div style={{ position: "relative", zIndex: 1, flex: 1, minHeight: 0, display: "flex" }}>
         {/* ── 왼쪽: 미니 달력 ── */}
         <div style={{ flex: "0 0 184px", width: 184, minWidth: 0, display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 24, paddingLeft: 2 }}>
-            <div className="r770lc-title" onClick={backToday} title="Go to Today" style={{ display: "flex", alignItems: "baseline", gap: 6, cursor: "pointer" }}>
+            <div className="r770lc-title" onClick={() => { backToday(); doSync(); }} title="Today & Refresh" style={{ display: "flex", alignItems: "baseline", gap: 6, cursor: "pointer" }}>
               <span style={{ fontSize: 17, lineHeight: "22px", fontWeight: 700, letterSpacing: "-0.02em", color: STRONG }}>{MN_FULL[month]}</span>
               <span style={{ fontSize: 11.5, lineHeight: "16px", fontWeight: 500, color: META, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.01em" }}>{year}</span>
             </div>
@@ -1342,7 +1309,7 @@ const TileCalendar = (props) => {
 
         {/* ── 오른쪽: 일정 / 투두 ── */}
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", alignItems: "center", height: 26, paddingRight: 30 }}>
+          <div style={{ display: "flex", alignItems: "center", height: 26 }}>
             <div style={{ flex: 1, display: "flex", padding: 2, borderRadius: 999, background: "rgba(255,255,255,0.06)", border: "none", boxSizing: "border-box" }}>
               <div className={`r770lc-seg${rightTab === "events" ? " is-on" : ""}`} onClick={() => setRightTab("events")}>Events</div>
               <div className={`r770lc-seg${rightTab === "todo" ? " is-on" : ""}`} onClick={() => setRightTab("todo")}>
@@ -1388,9 +1355,8 @@ const TileCalendar = (props) => {
               ) : (
                 shown.map((ev, i) => (
                   <div key={`${ev.key}-${i}`} className="r770lc-row" onClick={() => openEventDay(ev)} title="Open in Calendar" style={rowStyle}>
-                    <span style={{ flex: "0 0 6px", width: 6, height: 6, borderRadius: 999, background: ev.k === "family" ? ORANGE : ACCENT }} />
                     <span style={ellipsis}>{ev.title}</span>
-                    <span style={{ flex: "0 0 auto", fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: META, fontVariantNumeric: "tabular-nums" }}>
+                    <span style={{ flex: "0 0 auto", fontSize: 9.5, lineHeight: "14px", fontWeight: 500, color: META, fontVariantNumeric: "tabular-nums" }}>
                       {dayEvents ? (ev.a ? "All Day" : hhmm(ev.s)) : md(ev.s)}
                     </span>
                   </div>

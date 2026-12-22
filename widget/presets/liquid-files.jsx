@@ -314,54 +314,10 @@ const LiquidFiles = (props) => {
         }}
       />
 
-      {/* 우상단 동기화 버튼 */}
-      <button
-        className="r770lf-sync"
-        onClick={doSync}
-        title="Refresh"
-        style={{
-          position: "absolute",
-          top: 12,
-          right: 12,
-          zIndex: 3,
-          width: 26,
-          height: 26,
-          padding: 0,
-          borderRadius: 999,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "rgba(255,255,255,0.12)",
-          border: "1px solid rgba(255,255,255,0.22)",
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.4), 0 2px 6px rgba(0,0,0,0.18)",
-          color: syncFlash ? "#FFFFFF" : "rgba(235,235,245,0.78)",
-          cursor: "pointer",
-          outline: "none",
-          transition: "background 120ms ease, color 120ms ease, transform 120ms ease",
-        }}
-      >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M20 12a8 8 0 1 1-2.6-5.9" />
-          <path d="M20 4v4.2h-4.2" />
-        </svg>
-      </button>
-
       {/* 헤더 */}
-      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", height: 24, paddingRight: 30, gap: 8 }}>
-        <div className="r770lf-title" onClick={openDownloads} title="Open Downloads" style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={ACCENT} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 7.5V12l3 2" />
-          </svg>
-          <span style={{ fontSize: 13, lineHeight: "18px", fontWeight: 700, color: STRONG, letterSpacing: "-0.01em" }}>Recent Files</span>
-        </div>
-        <div style={{ flex: 1 }} />
-        <div style={{ display: "flex", padding: 2, borderRadius: 999, background: "rgba(0,0,0,0.22)", border: "1px solid rgba(255,255,255,0.16)", boxSizing: "border-box" }}>
-          {FILTERS.map((f) => (
-            <div key={f.id} className={`r770lf-seg${filter === f.id ? " is-on" : ""}`} onClick={() => setFilter(f.id)}>
-              {f.label}
-            </div>
-          ))}
+      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", height: 22 }}>
+        <div className="r770lf-title" onClick={doSync} title="Click to Refresh" style={{ display: "flex", alignItems: "center", cursor: "pointer" }}>
+          <span style={{ fontSize: 13, lineHeight: "18px", fontWeight: 600, color: STRONG, letterSpacing: "-0.01em" }}>Recent Files</span>
         </div>
       </div>
 

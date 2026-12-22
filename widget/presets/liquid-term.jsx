@@ -1041,50 +1041,11 @@ const TileTerm = (props) => {
         </div>
       ) : null}
 
-      {/* 우상단 동기화 버튼 */}
-      <button
-        className="r770lt-sync"
-        onClick={doSync}
-        title="Refresh"
-        style={{
-          position: "absolute",
-          top: 12,
-          right: 12,
-          zIndex: 3,
-          width: 26,
-          height: 26,
-          padding: 0,
-          borderRadius: 999,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "rgba(255,255,255,0.12)",
-          border: "1px solid rgba(255,255,255,0.22)",
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.4), 0 2px 6px rgba(0,0,0,0.18)",
-          color: syncFlash ? "#FFFFFF" : "rgba(235,235,245,0.78)",
-          cursor: "pointer",
-          outline: "none",
-          transition: "background 120ms ease, color 120ms ease, transform 120ms ease",
-        }}
-      >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M20 12a8 8 0 1 1-2.6-5.9" />
-          <path d="M20 4v4.2h-4.2" />
-        </svg>
-      </button>
-
-      {/* 헤더 : 모드 필 + 호스트 */}
-      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", height: 26, marginBottom: 8, paddingRight: 30 }}>
-        <div style={{ display: "flex", padding: 2, borderRadius: 999, background: "rgba(255,255,255,0.06)", border: "none", boxSizing: "border-box" }}>
-          {MODES.map((m) => (
-            <div key={m.id} className={`r770lt-pill${mode === m.id ? " is-on" : ""}`} onClick={() => setMode(m.id)}>
-              {m.label}
-            </div>
-          ))}
+      {/* 헤더 : 단일 타이틀 클릭 = 새로고침 */}
+      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", height: 22, marginBottom: 6 }}>
+        <div onClick={doSync} title="Click to Refresh" style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+          <span style={{ fontSize: 13, lineHeight: "18px", fontWeight: 600, color: STRONG, letterSpacing: "-0.01em" }}>{busy ? "Working…" : "Command"}</span>
         </div>
-        <span onClick={openTerminal} className="r770lt-host" title="Open Terminal" style={{ marginLeft: "auto", paddingLeft: 8, fontSize: 10.5, lineHeight: "16px", color: DIM, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: "pointer" }}>
-          {busy ? "Working…" : term.host}
-        </span>
       </div>
 
       {/* 결과 패널 */}
