@@ -46,7 +46,7 @@ export const refreshFrequency = 30000;
 
 export const className = `
   position: fixed;
-  top: 24px;
+  top: 258px;
   right: 24px;
   width: 390px;
   height: 320px;
