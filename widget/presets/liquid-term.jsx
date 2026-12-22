@@ -955,6 +955,128 @@ else:
   }
 };
 
+
+const isEventMutateQuery = (raw) => {
+  const t = String(raw || "").trim();
+  if (!t || /^[?？]/.test(t)) return false;
+  return /(삭제|지워|취소|없애|제거|\bdel\b|\bdelete\b|\bremove\b|\bcancel\b)/i.test(t) ||
+         /(시간\s*변경|옮겨|미뤄|당겨|변경해|수정해|뒤로|앞으로|(\d{1,2}:\d{2}|\d{1,2}시)(?:으로|로)\s*(변경|수정|옮겨|바꿔))/.test(t);
+};
+
+const runEventMutate = async (raw) => {
+  const qEsc = escSingle(raw);
+  const py = `
+import re, subprocess, sys
+from datetime import datetime, timedelta
+
+q = sys.argv[1].strip()
+is_del = bool(re.search(r"(삭제|지워|취소|없애|제거|\bdel\b|\bdelete\b|\bremove\b|\bcancel\b)", q, re.I))
+
+# Extract shift delta (e.g., "1시간 뒤로", "30분 앞으로")
+delta_min = 0
+m_delta = re.search(r"(\d+)\s*(시간|분)\s*(뒤로|미뤄|늦춰|앞으로|당겨)", q)
+if m_delta:
+    n = int(m_delta.group(1))
+    delta_min = n * (60 if m_delta.group(2) == "시간" else 1)
+    if m_delta.group(3) in ("앞으로", "당겨"):
+        delta_min = -delta_min
+
+# Extract target time HH:MM if given (e.g., "18:00으로", "오후 6시로", "19시로")
+new_hhmm = ""
+m_hm = re.search(r"(오전|오후|저녁|밤)?\s*(\d{1,2})\s*(?::(\d{2})|시(?:\s*(\d{1,2})분|\s*(반))?)", q)
+if not m_delta and m_hm:
+    ap = m_hm.group(1) or ""
+    hh = int(m_hm.group(2))
+    mm = int(m_hm.group(3) or m_hm.group(4) or (30 if m_hm.group(5) else 0))
+    if ap in ("오후", "저녁", "밤") and hh < 12: hh += 12
+    if ap == "오전" and hh == 12: hh = 0
+    if 0 <= hh <= 23 and 0 <= mm <= 59:
+        new_hhmm = f"{hh:02d}:{mm:02d}"
+
+# Strip action words to isolate the event keyword
+kw = re.sub(r"(일정|약속|삭제|지워줘|지워|취소해줘|취소|없애줘|없애|제거해줘|제거|시간\s*변경|변경해줘|변경|수정해줘|수정|옮겨줘|옮겨|미뤄줘|미뤄|당겨줘|당겨|바꿔줘|바꿔|뒤로|앞으로|오늘|내일|del|delete|remove|cancel)", " ", q, flags=re.I)
+kw = re.sub(r"\d+\s*(시간|분)", " ", kw)
+kw = re.sub(r"(오전|오후|저녁|밤)?\s*\d{1,2}\s*(?::\d{2}|시(?:\s*\d{1,2}분|\s*반)?)(?:으로|로)?", " ", kw)
+kw = re.sub(r"\s+", " ", kw).strip()
+if not kw:
+    print("ERR:Specify event name (e.g. 아웃오브타임 삭제)")
+    raise SystemExit(0)
+
+mode_str = "delete" if is_del else ("delta" if delta_min != 0 else ("time" if new_hhmm else "none"))
+if mode_str == "none":
+    print("ERR:Specify delete or new time (e.g. 치과 1시간 뒤로 / 치과 15:00으로)")
+    raise SystemExit(0)
+
+jxa = """
+ObjC.import("stdlib");
+var args = $.NSProcessInfo.processInfo.arguments;
+var kw = ObjC.unwrap(args.objectAtIndex(4)).toLowerCase();
+var mode = ObjC.unwrap(args.objectAtIndex(5));
+var param = ObjC.unwrap(args.objectAtIndex(6));
+var app = Application("Calendar");
+var now = new Date();
+var from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 0, 0, 0);
+var to = new Date(now.getFullYear(), now.getMonth() + 6, 1, 0, 0, 0);
+var cals = app.calendars();
+var best = null;
+var bestT = 1e18;
+for (var i = 0; i < cals.length; i++) {
+  var c = cals[i];
+  var nm = ""; try { nm = String(c.name()); } catch(e) { continue; }
+  if (nm.indexOf("근무") >= 0 || nm.indexOf("R770") >= 0) continue;
+  if (nm.indexOf("가족") < 0 && nm.indexOf("개인") < 0) continue;
+  var evs = [];
+  try { evs = c.events.whose({ startDate: { _greaterThanEquals: from } })(); } catch(e) { continue; }
+  for (var j = 0; j < evs.length; j++) {
+    var ev = evs[j];
+    var tt = ""; try { tt = String(ev.summary()); } catch(e) { continue; }
+    if (tt.toLowerCase().indexOf(kw) < 0) continue;
+    var sd = null; try { sd = ev.startDate(); } catch(e) { continue; }
+    if (!sd || sd.getTime() > to.getTime()) continue;
+    var dist = Math.abs(sd.getTime() - now.getTime());
+    if (dist < bestT) { bestT = dist; best = { ev: ev, tt: tt, sd: sd, cal: nm }; }
+  }
+}
+if (!best) {
+  "NOT_FOUND:" + kw;
+} else if (mode === "delete") {
+  var info = best.tt + " (" + best.sd.getMonth()+1 + "/" + best.sd.getDate() + " " + String(best.sd.getHours()).padStart(2,"0") + ":" + String(best.sd.getMinutes()).padStart(2,"0") + ")";
+  best.ev.delete();
+  "DELETED:" + info;
+} else {
+  var sd = best.sd;
+  var ed = null; try { ed = best.ev.endDate(); } catch(e) { ed = null; }
+  var dur = ed ? (ed.getTime() - sd.getTime()) : 3600000;
+  var ns = new Date(sd.getTime());
+  if (mode === "delta") {
+    ns = new Date(sd.getTime() + parseInt(param, 10) * 60000);
+  } else if (mode === "time") {
+    var p = param.split(":");
+    ns.setHours(parseInt(p[0], 10), parseInt(p[1], 10), 0, 0);
+  }
+  var ne = new Date(ns.getTime() + dur);
+  best.ev.startDate = ns;
+  best.ev.endDate = ne;
+  "UPDATED:" + best.tt + " -> " + (ns.getMonth()+1) + "/" + ns.getDate() + " " + String(ns.getHours()).padStart(2,"0") + ":" + String(ns.getMinutes()).padStart(2,"0");
+}
+"""
+param_str = str(delta_min) if mode_str == "delta" else new_hhmm
+r = subprocess.run(["osascript", "-l", "JavaScript", "-e", jxa, kw, mode_str, param_str], capture_output=True, text=True)
+out = (r.stdout or "").strip() or (r.stderr or "").strip()
+print(out)
+`;
+  const cmd = `rm -f /tmp/r770-tile-cal.json && /usr/bin/python3 -c '${escSingle(py)}' '${qEsc}' 2>&1`;
+  try {
+    const out = runOut(await run(cmd)).trim();
+    if (out.startsWith("DELETED:")) return { ok: true, text: `Deleted · ${out.slice(8)}` };
+    if (out.startsWith("UPDATED:")) return { ok: true, text: `Updated · ${out.slice(8)}` };
+    if (out.startsWith("NOT_FOUND:")) return { ok: false, err: `No matching event: ${out.slice(10)}` };
+    return { ok: false, err: out.replace(/^ERR:/, "").trim() || "calendar update error" };
+  } catch (e) {
+    return { ok: false, err: String(e && e.message || e) };
+  }
+};
+
   const runInput = async () => {
     const raw = cmdText.trim();
     if (!raw || busy) return;
@@ -970,6 +1092,20 @@ else:
     setHistIdx(-1);
     setBusy(true);
     const t0 = Date.now();
+    if (isEventMutateQuery(raw)) {
+      pushLine({ tag: "❯", tagColor: CYAN, text: raw, textColor: STRONG });
+      const res = await runEventMutate(raw);
+      const ms = Date.now() - t0;
+      if (res.ok) {
+        pushLine({ tag: "│", tagColor: GREEN, text: res.text, textColor: STRONG });
+        pushLine({ tag: "[ok]", tagColor: GREEN, text: `✓ calendar (${ms}ms)`, textColor: GREEN });
+      } else {
+        pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${res.err}`, textColor: ERR });
+      }
+      setBusy(false);
+      return;
+    }
+
     if (isAgendaQuery(raw)) {
       pushLine({ tag: "❯", tagColor: CYAN, text: raw, textColor: STRONG });
       const res = await runAgendaQuery(raw);
@@ -1181,6 +1317,7 @@ else:
       return { kind: "ai", text: `${isGpt ? "gpt-4o-mini" : "gemini 2.5 + search"} · ${raw.replace(/^[?？]+\s*/, "")}` };
     }
     const sysAct = (mode === "auto" || mode === "sh") ? parseSystemAction(raw) : null;
+    if (isEventMutateQuery(raw)) return { kind: "cmd", text: `Calendar edit · ${raw}` };
     if (isAgendaQuery(raw)) return { kind: "ai", text: `Calendar · ${raw}` };
     if (sysAct) return { kind: "cmd", text: `System · ${sysAct.target} → ${sysAct.label}` };
     const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
