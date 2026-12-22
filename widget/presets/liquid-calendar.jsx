@@ -174,7 +174,7 @@ const BODY = "rgba(255,255,255,0.88)";
 const STRONG = "#FFFFFF";
 const OK = "#30D158";
 const ERR = "#FF453A";
-const WK = ["월", "화", "수", "목", "금", "토", "일"];
+const WK = ["M", "T", "W", "T", "F", "S", "S"];
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
 const GLASS_BG =
   "linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.07) 42%, rgba(16,18,24,0.34) 100%), " +
@@ -1310,7 +1310,7 @@ const TileCalendar = (props) => {
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginTop: 6, height: 16 }}>
             {WK.map((w, idx) => (
-              <div key={`${w}-${idx}`} style={{ textAlign: "center", fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: idx === 0 ? "rgba(255,69,58,0.92)" : META }}>
+              <div key={`${w}-${idx}`} style={{ textAlign: "center", fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: idx === 6 ? "rgba(255,69,58,0.92)" : META }}>
                 {w}
               </div>
             ))}
