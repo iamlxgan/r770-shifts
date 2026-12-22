@@ -344,12 +344,10 @@ const LiquidFiles = (props) => {
                 minWidth: 0,
               }}
             >
-              <FileIcon name={it.name} />
               <span className="r770lf-name" style={{ flex: 1, minWidth: 0, fontSize: 11.5, lineHeight: "15px", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {it.name}
               </span>
-              <span style={{ flex: "0 0 38px", textAlign: "right", fontSize: 10, lineHeight: "15px", color: DIM, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{it.size}</span>
-              <span style={{ flex: "0 0 42px", textAlign: "right", fontSize: 10, lineHeight: "15px", color: META, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{it.ago}</span>
+              <span style={{ flex: "0 0 36px", textAlign: "right", fontSize: 10, lineHeight: "15px", color: META, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{it.ago}</span>
               <button onClick={(e) => copyFile(e, it.path)} className={`r770lf-copy${copied === it.path ? " is-copied" : ""}`} title="Copy file — paste with ⌘V in Finder" style={copyBtn}>
                 {copied === it.path ? "Copied" : "Copy"}
               </button>
