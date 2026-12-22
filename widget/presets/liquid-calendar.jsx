@@ -1191,7 +1191,7 @@ const TileCalendar = (props) => {
   const selDate = sel ? new Date(Number(sel.slice(0, 4)), Number(sel.slice(5, 7)) - 1, Number(sel.slice(8, 10))) : null;
   const WD_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const MN_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const MN_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const MN_FULL = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const caption = selDate ? `${WD_EN[selDate.getDay()]}, ${MN_EN[selDate.getMonth()]} ${selDate.getDate()}` : "Upcoming";
 
   const rowStyle = { display: "flex", alignItems: "center", gap: 7, height: 26, minHeight: 26, padding: "0 6px", borderRadius: 10, minWidth: 0, cursor: "pointer", boxSizing: "border-box" };
@@ -1309,7 +1309,7 @@ const TileCalendar = (props) => {
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginTop: 6, height: 16 }}>
-            {WK.map((w) => (
+            {WK.map((w, idx) => (
               <div key={`${w}-${idx}`} style={{ textAlign: "center", fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: idx === 0 ? "rgba(255,69,58,0.92)" : META }}>
                 {w}
               </div>
