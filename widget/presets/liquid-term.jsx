@@ -114,8 +114,8 @@ except Exception:
 
 prompt = (
     "You are a concise macOS desktop assistant. Answer in 1-4 short plain-text lines (no markdown headers/tables). "
-    + ("\n" + "\n".join(ctx) if ctx else "")
-    + "\nUser: " + q
+    + ("\\n" + "\\n".join(ctx) if ctx else "")
+    + "\\nUser: " + q
 )
 env = os.environ.copy()
 env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + os.path.expanduser("~/.local/bin") + ":" + env.get("PATH", "")
