@@ -939,28 +939,28 @@ const TileTerm = (props) => {
     if (!raw || raw === "clear") return null;
     if (mode === "ask" || (mode === "auto" && /^[?？]/.test(raw))) {
       const isGpt = /^[?？]{2}/.test(raw);
-      return { kind: "ai", text: `${isGpt ? "gpt-4o-mini" : "gemini 2.5 + 검색"} · ${raw.replace(/^[?？]+\s*/, "")}` };
+      return { kind: "ai", text: `${isGpt ? "gpt-4o-mini" : "gemini 2.5 + search"} · ${raw.replace(/^[?？]+\s*/, "")}` };
     }
     const sysAct = (mode === "auto" || mode === "sh") ? parseSystemAction(raw) : null;
-    if (sysAct) return { kind: "cmd", text: `시스템 · ${sysAct.target} → ${sysAct.label}` };
+    if (sysAct) return { kind: "cmd", text: `System · ${sysAct.target} → ${sysAct.label}` };
     const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
     if (useShell) return { kind: "cmd", text: `zsh · ${raw.replace(/^[$!]\s*/, "")}` };
     const p = parseNaturalEntry(raw);
-    const mdStr = p.date ? `${p.date.slice(5, 7)}/${p.date.slice(8, 10)}` : "날짜 미지정";
+    const mdStr = p.date ? `${p.date.slice(5, 7)}/${p.date.slice(8, 10)}` : "No date";
     const tmStr = p.time || (p.kind === "calendar" ? "종일" : "");
     const when = [mdStr, tmStr].filter(Boolean).join(" ");
     return { kind: "cal", target: p.target, when, title: p.title };
   }, [cmdText, mode]);
   const MODES = [
-    { id: "auto", label: "자동" },
-    { id: "sched", label: "일정" },
+    { id: "auto", label: "Auto" },
+    { id: "sched", label: "Event" },
     { id: "ask", label: "AI" },
-    { id: "sh", label: "명령" },
+    { id: "sh", label: "Shell" },
   ];
   const SUGGEST = [
-    { id: "sched", label: "일정", text: "내일 오후 3시 치과", color: ACCENT },
-    { id: "ask", label: "AI", text: "?오늘 서울 날씨", color: GREEN },
-    { id: "sh", label: "명령", text: "볼륨 30%", color: WARN },
+    { id: "sched", label: "Event", text: "tomorrow 3pm dentist", color: ACCENT },
+    { id: "ask", label: "AI", text: "?Seoul weather today", color: GREEN },
+    { id: "sh", label: "Shell", text: "volume 30%", color: WARN },
   ];
 
   const hasText = !!cmdText.trim();
@@ -1046,7 +1046,7 @@ const TileTerm = (props) => {
       <button
         className="r770lt-sync"
         onClick={doSync}
-        title="새로고침"
+        title="Refresh"
         style={{
           position: "absolute",
           top: 12,
@@ -1083,8 +1083,8 @@ const TileTerm = (props) => {
             </div>
           ))}
         </div>
-        <span onClick={openTerminal} className="r770lt-host" title="Terminal 열기" style={{ marginLeft: "auto", paddingLeft: 8, fontSize: 10.5, lineHeight: "16px", color: DIM, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: "pointer" }}>
-          {busy ? "처리 중…" : term.host}
+        <span onClick={openTerminal} className="r770lt-host" title="Open Terminal" style={{ marginLeft: "auto", paddingLeft: 8, fontSize: 10.5, lineHeight: "16px", color: DIM, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: "pointer" }}>
+          {busy ? "Working…" : term.host}
         </span>
       </div>
 
@@ -1114,7 +1114,7 @@ const TileTerm = (props) => {
         <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
           {displayLines.length === 0 ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              <div style={{ fontSize: 11, lineHeight: "16px", color: DIM, padding: "0 6px 4px" }}>일정 추가 · AI 질문 · 맥 제어 · 셸 명령</div>
+              <div style={{ fontSize: 11, lineHeight: "16px", color: DIM, padding: "0 6px 4px" }}>Events · Ask AI · Controls · Shell</div>
               {SUGGEST.map((s) => (
                 <div
                   key={s.id}
@@ -1141,7 +1141,7 @@ const TileTerm = (props) => {
                   <div key={`${idx}-u`} style={{ display: "flex", justifyContent: "flex-end", marginTop: idx === 0 ? 0 : 3 }}>
                     <div
                       className="r770lt-bubble"
-                      title="클릭하여 다시 입력"
+                      title="Click to reuse"
                       onClick={(e) => {
                         e.stopPropagation();
                         setCmdText(txt);
@@ -1177,7 +1177,7 @@ const TileTerm = (props) => {
       {/* 실시간 파싱 미리보기 (높이 고정 — 입력 중 화면이 흔들리지 않게) */}
       <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 6, height: 18, marginTop: 6, paddingLeft: 6, fontSize: 10.5, lineHeight: "18px", whiteSpace: "nowrap", overflow: "hidden", color: META }}>
         {busy ? (
-          <span style={{ color: META }}>처리 중…</span>
+          <span style={{ color: META }}>Working…</span>
         ) : livePreview ? (
           <>
             <span style={{ flex: "0 0 5px", width: 5, height: 5, borderRadius: 999, background: livePreview.kind === "cal" ? ACCENT : livePreview.kind === "ai" ? GREEN : WARN }} />
@@ -1194,7 +1194,7 @@ const TileTerm = (props) => {
             )}
           </>
         ) : (
-          <span style={{ color: DIM }}>↑↓ 기록  ·  Enter 실행  ·  ?질문 / ??GPT</span>
+          <span style={{ color: DIM }}>↑↓ History  ·  Enter Run  ·  ? Gemini / ?? GPT</span>
         )}
       </div>
 
@@ -1216,7 +1216,7 @@ const TileTerm = (props) => {
             onBlur={() => setFocused(false)}
             spellCheck={false}
             autoComplete="off"
-            placeholder="일정 추가, 질문, 명령…"
+            placeholder="Add event, ask AI, or run command…"
             style={{ width: "100%", background: "transparent", border: "none", outline: "none", padding: 0, margin: 0, color: STRONG, fontFamily: "inherit", fontSize: 13, lineHeight: "18px", letterSpacing: "-0.01em", caretColor: ACCENT, textShadow: "none", userSelect: "text", WebkitUserSelect: "text" }}
           />
         </div>
@@ -1226,7 +1226,7 @@ const TileTerm = (props) => {
             e.stopPropagation();
             runInput();
           }}
-          title="실행 (Enter)"
+          title="Run (Enter)"
           style={{ flex: "0 0 24px", width: 24, height: 24, padding: 0, borderRadius: 999, border: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", outline: "none", background: hasText && !busy ? ACCENT : "rgba(255,255,255,0.14)", color: hasText ? "#FFFFFF" : "rgba(255,255,255,0.5)", boxShadow: hasText && !busy ? "0 1px 4px rgba(10,132,255,0.45), inset 0 1px 0 rgba(255,255,255,0.35)" : "none", transition: "background 140ms ease, color 140ms ease" }}
         >
           {busy ? (

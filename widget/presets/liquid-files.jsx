@@ -25,10 +25,10 @@ for src, pat in [("dl", os.path.expanduser("~/Downloads/*")), ("shot", os.path.e
       if os.path.isdir(p) and src == "shot":
         continue
       age = max(0, int(now - st.st_mtime))
-      if age < 60: ago = "방금"
-      elif age < 3600: ago = f"{age//60}분 전"
-      elif age < 86400: ago = f"{age//3600}시간 전"
-      else: ago = f"{age//86400}일 전"
+      if age < 60: ago = "now"
+      elif age < 3600: ago = f"{age//60}m"
+      elif age < 86400: ago = f"{age//3600}h"
+      else: ago = f"{age//86400}d"
       sz = st.st_size
       if sz >= 1048576: sz_s = f"{sz/1048576:.1f}MB"
       elif sz >= 1024: sz_s = f"{sz//1024}KB"
@@ -79,9 +79,9 @@ const GLASS_FILTER = "blur(18px) saturate(150%)";
 const escSingle = (s) => String(s || "").replace(/'/g, "'\\''");
 
 const FILTERS = [
-  { id: "all", label: "전체" },
-  { id: "dl", label: "다운로드" },
-  { id: "shot", label: "데스크탑" },
+  { id: "all", label: "All" },
+  { id: "dl", label: "Downloads" },
+  { id: "shot", label: "Desktop" },
 ];
 
 function kindOf(name) {
@@ -317,7 +317,7 @@ const LiquidFiles = (props) => {
       <button
         className="r770lf-sync"
         onClick={doSync}
-        title="새로고침"
+        title="Refresh"
         style={{
           position: "absolute",
           top: 12,
@@ -347,12 +347,12 @@ const LiquidFiles = (props) => {
 
       {/* 헤더 */}
       <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", height: 24, paddingRight: 30, gap: 8 }}>
-        <div className="r770lf-title" onClick={openDownloads} title="Downloads 폴더 열기" style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+        <div className="r770lf-title" onClick={openDownloads} title="Open Downloads" style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={ACCENT} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7.5V12l3 2" />
           </svg>
-          <span style={{ fontSize: 13, lineHeight: "18px", fontWeight: 700, color: STRONG, letterSpacing: "-0.01em" }}>최근 파일</span>
+          <span style={{ fontSize: 13, lineHeight: "18px", fontWeight: 700, color: STRONG, letterSpacing: "-0.01em" }}>Recent Files</span>
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: "flex", padding: 2, borderRadius: 999, background: "rgba(0,0,0,0.22)", border: "1px solid rgba(255,255,255,0.16)", boxSizing: "border-box" }}>
@@ -367,14 +367,14 @@ const LiquidFiles = (props) => {
       {/* 최근 파일 10개 */}
       <div style={{ position: "relative", zIndex: 1, flex: 1, minHeight: 0, marginTop: 8, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {visible.length === 0 ? (
-          <div style={{ fontSize: 11.5, lineHeight: "18px", color: DIM, padding: "6px 6px" }}>최근 파일이 없습니다</div>
+          <div style={{ fontSize: 11.5, lineHeight: "18px", color: DIM, padding: "6px 6px" }}>No recent files</div>
         ) : (
           visible.map((it) => (
             <div
               key={it.path}
               className="r770lf-row"
               onClick={() => openFile(it.path)}
-              title={`${it.path}\n클릭하여 열기`}
+              title={`${it.path}\nClick to open`}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -393,10 +393,10 @@ const LiquidFiles = (props) => {
               </span>
               <span style={{ flex: "0 0 38px", textAlign: "right", fontSize: 10, lineHeight: "15px", color: DIM, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{it.size}</span>
               <span style={{ flex: "0 0 42px", textAlign: "right", fontSize: 10, lineHeight: "15px", color: META, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{it.ago}</span>
-              <button onClick={(e) => copyFile(e, it.path)} className={`r770lf-copy${copied === it.path ? " is-copied" : ""}`} title="파일 복사 — Finder에서 ⌘V로 붙여넣기" style={copyBtn}>
-                {copied === it.path ? "복사됨" : "복사"}
+              <button onClick={(e) => copyFile(e, it.path)} className={`r770lf-copy${copied === it.path ? " is-copied" : ""}`} title="Copy file — paste with ⌘V in Finder" style={copyBtn}>
+                {copied === it.path ? "Copied" : "Copy"}
               </button>
-              <button onClick={(e) => revealFile(e, it.path)} className="r770lf-iconbtn" title="Finder에서 보기" style={iconBtn}>
+              <button onClick={(e) => revealFile(e, it.path)} className="r770lf-iconbtn" title="Reveal in Finder" style={iconBtn}>
                 <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round">
                   <path d="M1.8 4.7c0-.75.6-1.35 1.35-1.35h3.05l1.45 1.55h5.4c.75 0 1.35.6 1.35 1.35v5.4c0 .75-.6 1.35-1.35 1.35H3.15c-.75 0-1.35-.6-1.35-1.35z" />
                 </svg>

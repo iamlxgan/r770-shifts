@@ -1189,8 +1189,10 @@ const TileCalendar = (props) => {
   }, [props.output]);
 
   const selDate = sel ? new Date(Number(sel.slice(0, 4)), Number(sel.slice(5, 7)) - 1, Number(sel.slice(8, 10))) : null;
-  const WD_KO = ["일", "월", "화", "수", "목", "금", "토"];
-  const caption = selDate ? `${selDate.getMonth() + 1}월 ${selDate.getDate()}일 ${WD_KO[selDate.getDay()]}요일` : "다가오는 일정";
+  const WD_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const MN_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const MN_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const caption = selDate ? `${WD_EN[selDate.getDay()]}, ${MN_EN[selDate.getMonth()]} ${selDate.getDate()}` : "Upcoming";
 
   const rowStyle = { display: "flex", alignItems: "center", gap: 7, height: 26, minHeight: 26, padding: "0 6px", borderRadius: 10, minWidth: 0, cursor: "pointer", boxSizing: "border-box" };
   const ellipsis = { flex: 1, minWidth: 0, fontSize: 12, lineHeight: "16px", letterSpacing: "-0.01em", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
@@ -1255,7 +1257,7 @@ const TileCalendar = (props) => {
       <button
         className="r770lc-sync"
         onClick={doSync}
-        title="새로고침"
+        title="Refresh"
         style={{
           position: "absolute",
           top: 12,
@@ -1288,17 +1290,17 @@ const TileCalendar = (props) => {
         {/* ── 왼쪽: 미니 달력 ── */}
         <div style={{ flex: "0 0 200px", width: 200, minWidth: 0, display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 24, paddingLeft: 2 }}>
-            <div className="r770lc-title" onClick={backToday} title="오늘로 돌아가기" style={{ display: "flex", alignItems: "baseline", gap: 6, cursor: "pointer" }}>
-              <span style={{ fontSize: 17, lineHeight: "22px", fontWeight: 700, letterSpacing: "-0.02em", color: STRONG }}>{month + 1}월</span>
-              <span style={{ fontSize: 11.5, lineHeight: "16px", fontWeight: 500, color: META, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.01em" }}>{year}년</span>
+            <div className="r770lc-title" onClick={backToday} title="Go to Today" style={{ display: "flex", alignItems: "baseline", gap: 6, cursor: "pointer" }}>
+              <span style={{ fontSize: 17, lineHeight: "22px", fontWeight: 700, letterSpacing: "-0.02em", color: STRONG }}>{MN_FULL[month]}</span>
+              <span style={{ fontSize: 11.5, lineHeight: "16px", fontWeight: 500, color: META, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.01em" }}>{year}</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
-              <button className="r770lc-nav" onClick={() => setMonthOff((v) => v - 1)} title="이전 달">
+              <button className="r770lc-nav" onClick={() => setMonthOff((v) => v - 1)} title="Previous Month">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M7.4 2.4 3.8 6l3.6 3.6" />
                 </svg>
               </button>
-              <button className="r770lc-nav" onClick={() => setMonthOff((v) => v + 1)} title="다음 달">
+              <button className="r770lc-nav" onClick={() => setMonthOff((v) => v + 1)} title="Next Month">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M4.6 2.4 8.2 6 4.6 9.6" />
                 </svg>
@@ -1308,7 +1310,7 @@ const TileCalendar = (props) => {
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginTop: 6, height: 16 }}>
             {WK.map((w) => (
-              <div key={w} style={{ textAlign: "center", fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: w === "일" ? "rgba(255,69,58,0.92)" : META }}>
+              <div key={`${w}-${idx}`} style={{ textAlign: "center", fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: idx === 0 ? "rgba(255,69,58,0.92)" : META }}>
                 {w}
               </div>
             ))}
@@ -1343,9 +1345,9 @@ const TileCalendar = (props) => {
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", alignItems: "center", height: 26, paddingRight: 30 }}>
             <div style={{ flex: 1, display: "flex", padding: 2, borderRadius: 999, background: "rgba(0,0,0,0.22)", border: "1px solid rgba(255,255,255,0.16)", boxSizing: "border-box" }}>
-              <div className={`r770lc-seg${rightTab === "events" ? " is-on" : ""}`} onClick={() => setRightTab("events")}>일정</div>
+              <div className={`r770lc-seg${rightTab === "events" ? " is-on" : ""}`} onClick={() => setRightTab("events")}>Events</div>
               <div className={`r770lc-seg${rightTab === "todo" ? " is-on" : ""}`} onClick={() => setRightTab("todo")}>
-                투두
+                To Do
                 {todos.length > 0 ? <span style={{ marginLeft: 4, fontSize: 10, opacity: 0.62, fontVariantNumeric: "tabular-nums" }}>{todos.length}</span> : null}
               </div>
             </div>
@@ -1353,11 +1355,11 @@ const TileCalendar = (props) => {
 
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", height: 16, marginTop: 8, padding: "0 2px" }}>
             <span style={{ fontSize: 11, lineHeight: "16px", fontWeight: 600, color: META, letterSpacing: "-0.01em" }}>
-              {rightTab === "todo" ? `할 일 ${todos.length}개` : caption}
+              {rightTab === "todo" ? `${todos.length} Reminders` : caption}
             </span>
             {rightTab === "events" && sel ? (
               <span className="r770lc-clear" onClick={() => setSel(null)} style={{ fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: ACCENT, cursor: "pointer" }}>
-                전체
+                All
               </span>
             ) : null}
           </div>
@@ -1365,10 +1367,10 @@ const TileCalendar = (props) => {
           {rightTab === "todo" ? (
             <div style={{ flex: 1, minHeight: 0, marginTop: 4, display: "flex", flexDirection: "column", gap: 1, overflow: "hidden" }}>
               {todos.length === 0 ? (
-                <div style={emptyStyle}>할 일 없음</div>
+                <div style={emptyStyle}>No Reminders</div>
               ) : (
                 todos.slice(0, 6).map((td) => (
-                  <div key={td.id} className="r770lc-row" onClick={() => toggleTodoDone(td.id)} title="완료 처리" style={rowStyle}>
+                  <div key={td.id} className="r770lc-row" onClick={() => toggleTodoDone(td.id)} title="Mark as Complete" style={rowStyle}>
                     <span style={{ flex: "0 0 14px", width: 14, height: 14, borderRadius: 999, boxSizing: "border-box", border: `1.5px solid ${td.list === "To Do Personal" ? "rgba(10,132,255,0.9)" : "rgba(235,235,245,0.45)"}` }} />
                     <span style={ellipsis}>{td.name}</span>
                     {td.dueStr ? (
@@ -1383,19 +1385,19 @@ const TileCalendar = (props) => {
           ) : (
             <div style={{ flex: 1, minHeight: 0, marginTop: 4, display: "flex", flexDirection: "column", gap: 1, overflow: "hidden" }}>
               {all.length === 0 ? (
-                <div style={emptyStyle}>일정 없음</div>
+                <div style={emptyStyle}>No Events</div>
               ) : (
                 shown.map((ev, i) => (
-                  <div key={`${ev.key}-${i}`} className="r770lc-row" onClick={() => openEventDay(ev)} title="Calendar에서 보기" style={rowStyle}>
+                  <div key={`${ev.key}-${i}`} className="r770lc-row" onClick={() => openEventDay(ev)} title="Open in Calendar" style={rowStyle}>
                     <span style={{ flex: "0 0 6px", width: 6, height: 6, borderRadius: 999, background: ev.k === "family" ? ORANGE : ACCENT }} />
                     <span style={ellipsis}>{ev.title}</span>
                     <span style={{ flex: "0 0 auto", fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: META, fontVariantNumeric: "tabular-nums" }}>
-                      {dayEvents ? (ev.a ? "종일" : hhmm(ev.s)) : md(ev.s)}
+                      {dayEvents ? (ev.a ? "All Day" : hhmm(ev.s)) : md(ev.s)}
                     </span>
                   </div>
                 ))
               )}
-              {more > 0 ? <div style={{ fontSize: 10.5, lineHeight: "16px", color: DIM, padding: "2px 6px 0" }}>{`+${more}개 더`}</div> : null}
+              {more > 0 ? <div style={{ fontSize: 10.5, lineHeight: "16px", color: DIM, padding: "2px 6px 0" }}>{`+${more} more`}</div> : null}
             </div>
           )}
         </div>
