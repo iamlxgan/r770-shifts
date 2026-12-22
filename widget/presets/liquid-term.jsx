@@ -817,18 +817,18 @@ if want_next:
             print(fmt(*x))
 elif want_today:
     hits = [x for x in parsed if x[0].date() == today]
-    print("\n".join(fmt(*x) for x in hits) if hits else "No events today.")
+    print("\\n".join(fmt(*x) for x in hits) if hits else "No events today.")
 elif want_tomorrow:
     tmr = today + timedelta(days=1)
     hits = [x for x in parsed if x[0].date() == tmr]
-    print("\n".join(fmt(*x) for x in hits) if hits else "No events tomorrow.")
+    print("\\n".join(fmt(*x) for x in hits) if hits else "No events tomorrow.")
 elif want_week:
     end_d = today + timedelta(days=7)
     hits = [x for x in parsed if today <= x[0].date() <= end_d]
-    print("\n".join(fmt(*x) for x in hits[:10]) if hits else "No events this week.")
+    print("\\n".join(fmt(*x) for x in hits[:10]) if hits else "No events this week.")
 else:
     upcoming = [x for x in parsed if x[0].date() >= today]
-    print("\n".join(fmt(*x) for x in upcoming[:6]) if upcoming else "No upcoming events.")
+    print("\\n".join(fmt(*x) for x in upcoming[:6]) if upcoming else "No upcoming events.")
 `;
   const cmd = `/usr/bin/python3 -c '${py.replace(/'/g, "'\''")}' '${q}'`;
   try {
