@@ -144,7 +144,7 @@ export const className = `
   top: 24px;
   left: 24px;
   width: 460px;
-  height: 248px;
+  height: 260px;
   box-sizing: border-box;
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
