@@ -806,15 +806,14 @@ const TileTerm = (props) => {
 const isAgendaQuery = (raw) => {
   const t = String(raw || "").trim();
   if (!t || /^[?？]/.test(t)) return false;
-  // Explicit action words like 추가/등록/넣어/잡아/만들어 -> creation, NOT query
   if (/(추가|등록|넣어|잡아|만들어|add\b|create\b|book\b)/i.test(t)) return false;
-  return /(다음|담\s*일정|다가오는|upcoming|next|오늘.*(일정|약속|뭐|스케줄|있어|알려)|내일.*(일정|약속|뭐|스케줄|있어|알려)|모레.*(일정|약속|뭐)|이번\s*주|주간|일정\s*([?？]|뭐|알려|보여|확인|조회|있어|있나|전체)?$|약속\s*([?？]|뭐|알려|보여|확인|있어)?$|스케줄\s*([?？]|뭐|알려|보여|확인|있어)?$|할\s*일|할일|투두|^(today|tomorrow|agenda|schedule|events?|todo|reminders?)\b)/i.test(t);
+  return /(다음\s*주|다다음\s*주|이번\s*주|담주|다음|담\s*일정|다가오는|upcoming|next|오늘|내일|모레|글피|월요일|화요일|수요일|목요일|금요일|토요일|일요일|(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{1,2})[./](\d{1,2})).*(일정|약속|스케줄|뭐|있어|있나|알려|보여|확인|조회|[?？])|(일정|약속|스케줄)\s*([?？]|뭐|알려|보여|확인|조회|있어|있나|전체)?$|할\s*일|할일|투두|^(today|tomorrow|agenda|schedule|events?|todo|reminders?)\b/i.test(t);
 };
 
 const runAgendaQuery = async (raw) => {
   const q = String(raw || "").replace(/'/g, "'\\''");
   const py = `
-import json, os, sys
+import json, os, re, sys
 from datetime import datetime, timedelta, timezone
 
 q = sys.argv[1].lower()
@@ -840,11 +839,6 @@ cal_path = "/tmp/r770-tile-cal.json"
 rem_path = "/tmp/r770-tile-rem.json"
 
 want_todo = any(k in q for k in ["할 일", "할일", "투두", "todo", "reminder"])
-want_next = any(k in q for k in ["다음", "담 ", "담일정", "next", "upcoming", "다가오는"])
-want_tomorrow = any(k in q for k in ["내일", "tomorrow"])
-want_today = any(k in q for k in ["오늘", "today"])
-want_week = any(k in q for k in ["이번", "주간", "week"])
-
 if want_todo:
     if not os.path.exists(rem_path):
         print("NO_CACHE")
@@ -878,7 +872,6 @@ for e in evs:
     if not dt: continue
     all_day = bool(e.get("a") or e.get("all_day"))
     parsed.append((dt, all_day, title))
-
 parsed.sort(key=lambda x: x[0])
 
 def fmt(dt, all_day, title):
@@ -887,20 +880,58 @@ def fmt(dt, all_day, title):
     tm = "All Day" if all_day else f"{dt.hour:02d}:{dt.minute:02d}"
     return f"{day_tag} {tm} · {title}"
 
-if want_next:
-    upcoming = [x for x in parsed if (x[0] >= now if not x[1] else x[0].date() >= today)]
-    print("\\n".join(fmt(*x) for x in upcoming[:4]) if upcoming else "No upcoming events.")
-elif want_today:
-    hits = [x for x in parsed if x[0].date() == today]
-    print("\\n".join(fmt(*x) for x in hits) if hits else "No events today.")
-elif want_tomorrow:
-    tmr = today + timedelta(days=1)
-    hits = [x for x in parsed if x[0].date() == tmr]
-    print("\\n".join(fmt(*x) for x in hits) if hits else "No events tomorrow.")
-elif want_week:
+# 1. Resolve specific date if mentioned (MM월 DD일, MM/DD, relative days, weekday)
+target_date = None
+m_md = re.search(r"(\d{1,2})\s*월\s*(\d{1,2})\s*일?", q) or re.search(r"(\d{1,2})[./](\d{1,2})", q)
+if m_md:
+    mo, da = int(m_md.group(1)), int(m_md.group(2))
+    try:
+        cand = today.replace(month=mo, day=da)
+        if cand < today - timedelta(days=180):
+            cand = cand.replace(year=today.year + 1)
+        target_date = cand
+    except ValueError:
+        pass
+
+dow_map = {"월": 0, "화": 1, "수": 2, "목": 3, "금": 4, "토": 5, "일": 6}
+if target_date is None:
+    m_wd = re.search(r"(다다음\s*주|다음\s*주|이번\s*주|담주)?\s*(월|화|수|목|금|토|일)요일", q)
+    if m_wd:
+        scope = (m_wd.group(1) or "").replace(" ", "")
+        wd_idx = dow_map[m_wd.group(2)]
+        mon = today - timedelta(days=today.weekday())
+        if "다다음" in scope:
+            target_date = mon + timedelta(days=14 + wd_idx)
+        elif "다음" in scope or scope == "담주":
+            target_date = mon + timedelta(days=7 + wd_idx)
+        elif "이번" in scope:
+            target_date = mon + timedelta(days=wd_idx)
+        else:
+            diff = (wd_idx - today.weekday()) % 7
+            target_date = today + timedelta(days=diff)
+
+if target_date is None:
+    if "글피" in q: target_date = today + timedelta(days=3)
+    elif "모레" in q: target_date = today + timedelta(days=2)
+    elif "내일" in q or "tomorrow" in q: target_date = today + timedelta(days=1)
+    elif "오늘" in q or "today" in q: target_date = today
+
+if target_date is not None:
+    hits = [x for x in parsed if x[0].date() == target_date]
+    wd = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][target_date.weekday()]
+    print("\\n".join(fmt(*x) for x in hits) if hits else f"{target_date.month}/{target_date.day} ({wd}) · No events.")
+elif any(k in q for k in ["다음주", "다음 주", "담주"]):
+    mon = today - timedelta(days=today.weekday()) + timedelta(days=7)
+    sun = mon + timedelta(days=6)
+    hits = [x for x in parsed if mon <= x[0].date() <= sun]
+    print("\\n".join(fmt(*x) for x in hits[:10]) if hits else f"Next week ({mon.month}/{mon.day}–{sun.month}/{sun.day}) · No events.")
+elif any(k in q for k in ["이번주", "이번 주", "주간", "week"]):
     end_d = today + timedelta(days=7)
     hits = [x for x in parsed if today <= x[0].date() <= end_d]
     print("\\n".join(fmt(*x) for x in hits[:10]) if hits else "No events this week.")
+elif any(k in q for k in ["다음", "담 ", "담일정", "next", "upcoming", "다가오는"]):
+    upcoming = [x for x in parsed if (x[0] >= now if not x[1] else x[0].date() >= today)]
+    print("\\n".join(fmt(*x) for x in upcoming[:4]) if upcoming else "No upcoming events.")
 else:
     upcoming = [x for x in parsed if x[0].date() >= today]
     print("\\n".join(fmt(*x) for x in upcoming[:6]) if upcoming else "No upcoming events.")
