@@ -20,10 +20,10 @@ export const refreshFrequency = 60000;
 
 export const className = `
   position: fixed;
-  top: 298px;
+  top: 262px;
   left: 24px;
-  width: 460px;
-  height: 554px;
+  width: 420px;
+  height: 258px;
   box-sizing: border-box;
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
@@ -49,7 +49,7 @@ const ERR = "#FF453A";
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
 const GLASS_BG =
   "linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.07) 42%, rgba(16,18,24,0.34) 100%), " +
-  "linear-gradient(180deg, rgba(22,24,32,0.32) 0%, rgba(22,24,32,0.40) 100%)";
+  "linear-gradient(180deg, rgba(16,18,26,0.46) 0%, rgba(16,18,26,0.56) 100%)";
 const GLASS_FILTER = "blur(18px) saturate(150%)";
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -995,7 +995,7 @@ const TileTerm = (props) => {
         boxShadow: "0 18px 42px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1px 0 rgba(255,255,255,0.12)",
         WebkitBackdropFilter: GLASS_FILTER,
         backdropFilter: GLASS_FILTER,
-        padding: 14,
+        padding: 12,
         overflow: "hidden",
         fontFamily: SANS,
         textShadow: "0 1px 2px rgba(0,0,0,0.28)",
@@ -1147,7 +1147,7 @@ const TileTerm = (props) => {
                         setCmdText(txt);
                         focusInput();
                       }}
-                      style={{ maxWidth: "86%", padding: "4px 10px", borderRadius: 14, borderBottomRightRadius: 5, background: "linear-gradient(180deg, #1E8FFF 0%, #0A84FF 100%)", color: "#FFFFFF", fontSize: 12, lineHeight: "16px", fontWeight: 500, letterSpacing: "-0.01em", wordBreak: "break-word", cursor: "pointer", textShadow: "none", boxShadow: "0 1px 4px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.3)" }}
+                      style={{ maxWidth: "86%", padding: "4px 10px", borderRadius: 12, borderBottomRightRadius: 4, background: "rgba(255,255,255,0.14)", border: "1px solid rgba(255,255,255,0.22)", color: "rgba(255,255,255,0.92)", fontSize: 11.5, lineHeight: "15.5px", fontWeight: 500, letterSpacing: "-0.01em", wordBreak: "break-word", cursor: "pointer", textShadow: "none", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.26)" }}
                     >
                       {txt}
                     </div>

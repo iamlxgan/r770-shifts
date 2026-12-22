@@ -143,8 +143,8 @@ export const className = `
   position: fixed;
   top: 24px;
   left: 24px;
-  width: 460px;
-  height: 260px;
+  width: 420px;
+  height: 224px;
   box-sizing: border-box;
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
@@ -178,7 +178,7 @@ const WK = ["M", "T", "W", "T", "F", "S", "S"];
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
 const GLASS_BG =
   "linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.07) 42%, rgba(16,18,24,0.34) 100%), " +
-  "linear-gradient(180deg, rgba(22,24,32,0.32) 0%, rgba(22,24,32,0.40) 100%)";
+  "linear-gradient(180deg, rgba(16,18,26,0.46) 0%, rgba(16,18,26,0.56) 100%)";
 const GLASS_FILTER = "blur(18px) saturate(150%)";
 
 function pad(n) {
@@ -1194,7 +1194,7 @@ const TileCalendar = (props) => {
   const MN_FULL = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const caption = selDate ? `${WD_EN[selDate.getDay()]}, ${MN_EN[selDate.getMonth()]} ${selDate.getDate()}` : "Upcoming";
 
-  const rowStyle = { display: "flex", alignItems: "center", gap: 7, height: 26, minHeight: 26, padding: "0 6px", borderRadius: 10, minWidth: 0, cursor: "pointer", boxSizing: "border-box" };
+  const rowStyle = { display: "flex", alignItems: "center", gap: 7, height: 22, minHeight: 22, padding: "0 5px", borderRadius: 10, minWidth: 0, cursor: "pointer", boxSizing: "border-box" };
   const ellipsis = { flex: 1, minWidth: 0, fontSize: 12, lineHeight: "16px", letterSpacing: "-0.01em", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
   const emptyStyle = { fontSize: 11.5, lineHeight: "18px", color: DIM, padding: "6px 6px" };
 
@@ -1213,7 +1213,7 @@ const TileCalendar = (props) => {
         boxShadow: "0 18px 42px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1px 0 rgba(255,255,255,0.12)",
         WebkitBackdropFilter: GLASS_FILTER,
         backdropFilter: GLASS_FILTER,
-        padding: 14,
+        padding: 12,
         overflow: "hidden",
         fontFamily: SANS,
         textShadow: "0 1px 2px rgba(0,0,0,0.28)",
@@ -1288,7 +1288,7 @@ const TileCalendar = (props) => {
 
       <div style={{ position: "relative", zIndex: 1, flex: 1, minHeight: 0, display: "flex" }}>
         {/* ── 왼쪽: 미니 달력 ── */}
-        <div style={{ flex: "0 0 200px", width: 200, minWidth: 0, display: "flex", flexDirection: "column" }}>
+        <div style={{ flex: "0 0 184px", width: 184, minWidth: 0, display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 24, paddingLeft: 2 }}>
             <div className="r770lc-title" onClick={backToday} title="Go to Today" style={{ display: "flex", alignItems: "baseline", gap: 6, cursor: "pointer" }}>
               <span style={{ fontSize: 17, lineHeight: "22px", fontWeight: 700, letterSpacing: "-0.02em", color: STRONG }}>{MN_FULL[month]}</span>

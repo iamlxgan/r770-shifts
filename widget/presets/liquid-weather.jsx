@@ -58,8 +58,8 @@ export const className = `
   position: fixed;
   top: 24px;
   right: 24px;
-  width: 390px;
-  height: 220px;
+  width: 350px;
+  height: 146px;
   box-sizing: border-box;
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
@@ -79,7 +79,7 @@ const DIM = "rgba(235,235,245,0.42)";
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
 const GLASS_BG =
   "linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.07) 42%, rgba(16,18,24,0.34) 100%), " +
-  "linear-gradient(180deg, rgba(22,24,32,0.32) 0%, rgba(22,24,32,0.40) 100%)";
+  "linear-gradient(180deg, rgba(16,18,26,0.46) 0%, rgba(16,18,26,0.56) 100%)";
 const GLASS_FILTER = "blur(18px) saturate(150%)";
 
 const wmoLabel = (c) => {
@@ -206,7 +206,7 @@ export const render = ({ output }) => {
         position: "relative",
         width: "100%",
         height: "100%",
-        padding: 14,
+        padding: 12,
         boxSizing: "border-box",
         borderRadius: 26,
         display: "flex",
@@ -237,7 +237,7 @@ export const render = ({ output }) => {
       />
 
       {/* Top: Location + Current temp */}
-      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", height: 48, marginBottom: 8 }}>
+      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", height: 32, marginBottom: 5 }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
             <span style={{ fontSize: 14, fontWeight: 700, color: STRONG, letterSpacing: "-0.01em" }}>Hanam</span>
@@ -251,15 +251,15 @@ export const render = ({ output }) => {
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <WxIcon code={curCode} size={28} />
-          <span style={{ fontSize: 34, fontWeight: 300, lineHeight: "36px", letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums", color: STRONG }}>
+          <WxIcon code={curCode} size={22} />
+          <span style={{ fontSize: 24, fontWeight: 400, lineHeight: "26px", letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums", color: STRONG }}>
             {temp === null ? "—" : `${temp}°`}
           </span>
         </div>
       </div>
 
       {/* Divider */}
-      <div style={{ position: "relative", zIndex: 1, height: 1, marginBottom: 8, background: "linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.22) 20%, rgba(255,255,255,0.22) 80%, rgba(255,255,255,0.06))" }} />
+      <div style={{ position: "relative", zIndex: 1, height: 1, marginBottom: 5, background: "linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.22) 20%, rgba(255,255,255,0.22) 80%, rgba(255,255,255,0.06))" }} />
 
       {/* 5-day forecast */}
       <div style={{ position: "relative", zIndex: 1, flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
@@ -270,15 +270,15 @@ export const render = ({ output }) => {
             const leftPct = ((d.lo - weekMin) / span) * 100;
             const widthPct = Math.max(8, ((d.hi - d.lo) / span) * 100);
             return (
-              <div key={d.label + i} style={{ display: "flex", alignItems: "center", gap: 8, height: 23, fontVariantNumeric: "tabular-nums" }}>
-                <span style={{ width: 42, fontSize: 12, fontWeight: i === 0 ? 700 : 500, color: i === 0 ? STRONG : "rgba(255,255,255,0.88)" }}>{d.label}</span>
+              <div key={d.label + i} style={{ display: "flex", alignItems: "center", gap: 8, height: 16.5, fontVariantNumeric: "tabular-nums" }}>
+                <span style={{ width: 42, fontSize: 11, fontWeight: i === 0 ? 700 : 500, color: i === 0 ? STRONG : "rgba(255,255,255,0.88)" }}>{d.label}</span>
                 <div style={{ width: 22, display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <WxIcon code={d.code} size={16} />
                 </div>
                 <span style={{ width: 28, fontSize: 10, fontWeight: 600, color: d.pop >= 30 ? "#64D2FF" : "transparent", textAlign: "right" }}>
                   {d.pop >= 30 ? `${d.pop}%` : ""}
                 </span>
-                <span style={{ width: 26, fontSize: 12, fontWeight: 500, color: META, textAlign: "right" }}>{d.lo}°</span>
+                <span style={{ width: 26, fontSize: 11, fontWeight: 500, color: META, textAlign: "right" }}>{d.lo}°</span>
                 <div style={{ position: "relative", flex: 1, height: 4.5, borderRadius: 999, background: "rgba(0,0,0,0.24)", overflow: "hidden" }}>
                   <div
                     style={{
@@ -292,7 +292,7 @@ export const render = ({ output }) => {
                     }}
                   />
                 </div>
-                <span style={{ width: 26, fontSize: 12, fontWeight: 600, color: STRONG, textAlign: "right" }}>{d.hi}°</span>
+                <span style={{ width: 26, fontSize: 11, fontWeight: 600, color: STRONG, textAlign: "right" }}>{d.hi}°</span>
               </div>
             );
           })

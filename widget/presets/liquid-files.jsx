@@ -46,10 +46,10 @@ export const refreshFrequency = 30000;
 
 export const className = `
   position: fixed;
-  top: 258px;
+  top: 184px;
   right: 24px;
-  width: 390px;
-  height: 320px;
+  width: 350px;
+  height: 232px;
   box-sizing: border-box;
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
@@ -73,7 +73,7 @@ const DIM = "rgba(235,235,245,0.42)";
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
 const GLASS_BG =
   "linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.07) 42%, rgba(16,18,24,0.34) 100%), " +
-  "linear-gradient(180deg, rgba(22,24,32,0.32) 0%, rgba(22,24,32,0.40) 100%)";
+  "linear-gradient(180deg, rgba(16,18,26,0.46) 0%, rgba(16,18,26,0.56) 100%)";
 const GLASS_FILTER = "blur(18px) saturate(150%)";
 
 const escSingle = (s) => String(s || "").replace(/'/g, "'\\''");
@@ -179,7 +179,7 @@ const LiquidFiles = (props) => {
   }, [props.output]);
 
   const visible = React.useMemo(() => {
-    return items.filter((it) => filter === "all" || it.src === filter).slice(0, 10);
+    return items.filter((it) => filter === "all" || it.src === filter).slice(0, 7);
   }, [items, filter]);
 
   const doSync = () => {
@@ -278,7 +278,7 @@ const LiquidFiles = (props) => {
         boxShadow: "0 18px 42px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1px 0 rgba(255,255,255,0.12)",
         WebkitBackdropFilter: GLASS_FILTER,
         backdropFilter: GLASS_FILTER,
-        padding: 14,
+        padding: 12,
         overflow: "hidden",
         fontFamily: SANS,
         textShadow: "0 1px 2px rgba(0,0,0,0.28)",
