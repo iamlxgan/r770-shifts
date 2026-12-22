@@ -21,9 +21,9 @@ export const refreshFrequency = 60000;
 export const className = `
   position: fixed;
   top: 488px;
+  bottom: 88px;
   left: 24px;
   width: 420px;
-  height: 272px;
   box-sizing: border-box;
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
