@@ -144,7 +144,7 @@ export const className = `
   top: 24px;
   left: 24px;
   width: 420px;
-  height: 224px;
+  height: 220px;
   box-sizing: border-box;
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
@@ -176,10 +176,8 @@ const OK = "#30D158";
 const ERR = "#FF453A";
 const WK = ["M", "T", "W", "T", "F", "S", "S"];
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
-const GLASS_BG =
-  "linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.07) 42%, rgba(16,18,24,0.34) 100%), " +
-  "linear-gradient(180deg, rgba(16,18,26,0.46) 0%, rgba(16,18,26,0.56) 100%)";
-const GLASS_FILTER = "blur(18px) saturate(150%)";
+const GLASS_BG = "rgba(18, 20, 26, 0.52)";
+const GLASS_FILTER = "blur(18px) saturate(140%)";
 
 function pad(n) {
   return String(n).padStart(2, "0");
@@ -1207,16 +1205,16 @@ const TileCalendar = (props) => {
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
-        borderRadius: 26,
+        borderRadius: 22,
         background: GLASS_BG,
-        border: "1px solid rgba(255,255,255,0.34)",
-        boxShadow: "0 18px 42px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1px 0 rgba(255,255,255,0.12)",
+        border: "1px solid rgba(255,255,255,0.20)",
+        boxShadow: "0 12px 32px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.26)",
         WebkitBackdropFilter: GLASS_FILTER,
         backdropFilter: GLASS_FILTER,
-        padding: 12,
+        padding: 14,
         overflow: "hidden",
         fontFamily: SANS,
-        textShadow: "0 1px 2px rgba(0,0,0,0.28)",
+        textShadow: "none",
       }}
     >
       <style>{`
@@ -1247,9 +1245,9 @@ const TileCalendar = (props) => {
           left: 0,
           right: 0,
           bottom: 0,
-          borderRadius: 26,
+          borderRadius: 22,
           pointerEvents: "none",
-          background: "radial-gradient(120% 90% at 10% -12%, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 55%)",
+          background: "radial-gradient(120% 80% at 10% -15%, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 50%)",
         }}
       />
 
@@ -1328,7 +1326,7 @@ const TileCalendar = (props) => {
                   <span className={`r770lc-cell${isToday ? " is-today" : ""}${isSel ? " is-sel" : ""}`}>
                     <span style={{ fontSize: 12.5, lineHeight: "15px", fontWeight: isToday || isSel ? 700 : 500, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.01em" }}>{day}</span>
                     <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 2, height: 4 }}>
-                      {kinds && kinds.family ? <span style={{ width: 3.5, height: 3.5, borderRadius: 999, background: isToday || isSel ? "rgba(255,255,255,0.95)" : ORANGE }} /> : null}
+                      {kinds && kinds.family ? <span style={{ width: 3.5, height: 3.5, borderRadius: 999, background: isToday || isSel ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.58)" }} /> : null}
                       {kinds && kinds.personal ? <span style={{ width: 3.5, height: 3.5, borderRadius: 999, background: isToday || isSel ? "rgba(255,255,255,0.95)" : ACCENT }} /> : null}
                     </span>
                   </span>

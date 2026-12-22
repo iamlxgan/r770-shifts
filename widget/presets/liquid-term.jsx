@@ -20,10 +20,10 @@ export const refreshFrequency = 60000;
 
 export const className = `
   position: fixed;
-  top: 508px;
+  top: 488px;
   left: 24px;
   width: 420px;
-  height: 258px;
+  height: 272px;
   box-sizing: border-box;
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
@@ -47,10 +47,8 @@ const DIM = "rgba(235,235,245,0.40)";
 const WARN = "#FF9F0A";
 const ERR = "#FF453A";
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
-const GLASS_BG =
-  "linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.07) 42%, rgba(16,18,24,0.34) 100%), " +
-  "linear-gradient(180deg, rgba(16,18,26,0.46) 0%, rgba(16,18,26,0.56) 100%)";
-const GLASS_FILTER = "blur(18px) saturate(150%)";
+const GLASS_BG = "rgba(18, 20, 26, 0.52)";
+const GLASS_FILTER = "blur(18px) saturate(140%)";
 
 const pad = (n) => String(n).padStart(2, "0");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -989,16 +987,16 @@ const TileTerm = (props) => {
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
-        borderRadius: 26,
+        borderRadius: 22,
         background: GLASS_BG,
-        border: "1px solid rgba(255,255,255,0.34)",
-        boxShadow: "0 18px 42px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1px 0 rgba(255,255,255,0.12)",
+        border: "1px solid rgba(255,255,255,0.20)",
+        boxShadow: "0 12px 32px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.26)",
         WebkitBackdropFilter: GLASS_FILTER,
         backdropFilter: GLASS_FILTER,
-        padding: 12,
+        padding: 14,
         overflow: "hidden",
         fontFamily: SANS,
-        textShadow: "0 1px 2px rgba(0,0,0,0.28)",
+        textShadow: "none",
       }}
     >
       <style>{`
@@ -1029,9 +1027,9 @@ const TileTerm = (props) => {
           left: 0,
           right: 0,
           bottom: 0,
-          borderRadius: 26,
+          borderRadius: 22,
           pointerEvents: "none",
-          background: "radial-gradient(120% 90% at 10% -12%, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 55%)",
+          background: "radial-gradient(120% 80% at 10% -15%, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 50%)",
         }}
       />
 
@@ -1101,7 +1099,7 @@ const TileTerm = (props) => {
           display: "flex",
           flexDirection: "column",
           borderRadius: 14,
-          background: "rgba(0,0,0,0.20)",
+          background: "rgba(0,0,0,0.14)",
           border: "1px solid rgba(255,255,255,0.10)",
           boxShadow: "inset 0 1px 0 rgba(255,255,255,0.08)",
           padding: "8px 10px",

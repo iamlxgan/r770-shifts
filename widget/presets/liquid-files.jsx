@@ -46,10 +46,10 @@ export const refreshFrequency = 30000;
 
 export const className = `
   position: fixed;
-  top: 262px;
+  top: 256px;
   left: 24px;
   width: 420px;
-  height: 232px;
+  height: 220px;
   box-sizing: border-box;
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
@@ -71,10 +71,8 @@ const TITLE = "rgba(255,255,255,0.92)";
 const META = "rgba(235,235,245,0.62)";
 const DIM = "rgba(235,235,245,0.42)";
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
-const GLASS_BG =
-  "linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.07) 42%, rgba(16,18,24,0.34) 100%), " +
-  "linear-gradient(180deg, rgba(16,18,26,0.46) 0%, rgba(16,18,26,0.56) 100%)";
-const GLASS_FILTER = "blur(18px) saturate(150%)";
+const GLASS_BG = "rgba(18, 20, 26, 0.52)";
+const GLASS_FILTER = "blur(18px) saturate(140%)";
 
 const escSingle = (s) => String(s || "").replace(/'/g, "'\\''");
 
@@ -112,7 +110,7 @@ const FileIcon = ({ name }) => {
   return (
     <span style={{ flex: "0 0 18px", width: 18, height: 18, display: "inline-flex" }}>
       <svg width="18" height="18" viewBox="0 0 18 18">
-        <rect x="1" y="1" width="16" height="16" rx="5" fill={bg} />
+        <rect x="1" y="1" width="16" height="16" rx="5" fill="rgba(255,255,255,0.14)" />
         {kind === "img" ? (
           <g>
             <circle cx="11.7" cy="6.3" r="1.3" fill="#FFFFFF" opacity="0.95" />
@@ -272,16 +270,16 @@ const LiquidFiles = (props) => {
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
-        borderRadius: 26,
+        borderRadius: 22,
         background: GLASS_BG,
-        border: "1px solid rgba(255,255,255,0.34)",
-        boxShadow: "0 18px 42px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1px 0 rgba(255,255,255,0.12)",
+        border: "1px solid rgba(255,255,255,0.20)",
+        boxShadow: "0 12px 32px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.26)",
         WebkitBackdropFilter: GLASS_FILTER,
         backdropFilter: GLASS_FILTER,
-        padding: 12,
+        padding: 14,
         overflow: "hidden",
         fontFamily: SANS,
-        textShadow: "0 1px 2px rgba(0,0,0,0.28)",
+        textShadow: "none",
       }}
     >
       <style>{`
@@ -307,9 +305,9 @@ const LiquidFiles = (props) => {
           left: 0,
           right: 0,
           bottom: 0,
-          borderRadius: 26,
+          borderRadius: 22,
           pointerEvents: "none",
-          background: "radial-gradient(120% 90% at 10% -12%, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 55%)",
+          background: "radial-gradient(120% 80% at 10% -15%, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 50%)",
         }}
       />
 
