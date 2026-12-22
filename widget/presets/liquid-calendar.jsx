@@ -1276,7 +1276,7 @@ const TileCalendar = (props) => {
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginTop: 6, height: 16 }}>
             {WK.map((w, idx) => (
-              <div key={`${w}-${idx}`} style={{ textAlign: "center", fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: idx === 6 ? "rgba(255,69,58,0.92)" : META }}>
+              <div key={`${w}-${idx}`} style={{ textAlign: "center", fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: META }}>
                 {w}
               </div>
             ))}
