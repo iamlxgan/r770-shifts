@@ -72,9 +72,15 @@ export const className = `
   -webkit-font-smoothing: antialiased;
 `;
 
-const STRONG = "rgba(255,255,255,0.96)";
-const META = "rgba(255,255,255,0.68)";
-const DIM = "rgba(255,255,255,0.48)";
+const STRONG = "#FFFFFF";
+const TITLE = "rgba(255,255,255,0.92)";
+const META = "rgba(235,235,245,0.62)";
+const DIM = "rgba(235,235,245,0.42)";
+const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
+const GLASS_BG =
+  "linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.07) 42%, rgba(16,18,24,0.34) 100%), " +
+  "linear-gradient(180deg, rgba(22,24,32,0.32) 0%, rgba(22,24,32,0.40) 100%)";
+const GLASS_FILTER = "blur(18px) saturate(150%)";
 
 const wmoLabel = (c) => {
   if (c === 0) return "Clear";
@@ -205,19 +211,33 @@ export const render = ({ output }) => {
         borderRadius: 26,
         display: "flex",
         flexDirection: "column",
-        background:
-          "linear-gradient(155deg, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0.10) 45%, rgba(22,24,30,0.36) 100%)",
-        backdropFilter: "blur(18px) saturate(150%)",
-        WebkitBackdropFilter: "blur(18px) saturate(150%)",
+        background: GLASS_BG,
+        backdropFilter: GLASS_FILTER,
+        WebkitBackdropFilter: GLASS_FILTER,
         border: "1px solid rgba(255,255,255,0.34)",
         boxShadow:
           "0 18px 42px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1px 0 rgba(255,255,255,0.12)",
+        fontFamily: SANS,
         textShadow: "0 1px 2px rgba(0,0,0,0.28)",
         overflow: "hidden",
       }}
     >
+      {/* liquid sheen (1:1 matched with calendar/files/term) */}
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          borderRadius: 26,
+          pointerEvents: "none",
+          background: "radial-gradient(120% 90% at 10% -12%, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 55%)",
+        }}
+      />
+
       {/* Top: Location + Current temp */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 48, marginBottom: 8 }}>
+      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", height: 48, marginBottom: 8 }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
             <span style={{ fontSize: 14, fontWeight: 700, color: STRONG, letterSpacing: "-0.01em" }}>Hanam</span>
@@ -239,10 +259,10 @@ export const render = ({ output }) => {
       </div>
 
       {/* Divider */}
-      <div style={{ height: 1, marginBottom: 8, background: "linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.22) 20%, rgba(255,255,255,0.22) 80%, rgba(255,255,255,0.06))" }} />
+      <div style={{ position: "relative", zIndex: 1, height: 1, marginBottom: 8, background: "linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.22) 20%, rgba(255,255,255,0.22) 80%, rgba(255,255,255,0.06))" }} />
 
       {/* 5-day forecast */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+      <div style={{ position: "relative", zIndex: 1, flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
         {days.length === 0 ? (
           <div style={{ fontSize: 11.5, color: DIM, padding: "12px 2px" }}>Weather unavailable</div>
         ) : (
