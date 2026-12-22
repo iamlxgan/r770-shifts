@@ -731,6 +731,116 @@ const TileTerm = (props) => {
     }
   };
 
+
+const isAgendaQuery = (raw) => {
+  const t = String(raw || "").trim();
+  if (/^[?？]/.test(t)) return false;
+  return /(다음\s*(일정|약속|스케줄)|오늘\s*(일정|약속|뭐|스케줄)|내일\s*(일정|약속|뭐|스케줄)|이번\s*주\s*일정|일정\s*(뭐|알려|보여|확인|조회)|할\s*일\s*(뭐|알려|보여|확인)|투두\s*(뭐|알려|보여)?|^(next|today|tomorrow|agenda|schedule|events?|todo|reminders?)\b)/i.test(t);
+};
+
+const runAgendaQuery = async (raw) => {
+  const q = String(raw || "").replace(/'/g, "'\\''");
+  const py = `
+import json, os, sys
+from datetime import datetime, timedelta
+
+q = sys.argv[1].lower()
+now = datetime.now()
+today = now.date()
+
+def parse_dt(v):
+    if not v: return None
+    s = str(v).replace("Z", "")
+    try:
+        if "T" in s:
+            return datetime.fromisoformat(s[:19])
+        return datetime.fromisoformat(s[:10] + "T00:00:00")
+    except Exception:
+        return None
+
+cal_path = "/tmp/r770-tile-cal.json"
+rem_path = "/tmp/r770-tile-rem.json"
+
+want_todo = any(k in q for k in ["할 일", "할일", "투두", "todo", "reminder"])
+want_next = any(k in q for k in ["다음", "next"])
+want_tomorrow = any(k in q for k in ["내일", "tomorrow"])
+want_today = any(k in q for k in ["오늘", "today"])
+want_week = any(k in q for k in ["이번", "주간", "week"])
+
+if want_todo:
+    if not os.path.exists(rem_path):
+        print("NO_CACHE")
+        raise SystemExit(0)
+    rems = json.load(open(rem_path, encoding="utf-8"))
+    if isinstance(rems, dict): rems = rems.get("items") or rems.get("reminders") or []
+    if not rems:
+        print("할 일 없음")
+    else:
+        for r in rems[:8]:
+            name = r.get("name") or r.get("title") or ""
+            due = (r.get("due") or "")[:10]
+            print(f"• {name}" + (f"  ({due[5:]})" if len(due) >= 10 else ""))
+    raise SystemExit(0)
+
+if not os.path.exists(cal_path):
+    print("NO_CACHE")
+    raise SystemExit(0)
+
+evs = json.load(open(cal_path, encoding="utf-8"))
+if isinstance(evs, dict): evs = evs.get("events") or evs.get("items") or []
+
+parsed = []
+for e in evs:
+    title = str(e.get("title") or e.get("summary") or "")
+    cal = str(e.get("cal") or e.get("calendar") or "")
+    if "근무" in cal or "R770" in cal:
+        continue
+    dt = parse_dt(e.get("s") or e.get("start"))
+    if not dt: continue
+    all_day = bool(e.get("a") or e.get("all_day"))
+    parsed.append((dt, all_day, title))
+
+parsed.sort(key=lambda x: x[0])
+
+def fmt(dt, all_day, title):
+    wd = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][dt.weekday()]
+    day_tag = "Today" if dt.date() == today else ("Tomorrow" if dt.date() == today + timedelta(days=1) else f"{dt.month}/{dt.day} ({wd})")
+    tm = "All Day" if all_day else f"{dt.hour:02d}:{dt.minute:02d}"
+    return f"{day_tag} {tm} · {title}"
+
+if want_next:
+    upcoming = [x for x in parsed if (x[0] >= now if not x[1] else x[0].date() >= today)]
+    if not upcoming:
+        print("No upcoming events.")
+    else:
+        for x in upcoming[:3]:
+            print(fmt(*x))
+elif want_today:
+    hits = [x for x in parsed if x[0].date() == today]
+    print("\n".join(fmt(*x) for x in hits) if hits else "No events today.")
+elif want_tomorrow:
+    tmr = today + timedelta(days=1)
+    hits = [x for x in parsed if x[0].date() == tmr]
+    print("\n".join(fmt(*x) for x in hits) if hits else "No events tomorrow.")
+elif want_week:
+    end_d = today + timedelta(days=7)
+    hits = [x for x in parsed if today <= x[0].date() <= end_d]
+    print("\n".join(fmt(*x) for x in hits[:10]) if hits else "No events this week.")
+else:
+    upcoming = [x for x in parsed if x[0].date() >= today]
+    print("\n".join(fmt(*x) for x in upcoming[:6]) if upcoming else "No upcoming events.")
+`;
+  const cmd = `/usr/bin/python3 -c '${py.replace(/'/g, "'\''")}' '${q}'`;
+  try {
+    const out = await run(cmd);
+    const txt = String(out || "").trim();
+    if (!txt || txt === "NO_CACHE") return { ok: false, err: "Calendar cache not ready — click Dec 2026 to refresh" };
+    return { ok: true, text: txt };
+  } catch (e) {
+    return { ok: false, err: String(e && e.message || e) };
+  }
+};
+
   const runInput = async () => {
     const raw = cmdText.trim();
     if (!raw || busy) return;
@@ -746,6 +856,23 @@ const TileTerm = (props) => {
     setHistIdx(-1);
     setBusy(true);
     const t0 = Date.now();
+    if (isAgendaQuery(raw)) {
+      pushLine({ tag: "❯", tagColor: CYAN, text: raw, textColor: STRONG });
+      const res = await runAgendaQuery(raw);
+      const ms = Date.now() - t0;
+      if (res.ok) {
+        for (const ln of res.text.split(/\r?\n/).filter((x) => x.trim())) {
+          pushLine({ tag: "│", tagColor: CYAN, text: ln, textColor: STRONG });
+          await sleep(18);
+        }
+        pushLine({ tag: "[ok]", tagColor: GREEN, text: `✓ calendar (${ms}ms)`, textColor: GREEN });
+      } else {
+        pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${res.err}`, textColor: ERR });
+      }
+      setBusy(false);
+      return;
+    }
+
     const isAsk = mode === "ask" || (mode === "auto" && /^[?？]/.test(raw));
     if (isAsk) {
       const isGpt = /^[?？]{2}/.test(raw);
