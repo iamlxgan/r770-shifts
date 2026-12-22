@@ -16,7 +16,7 @@ LOGS=$(tail -n 32 /tmp/r770-term-log.jsonl 2>/dev/null)
 printf "HOST=%s@%s\\n---HIST---\\n%s\\n---LOGS---\\n%s\\n" "$USR" "$HST" "$HIST" "$LOGS"
 `;
 
-export const refreshFrequency = 15000;
+export const refreshFrequency = 60000;
 
 export const className = `
   position: fixed;
@@ -25,6 +25,10 @@ export const className = `
   width: 460px;
   height: 284px;
   box-sizing: border-box;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif;
   color: #ffffff;
   letter-spacing: -0.01em;
@@ -46,7 +50,7 @@ const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text"
 const GLASS_BG =
   "linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.07) 42%, rgba(16,18,24,0.34) 100%), " +
   "linear-gradient(180deg, rgba(22,24,32,0.32) 0%, rgba(22,24,32,0.40) 100%)";
-const GLASS_FILTER = "blur(32px) saturate(190%) brightness(1.06)";
+const GLASS_FILTER = "blur(18px) saturate(150%)";
 
 const pad = (n) => String(n).padStart(2, "0");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
