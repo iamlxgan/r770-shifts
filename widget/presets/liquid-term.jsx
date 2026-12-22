@@ -79,7 +79,78 @@ function isShellInput(raw) {
   return false;
 }
 
+function askClaudeCli(question) {
+  const qEsc = escSingle(question);
+  const py = `
+import json, os, shutil, subprocess, sys
+from datetime import datetime, timedelta, timezone
+
+q = sys.argv[1]
+cands = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", os.path.expanduser("~/.local/bin/claude"), shutil.which("claude")]
+claude = next((c for c in cands if c and os.path.isfile(c) and os.access(c, os.X_OK)), None)
+if not claude:
+    print("NO_CLAUDE")
+    raise SystemExit(0)
+
+# Attach lightweight local context (upcoming calendar + recent downloads)
+ctx = []
+try:
+    KST = timezone(timedelta(hours=9))
+    now = datetime.now(KST)
+    evs = json.load(open("/tmp/r770-tile-cal.json", encoding="utf-8"))
+    up = []
+    for e in evs:
+        t = str(e.get("t") or "")
+        st = str(e.get("s") or "")
+        if not t or not st: continue
+        dt = datetime.fromisoformat(st[:-1]).replace(tzinfo=timezone.utc).astimezone(KST) if st.endswith("Z") else datetime.fromisoformat(st[:19]).replace(tzinfo=KST)
+        if dt.date() >= now.date():
+            up.append((dt, t, bool(e.get("a"))))
+    up.sort(key=lambda x: x[0])
+    if up:
+        ctx.append("Upcoming calendar: " + " | ".join(f"{d.strftime('%m/%d')} {'AllDay' if a else d.strftime('%H:%M')} {t}" for d, t, a in up[:6]))
+except Exception:
+    pass
+
+prompt = (
+    "You are a concise macOS desktop assistant. Answer in 1-4 short plain-text lines (no markdown headers/tables). "
+    + ("\n" + "\n".join(ctx) if ctx else "")
+    + "\nUser: " + q
+)
+env = os.environ.copy()
+env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + os.path.expanduser("~/.local/bin") + ":" + env.get("PATH", "")
+try:
+    r = subprocess.run([claude, "-p", prompt], capture_output=True, text=True, timeout=45, env=env)
+    if r.returncode == 0 and r.stdout.strip():
+        print("OK:" + r.stdout.strip())
+    else:
+        print("ERR:" + (r.stderr.strip() or r.stdout.strip() or "claude cli error")[:200])
+except Exception as ex:
+    print("ERR:" + str(ex)[:200])
+`;
+  return Promise.resolve()
+    .then(() => run(`/usr/bin/python3 -c '${escSingle(py)}' '${qEsc}' 2>&1`))
+    .then((res) => {
+      const out = runOut(res).trim();
+      if (out.startsWith("OK:")) return { ok: true, provider: "claude-pro", text: out.slice(3).trim() };
+      if (out === "NO_CLAUDE") return { ok: false, noCli: true };
+      return { ok: false, err: out.replace(/^ERR:/, "").trim() || "claude cli error" };
+    })
+    .catch((e) => ({ ok: false, noCli: true, err: String(e && e.message || e) }));
+}
+
 function askAiQuery(question, preferProvider) {
+  if (preferProvider !== "openai") {
+    return askClaudeCli(question).then((cr) => {
+      if (cr.ok) return cr;
+      if (!cr.noCli && cr.err) return { ok: false, err: cr.err };
+      return askAiQueryLegacy(question, preferProvider);
+    });
+  }
+  return askAiQueryLegacy(question, preferProvider);
+}
+
+function askAiQueryLegacy(question, preferProvider) {
   const qB64 = btoa(unescape(encodeURIComponent(String(question || ""))));
   const pref = preferProvider === "openai" ? "openai" : "gemini";
   const py = `
