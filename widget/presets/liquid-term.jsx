@@ -47,7 +47,7 @@ const DIM = "rgba(235,235,245,0.40)";
 const WARN = "#FF9F0A";
 const ERR = "#FF453A";
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
-const GLASS_BG = "rgba(18, 20, 26, 0.52)";
+const GLASS_BG = "rgba(14, 16, 22, 0.44)";
 const GLASS_FILTER = "blur(18px) saturate(140%)";
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -989,7 +989,7 @@ const TileTerm = (props) => {
         flexDirection: "column",
         borderRadius: 22,
         background: GLASS_BG,
-        border: "1px solid rgba(255,255,255,0.20)",
+        border: "1px solid rgba(255,255,255,0.14)",
         boxShadow: "0 12px 32px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.26)",
         WebkitBackdropFilter: GLASS_FILTER,
         backdropFilter: GLASS_FILTER,
@@ -1013,7 +1013,8 @@ const TileTerm = (props) => {
         .r770lt-inp:focus { outline: none; }
         .r770lt-send:hover { filter: brightness(1.12); }
         .r770lt-send:active { transform: scale(0.94); }
-        .r770lt-sync:hover { background: rgba(255,255,255,0.24) !important; color: #FFFFFF !important; }
+        .r770lt-sync { opacity: 0.25; }
+        .r770lt-sync:hover { opacity: 1 !important; background: rgba(255,255,255,0.16) !important; color: #FFFFFF !important; }
         .r770lt-sync:active { transform: scale(0.94); }
         .r770lt-host:hover { color: rgba(235,235,245,0.82) !important; }
         .r770lt-spin { animation: r770lt-rot 0.9s linear infinite; }
@@ -1074,7 +1075,7 @@ const TileTerm = (props) => {
 
       {/* 헤더 : 모드 필 + 호스트 */}
       <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", height: 26, marginBottom: 8, paddingRight: 30 }}>
-        <div style={{ display: "flex", padding: 2, borderRadius: 999, background: "rgba(0,0,0,0.22)", border: "1px solid rgba(255,255,255,0.16)", boxSizing: "border-box" }}>
+        <div style={{ display: "flex", padding: 2, borderRadius: 999, background: "rgba(255,255,255,0.06)", border: "none", boxSizing: "border-box" }}>
           {MODES.map((m) => (
             <div key={m.id} className={`r770lt-pill${mode === m.id ? " is-on" : ""}`} onClick={() => setMode(m.id)}>
               {m.label}
@@ -1099,7 +1100,7 @@ const TileTerm = (props) => {
           display: "flex",
           flexDirection: "column",
           borderRadius: 14,
-          background: "rgba(0,0,0,0.14)",
+          background: "transparent",
           border: "1px solid rgba(255,255,255,0.10)",
           boxShadow: "inset 0 1px 0 rgba(255,255,255,0.08)",
           padding: "8px 10px",
@@ -1192,7 +1193,7 @@ const TileTerm = (props) => {
             )}
           </>
         ) : (
-          <span style={{ color: DIM }}>↑↓ History  ·  Enter Run  ·  ? Gemini / ?? GPT</span>
+          <span style={{ color: DIM }}></span>
         )}
       </div>
 

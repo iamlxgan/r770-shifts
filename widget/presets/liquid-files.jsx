@@ -71,7 +71,7 @@ const TITLE = "rgba(255,255,255,0.92)";
 const META = "rgba(235,235,245,0.62)";
 const DIM = "rgba(235,235,245,0.42)";
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
-const GLASS_BG = "rgba(18, 20, 26, 0.52)";
+const GLASS_BG = "rgba(14, 16, 22, 0.44)";
 const GLASS_FILTER = "blur(18px) saturate(140%)";
 
 const escSingle = (s) => String(s || "").replace(/'/g, "'\\''");
@@ -272,7 +272,7 @@ const LiquidFiles = (props) => {
         flexDirection: "column",
         borderRadius: 22,
         background: GLASS_BG,
-        border: "1px solid rgba(255,255,255,0.20)",
+        border: "1px solid rgba(255,255,255,0.14)",
         boxShadow: "0 12px 32px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.26)",
         WebkitBackdropFilter: GLASS_FILTER,
         backdropFilter: GLASS_FILTER,
@@ -284,7 +284,9 @@ const LiquidFiles = (props) => {
     >
       <style>{`
         .r770lf-row { cursor: pointer; transition: background 120ms ease; }
-        .r770lf-row:hover { background: rgba(255,255,255,0.14); }
+        .r770lf-row:hover { background: rgba(255,255,255,0.10); }
+        .r770lf-row .r770lf-copy, .r770lf-row .r770lf-iconbtn { opacity: 0; transition: opacity 140ms ease; }
+        .r770lf-row:hover .r770lf-copy, .r770lf-row:hover .r770lf-iconbtn, .r770lf-copy.is-copied { opacity: 1 !important; }
         .r770lf-row:hover .r770lf-name { color: #FFFFFF !important; }
         .r770lf-copy:hover { background: rgba(255,255,255,0.26) !important; color: #FFFFFF !important; }
         .r770lf-copy.is-copied { background: rgba(48,209,88,0.30) !important; border-color: rgba(48,209,88,0.60) !important; color: #30D158 !important; }
@@ -293,7 +295,8 @@ const LiquidFiles = (props) => {
         .r770lf-seg:hover { color: #FFFFFF; }
         .r770lf-seg.is-on { background: rgba(255,255,255,0.26); color: #FFFFFF; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.45); }
         .r770lf-title:hover span:last-child { color: #FFFFFF !important; }
-        .r770lf-sync:hover { background: rgba(255,255,255,0.24) !important; color: #FFFFFF !important; }
+        .r770lf-sync { opacity: 0.25; }
+        .r770lf-sync:hover { opacity: 1 !important; background: rgba(255,255,255,0.16) !important; color: #FFFFFF !important; }
         .r770lf-sync:active { transform: scale(0.94); }
       `}</style>
 

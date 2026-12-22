@@ -176,7 +176,7 @@ const OK = "#30D158";
 const ERR = "#FF453A";
 const WK = ["M", "T", "W", "T", "F", "S", "S"];
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
-const GLASS_BG = "rgba(18, 20, 26, 0.52)";
+const GLASS_BG = "rgba(14, 16, 22, 0.44)";
 const GLASS_FILTER = "blur(18px) saturate(140%)";
 
 function pad(n) {
@@ -1207,7 +1207,7 @@ const TileCalendar = (props) => {
         flexDirection: "column",
         borderRadius: 22,
         background: GLASS_BG,
-        border: "1px solid rgba(255,255,255,0.20)",
+        border: "1px solid rgba(255,255,255,0.14)",
         boxShadow: "0 12px 32px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.26)",
         WebkitBackdropFilter: GLASS_FILTER,
         backdropFilter: GLASS_FILTER,
@@ -1233,7 +1233,8 @@ const TileCalendar = (props) => {
         .r770lc-row { cursor: pointer; transition: background 120ms ease; }
         .r770lc-row:hover { background: rgba(255,255,255,0.14); }
         .r770lc-clear:hover { color: #FFFFFF !important; }
-        .r770lc-sync:hover { background: rgba(255,255,255,0.24) !important; color: #FFFFFF !important; }
+        .r770lc-sync { opacity: 0.25; }
+        .r770lc-sync:hover { opacity: 1 !important; background: rgba(255,255,255,0.16) !important; color: #FFFFFF !important; }
         .r770lc-sync:active { transform: scale(0.94); }
       `}</style>
 
@@ -1337,12 +1338,12 @@ const TileCalendar = (props) => {
         </div>
 
         {/* 세로 구분선 */}
-        <div style={{ flex: "0 0 1px", width: 1, alignSelf: "stretch", margin: "2px 11px", background: "linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.18) 12%, rgba(255,255,255,0.18) 88%, rgba(255,255,255,0.02))" }} />
+        <div style={{ flex: "0 0 1px", width: 1, alignSelf: "stretch", margin: "2px 11px", background: "linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.10) 12%, rgba(255,255,255,0.10) 88%, rgba(255,255,255,0.02))" }} />
 
         {/* ── 오른쪽: 일정 / 투두 ── */}
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", alignItems: "center", height: 26, paddingRight: 30 }}>
-            <div style={{ flex: 1, display: "flex", padding: 2, borderRadius: 999, background: "rgba(0,0,0,0.22)", border: "1px solid rgba(255,255,255,0.16)", boxSizing: "border-box" }}>
+            <div style={{ flex: 1, display: "flex", padding: 2, borderRadius: 999, background: "rgba(255,255,255,0.06)", border: "none", boxSizing: "border-box" }}>
               <div className={`r770lc-seg${rightTab === "events" ? " is-on" : ""}`} onClick={() => setRightTab("events")}>Events</div>
               <div className={`r770lc-seg${rightTab === "todo" ? " is-on" : ""}`} onClick={() => setRightTab("todo")}>
                 To Do
