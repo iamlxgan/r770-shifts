@@ -1067,6 +1067,7 @@ else:
       return { kind: "ai", text: `${isGpt ? "gpt-4o-mini" : "gemini 2.5 + search"} · ${raw.replace(/^[?？]+\s*/, "")}` };
     }
     const sysAct = (mode === "auto" || mode === "sh") ? parseSystemAction(raw) : null;
+    if (isAgendaQuery(raw)) return { kind: "ai", text: `Calendar · ${raw}` };
     if (sysAct) return { kind: "cmd", text: `System · ${sysAct.target} → ${sysAct.label}` };
     const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
     if (useShell) return { kind: "cmd", text: `zsh · ${raw.replace(/^[$!]\s*/, "")}` };
