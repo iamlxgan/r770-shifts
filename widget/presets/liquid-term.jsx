@@ -807,7 +807,7 @@ const isAgendaQuery = (raw) => {
   const t = String(raw || "").trim();
   if (!t || /^[?？]/.test(t)) return false;
   if (/(추가|등록|넣어|잡아|만들어|add\b|create\b|book\b)/i.test(t)) return false;
-  return /(다음\s*주|다다음\s*주|이번\s*주|담주|다음|담\s*일정|다가오는|upcoming|next|오늘|내일|모레|글피|월요일|화요일|수요일|목요일|금요일|토요일|일요일|(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{1,2})[./](\d{1,2})).*(일정|약속|스케줄|뭐|있어|있나|알려|보여|확인|조회|[?？])|(일정|약속|스케줄)\s*([?？]|뭐|알려|보여|확인|조회|있어|있나|전체)?$|할\s*일|할일|투두|^(today|tomorrow|agenda|schedule|events?|todo|reminders?)\b/i.test(t);
+  return /(다음\s*주|다다음\s*주|이번\s*주|담주|다음|담\s*일정|다가오는|이후|남은|앞으로|지금부터|upcoming|next|오늘|내일|모레|글피|월요일|화요일|수요일|목요일|금요일|토요일|일요일|(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{1,2})[./](\d{1,2})).*(일정|약속|스케줄|뭐|있어|있나|알려|보여|확인|조회|[?？])|(일정|약속|스케줄)\s*([?？]|뭐|알려|보여|확인|조회|있어|있나|전체)?$|할\s*일|할일|투두|^(today|tomorrow|agenda|schedule|events?|todo|reminders?)\b/i.test(t);
 };
 
 const runAgendaQuery = async (raw) => {
@@ -916,7 +916,15 @@ if target_date is None:
     elif "내일" in q or "tomorrow" in q: target_date = today + timedelta(days=1)
     elif "오늘" in q or "today" in q: target_date = today
 
-if target_date is not None:
+want_after_now = any(k in q for k in ["이후", "남은", "지금부터", "앞으로", "나머지", "after"])
+if want_after_now and (target_date is None or target_date == today):
+    if "오늘" in q or "today" in q or "남은" in q or "나머지" in q:
+        hits = [x for x in parsed if x[0].date() == today and (x[0] >= now if not x[1] else True)]
+        print("\\n".join(fmt(*x) for x in hits) if hits else "No remaining events today.")
+    else:
+        hits = [x for x in parsed if (x[0] >= now if not x[1] else x[0].date() >= today)]
+        print("\\n".join(fmt(*x) for x in hits[:6]) if hits else "No upcoming events.")
+elif target_date is not None:
     hits = [x for x in parsed if x[0].date() == target_date]
     wd = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][target_date.weekday()]
     print("\\n".join(fmt(*x) for x in hits) if hits else f"{target_date.month}/{target_date.day} ({wd}) · No events.")
