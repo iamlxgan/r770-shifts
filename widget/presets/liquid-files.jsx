@@ -1,45 +1,85 @@
 import { React, run } from "uebersicht";
 
 /* ══════════════════════════════════════════════════════════════════════
-   r770 — LIQUID / files   460 × 268   (top 286, left 24)
+   r770 — LIQUID / files   420 × 220   (top 256, left 24)
    WWDC25 Liquid Glass (macOS Tahoe · iOS 26) 디자인 기조
-   ~/Downloads + ~/Desktop 스크린샷 최신 파일 10개 · 시간순 통합
-   행 클릭 = 열기 · `복사` = Finder에 파일로 복사(osascript) · 폴더 아이콘 = Finder에서 보기
+   좌: 최근 저장 파일(~/Downloads) · 우: 최근 스크린샷(스크린캡처 위치 + ~/Desktop)
+   파일 이름 클릭 = 클립보드에 파일 복사(osascript) · 더블클릭 = 열기
+   hover 폴더 아이콘 = Finder에서 보기 · 헤더 클릭 = 새로고침
    ══════════════════════════════════════════════════════════════════════ */
 
 export const command = `
 /usr/bin/python3 -c '
-import os, json, time, glob
+import os, json, time, glob, subprocess
 
 now = time.time()
-items = []
-for src, pat in [("dl", os.path.expanduser("~/Downloads/*")), ("shot", os.path.expanduser("~/Desktop/*"))]:
-  for p in glob.glob(pat):
+IMG = ("png", "jpg", "jpeg", "heic", "tiff", "tif", "gif", "webp", "bmp")
+SHOT_PREFIX = ("스크린샷", "screenshot", "screen shot", "screen_shot")
+
+def is_shot_name(name):
+  low = name.lower()
+  ext = low.rsplit(".", 1)[-1] if "." in low else ""
+  return ext in IMG and low.startswith(SHOT_PREFIX)
+
+def ago_of(mtime):
+  age = max(0, int(now - mtime))
+  if age < 60: return "now"
+  if age < 3600: return str(age // 60) + "m"
+  if age < 86400: return str(age // 3600) + "h"
+  return str(age // 86400) + "d"
+
+def size_of(sz):
+  if sz >= 1048576: return "%.1fMB" % (sz / 1048576.0)
+  if sz >= 1024: return str(sz // 1024) + "KB"
+  return str(sz) + "B"
+
+def collect(d, pred):
+  out = []
+  try:
+    entries = glob.glob(os.path.join(d, "*"))
+  except Exception:
+    return out
+  for p in entries:
     name = os.path.basename(p)
-    if name.startswith(".") or name.endswith(".crdownload") or name.endswith(".download"):
-      continue
-    if src == "shot" and not any(k in name.lower() for k in ["스크린샷", "screenshot", "screen shot", ".png", ".jpg", ".jpeg", ".pdf"]):
+    if name.startswith(".") or name.endswith((".crdownload", ".download", ".part")):
       continue
     try:
-      st = os.stat(p)
-      if os.path.isdir(p) and src == "shot":
+      if not os.path.isfile(p):
         continue
-      age = max(0, int(now - st.st_mtime))
-      if age < 60: ago = "now"
-      elif age < 3600: ago = f"{age//60}m"
-      elif age < 86400: ago = f"{age//3600}h"
-      else: ago = f"{age//86400}d"
-      sz = st.st_size
-      if sz >= 1048576: sz_s = f"{sz/1048576:.1f}MB"
-      elif sz >= 1024: sz_s = f"{sz//1024}KB"
-      else: sz_s = f"{sz}B"
-      items.append({"src": src, "name": name, "path": p, "mtime": st.st_mtime, "ago": ago, "size": sz_s})
+      if not pred(name):
+        continue
+      st = os.stat(p)
     except Exception:
-      pass
+      continue
+    out.append({"src": "file", "name": name, "path": p, "mtime": st.st_mtime, "ago": ago_of(st.st_mtime), "size": size_of(st.st_size)})
+  out.sort(key=lambda x: x["mtime"], reverse=True)
+  return out
 
-items.sort(key=lambda x: x["mtime"], reverse=True)
-print(json.dumps(items[:24], ensure_ascii=False))
-' 2>/dev/null || echo '[]'
+shot_dirs = []
+try:
+  r = subprocess.run(["defaults", "read", "com.apple.screencapture", "location"], capture_output=True, text=True, timeout=2)
+  loc = (r.stdout or "").strip().strip(chr(34)).strip()
+  if loc:
+    loc = os.path.expanduser(loc)
+    if os.path.isdir(loc):
+      shot_dirs.append(loc)
+except Exception:
+  pass
+desk = os.path.expanduser("~/Desktop")
+if os.path.isdir(desk):
+  shot_dirs.append(desk)
+
+pool = {}
+for d in shot_dirs:
+  for it in collect(d, is_shot_name):
+    it["src"] = "shot"
+    pool[it["path"]] = it
+shots = sorted(pool.values(), key=lambda x: x["mtime"], reverse=True)[:12]
+
+files = collect(os.path.expanduser("~/Downloads"), lambda n: not is_shot_name(n))[:12]
+
+print(json.dumps({"files": files, "shots": shots}, ensure_ascii=True))
+' 2>/dev/null || echo '{"files":[],"shots":[]}'
 `;
 
 export const refreshFrequency = 30000;
@@ -76,12 +116,6 @@ const GLASS_FILTER = "blur(18px) saturate(140%)";
 
 const escSingle = (s) => String(s || "").replace(/'/g, "'\\''");
 
-const FILTERS = [
-  { id: "all", label: "All" },
-  { id: "dl", label: "Downloads" },
-  { id: "shot", label: "Desktop" },
-];
-
 function kindOf(name) {
   const m = /\.([a-z0-9]+)$/i.exec(String(name || ""));
   const ext = m ? m[1].toLowerCase() : "";
@@ -106,10 +140,9 @@ const KIND_COLOR = {
 
 const FileIcon = ({ name }) => {
   const kind = kindOf(name);
-  const bg = KIND_COLOR[kind] || KIND_COLOR.doc;
   return (
-    <span style={{ flex: "0 0 18px", width: 18, height: 18, display: "inline-flex" }}>
-      <svg width="18" height="18" viewBox="0 0 18 18">
+    <span style={{ flex: "0 0 16px", width: 16, height: 16, display: "inline-flex" }}>
+      <svg width="16" height="16" viewBox="0 0 18 18">
         <rect x="1" y="1" width="16" height="16" rx="5" fill="rgba(255,255,255,0.14)" />
         {kind === "img" ? (
           <g>
@@ -152,8 +185,7 @@ const FileIcon = ({ name }) => {
 
 const LiquidFiles = (props) => {
   const [syncFlash, setSyncFlash] = React.useState(false);
-  const [filter, setFilter] = React.useState("all"); // all | dl | shot
-  const [copied, setCopied] = React.useState("");
+  const [copied, setCopied] = React.useState({ p: "", n: 0 });
 
   React.useEffect(() => {
     if (!syncFlash) return;
@@ -162,23 +194,31 @@ const LiquidFiles = (props) => {
   }, [syncFlash]);
 
   React.useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(""), 1500);
+    if (!copied.p) return;
+    const t = setTimeout(() => setCopied((c) => ({ p: "", n: c.n })), 1600);
     return () => clearTimeout(t);
   }, [copied]);
 
-  const items = React.useMemo(() => {
+  const lists = React.useMemo(() => {
     try {
-      const arr = JSON.parse(String(props.output || "").trim() || "[]");
-      return Array.isArray(arr) ? arr : [];
+      const raw = JSON.parse(String(props.output || "").trim() || "{}");
+      if (Array.isArray(raw)) {
+        return {
+          files: raw.filter((it) => it && it.src !== "shot"),
+          shots: raw.filter((it) => it && it.src === "shot"),
+        };
+      }
+      return {
+        files: Array.isArray(raw && raw.files) ? raw.files : [],
+        shots: Array.isArray(raw && raw.shots) ? raw.shots : [],
+      };
     } catch (e) {
-      return [];
+      return { files: [], shots: [] };
     }
   }, [props.output]);
 
-  const visible = React.useMemo(() => {
-    return items.filter((it) => filter === "all" || it.src === filter).slice(0, 7);
-  }, [items, filter]);
+  const fileRows = lists.files.slice(0, 7);
+  const shotRows = lists.shots.slice(0, 7);
 
   const doSync = () => {
     setSyncFlash(true);
@@ -200,12 +240,11 @@ const LiquidFiles = (props) => {
     e.stopPropagation();
     try {
       Promise.resolve().then(() => run(`open -R '${escSingle(p)}' 2>/dev/null`)).catch(() => {});
-    } catch (e) {}
+    } catch (err) {}
   };
 
   // Finder에 파일 자체를 복사 (다른 창에서 ⌘V 로 붙여넣기). 실패하면 경로 문자열 pbcopy 폴백.
-  const copyFile = (e, p) => {
-    e.stopPropagation();
+  const copyFile = (p) => {
     const aq = String(p || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     const as = `set the clipboard to (POSIX file "${aq}")`;
     const cmd =
@@ -215,39 +254,18 @@ const LiquidFiles = (props) => {
       Promise.resolve()
         .then(() => run(cmd))
         .then((out) => {
-          if (String(out || "").indexOf("r770ok") >= 0) setCopied(p);
+          if (String(out || "").indexOf("r770ok") >= 0) setCopied((c) => ({ p, n: c.n + 1 }));
         })
         .catch(() => {});
     } catch (err) {}
   };
 
-  const openDownloads = () => {
-    try {
-      Promise.resolve().then(() => run('open "$HOME/Downloads" 2>/dev/null')).catch(() => {});
-    } catch (e) {}
-  };
-
-  const copyBtn = {
-    flex: "0 0 auto",
-    height: 17,
-    lineHeight: "15px",
-    padding: "0 7px",
-    borderRadius: 999,
-    fontSize: 10,
-    fontWeight: 600,
-    letterSpacing: "-0.01em",
-    fontFamily: "inherit",
-    color: "rgba(255,255,255,0.92)",
-    background: "rgba(255,255,255,0.14)",
-    border: "1px solid rgba(255,255,255,0.18)",
-    cursor: "pointer",
-    outline: "none",
-    boxSizing: "border-box",
-    textShadow: "inherit",
-  };
   const iconBtn = {
-    flex: "0 0 20px",
-    width: 20,
+    position: "absolute",
+    right: -1,
+    top: "50%",
+    transform: "translateY(-50%)",
+    width: 22,
     height: 17,
     padding: 0,
     display: "inline-flex",
@@ -256,10 +274,62 @@ const LiquidFiles = (props) => {
     border: "none",
     borderRadius: 999,
     background: "transparent",
-    color: "rgba(235,235,245,0.55)",
+    color: "rgba(235,235,245,0.62)",
     cursor: "pointer",
     outline: "none",
   };
+
+  const renderCol = (label, items, emptyText) => (
+    <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div style={{ height: 14, lineHeight: "14px", marginBottom: 4, padding: "0 5px", fontSize: 9.5, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: DIM, whiteSpace: "nowrap" }}>
+        {label}
+      </div>
+      {items.length === 0 ? (
+        <div style={{ fontSize: 11, lineHeight: "18px", color: DIM, padding: "2px 5px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{emptyText}</div>
+      ) : (
+        items.map((it) => (
+          <div
+            key={it.path}
+            className={`r770lf-row${copied.p === it.path ? " is-copied" : ""}`}
+            onDoubleClick={() => openFile(it.path)}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              height: 20.5,
+              minHeight: 20.5,
+              padding: "0 5px 0 4px",
+              borderRadius: 7,
+              boxSizing: "border-box",
+              minWidth: 0,
+              overflow: "hidden",
+            }}
+          >
+            <span
+              className="r770lf-hit"
+              onClick={() => copyFile(it.path)}
+              title={`${it.path}\nClick name to copy · Double-click to open`}
+              style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, height: "100%" }}
+            >
+              <FileIcon name={it.name} />
+              <span className="r770lf-name" style={{ flex: 1, minWidth: 0, fontSize: 11, lineHeight: "15px", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", letterSpacing: "-0.01em" }}>
+                {it.name}
+              </span>
+            </span>
+            <span style={{ position: "relative", flex: "0 0 30px", width: 30, height: 17, display: "inline-flex", alignItems: "center", justifyContent: "flex-end" }}>
+              <span className="r770lf-ago" style={{ position: "absolute", right: 1, top: "50%", transform: "translateY(-50%)", fontSize: 9.5, lineHeight: "15px", color: META, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{it.ago}</span>
+              <span className="r770lf-copied" style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", fontSize: 9, lineHeight: "15px", fontWeight: 700, color: GREEN, whiteSpace: "nowrap" }}>Copied</span>
+              <button onClick={(e) => revealFile(e, it.path)} onDoubleClick={(e) => e.stopPropagation()} className="r770lf-iconbtn" title="Reveal in Finder" style={iconBtn}>
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round">
+                  <path d="M1.8 4.7c0-.75.6-1.35 1.35-1.35h3.05l1.45 1.55h5.4c.75 0 1.35.6 1.35 1.35v5.4c0 .75-.6 1.35-1.35 1.35H3.15c-.75 0-1.35-.6-1.35-1.35z" />
+                </svg>
+              </button>
+            </span>
+          </div>
+        ))
+      )}
+    </div>
+  );
 
   return (
     <div
@@ -283,17 +353,21 @@ const LiquidFiles = (props) => {
       }}
     >
       <style>{`
-        .r770lf-row { cursor: pointer; transition: background 120ms ease; }
-        .r770lf-row:hover { background: rgba(255,255,255,0.10); }
-        .r770lf-row .r770lf-copy, .r770lf-row .r770lf-iconbtn { opacity: 0; transition: opacity 140ms ease; }
-        .r770lf-row:hover .r770lf-copy, .r770lf-row:hover .r770lf-iconbtn, .r770lf-copy.is-copied { opacity: 1 !important; }
+        .r770lf-row { cursor: default; transition: background 120ms ease; }
+        .r770lf-row:hover { background: rgba(255,255,255,0.09); }
+        .r770lf-hit { cursor: pointer; }
         .r770lf-row:hover .r770lf-name { color: #FFFFFF !important; }
-        .r770lf-copy:hover { background: rgba(255,255,255,0.26) !important; color: #FFFFFF !important; }
-        .r770lf-copy.is-copied { background: rgba(48,209,88,0.30) !important; border-color: rgba(48,209,88,0.60) !important; color: #30D158 !important; }
+        .r770lf-row .r770lf-ago { opacity: 1; transition: opacity 120ms ease; }
+        .r770lf-row .r770lf-copied { opacity: 0; transition: opacity 120ms ease; }
+        .r770lf-row .r770lf-iconbtn { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+        .r770lf-row:hover .r770lf-ago { opacity: 0; }
+        .r770lf-row:hover .r770lf-iconbtn { opacity: 1; pointer-events: auto; }
+        .r770lf-row.is-copied { background: rgba(48,209,88,0.16) !important; }
+        .r770lf-row.is-copied .r770lf-ago { opacity: 0 !important; }
+        .r770lf-row.is-copied .r770lf-iconbtn { opacity: 0 !important; pointer-events: none !important; }
+        .r770lf-row.is-copied .r770lf-copied { opacity: 1 !important; }
+        .r770lf-row.is-copied .r770lf-name { color: #30D158 !important; }
         .r770lf-iconbtn:hover { color: #FFFFFF !important; background: rgba(255,255,255,0.16) !important; }
-        .r770lf-seg { height: 20px; padding: 0 9px; display: flex; align-items: center; justify-content: center; border-radius: 999px; font-size: 11px; font-weight: 500; letter-spacing: -0.01em; color: rgba(235,235,245,0.62); cursor: pointer; user-select: none; white-space: nowrap; transition: background 140ms ease, color 140ms ease; }
-        .r770lf-seg:hover { color: #FFFFFF; }
-        .r770lf-seg.is-on { background: rgba(255,255,255,0.26); color: #FFFFFF; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.45); }
         .r770lf-title:hover span:last-child { color: #FFFFFF !important; }
         .r770lf-sync { opacity: 0.25; }
         .r770lf-sync:hover { opacity: 1 !important; background: rgba(255,255,255,0.16) !important; color: #FFFFFF !important; }
@@ -321,44 +395,11 @@ const LiquidFiles = (props) => {
         </div>
       </div>
 
-      {/* 최근 파일 10개 */}
-      <div style={{ position: "relative", zIndex: 1, flex: 1, minHeight: 0, marginTop: 8, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-        {visible.length === 0 ? (
-          <div style={{ fontSize: 11.5, lineHeight: "18px", color: DIM, padding: "6px 6px" }}>No recent files</div>
-        ) : (
-          visible.map((it) => (
-            <div
-              key={it.path}
-              className="r770lf-row"
-              onClick={() => openFile(it.path)}
-              title={`${it.path}\nClick to open`}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 7,
-                height: 20.5,
-                minHeight: 20.5,
-                padding: "0 6px",
-                borderRadius: 8,
-                boxSizing: "border-box",
-                minWidth: 0,
-              }}
-            >
-              <span className="r770lf-name" style={{ flex: 1, minWidth: 0, fontSize: 11.5, lineHeight: "15px", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {it.name}
-              </span>
-              <span style={{ flex: "0 0 36px", textAlign: "right", fontSize: 10, lineHeight: "15px", color: META, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{it.ago}</span>
-              <button onClick={(e) => copyFile(e, it.path)} className={`r770lf-copy${copied === it.path ? " is-copied" : ""}`} title="Copy file — paste with ⌘V in Finder" style={copyBtn}>
-                {copied === it.path ? "Copied" : "Copy"}
-              </button>
-              <button onClick={(e) => revealFile(e, it.path)} className="r770lf-iconbtn" title="Reveal in Finder" style={iconBtn}>
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round">
-                  <path d="M1.8 4.7c0-.75.6-1.35 1.35-1.35h3.05l1.45 1.55h5.4c.75 0 1.35.6 1.35 1.35v5.4c0 .75-.6 1.35-1.35 1.35H3.15c-.75 0-1.35-.6-1.35-1.35z" />
-                </svg>
-              </button>
-            </div>
-          ))
-        )}
+      {/* 좌: 최근 저장 파일 · 우: 스크린샷 */}
+      <div style={{ position: "relative", zIndex: 1, flex: 1, minHeight: 0, marginTop: 8, display: "flex", alignItems: "stretch", gap: 8, overflow: "hidden" }}>
+        {renderCol("Files", fileRows, "No recent files")}
+        <div style={{ flex: "0 0 1px", background: "rgba(255,255,255,0.10)", margin: "1px 0" }} />
+        {renderCol("Screenshots", shotRows, "No screenshots")}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import { React, run } from "uebersicht";
    r770 — LIQUID / term   460 × 284   (top 568, left 24)
    WWDC25 Liquid Glass (macOS Tahoe · iOS 26) — Apple Spotlight / Apple Intelligence 감성
    캡슐 입력창 + 모드 필(자동 · 일정 · AI · 명령) + 결과 카드 목록
-   자연어 일정·투두 등록 · ?질문(Gemini) / ??질문(GPT) · 맥 제어 · shift/swap · 셸 명령
+   자연어 일정·투두 등록 · ?질문(Gemini) / ??질문(GPT) · 맥 제어 · shift/swap · 최근 스크린샷/파일 N개 복사 · 셸 명령
    로그 : /tmp/r770-term-log.jsonl · 데이터·동작은 tile-term.jsx 그대로 유지
    ══════════════════════════════════════════════════════════════════════ */
 
@@ -369,6 +369,186 @@ function parseSystemAction(raw) {
   }
 
   return null;
+}
+
+// 클립보드 복사: "최근 스크린샷 5개 복사해줘" · "스크린샷 복사" · "최근 파일 3개 복사" · "copy last 5 screenshots"
+function parseClipboardAction(raw) {
+  const s = String(raw || "").trim();
+  if (!s || /^[?？]/.test(s)) return null;
+  if (/^[$!/.~]/.test(s)) return null;
+  const firstTok = s.split(/\s+/)[0].toLowerCase();
+  if (["cp", "mv", "ls", "cd", "cat", "echo", "printf", "git", "curl", "open", "rm", "python", "python3", "node", "osascript", "pbcopy", "pbpaste", "find", "grep", "rg", "sed", "awk", "mkdir", "zip", "unzip", "tar"].indexOf(firstTok) >= 0) return null;
+  const isCopy = /(복사|복붙|클립보드)/.test(s) || /\bcopy\b/i.test(s);
+  if (!isCopy) return null;
+
+  let kind = "";
+  if (/(스크린\s*샷|스샷|스크린샷|screenshots?|screen\s*shots?|capture)/i.test(s)) kind = "shots";
+  else if (/(다운로드|downloads?|최근\s*파일|파일|문서|자료|\bfiles?\b)/i.test(s)) kind = "files";
+  if (!kind) return null;
+
+  let count = 0;
+  const mNum =
+    s.match(/(\d{1,3})\s*(?:개|장|항목)/) ||
+    s.match(/(\d{1,3})\s*(?:screenshots?|files?|images?)\b/i) ||
+    s.match(/(\d{1,3})\s+(?:recent|last|latest)\s+(?:files?|screenshots?|images?)/i) ||
+    s.match(/(?:last|recent|latest|최근)\s*(\d{1,3})(?!\d)/i);
+  if (mNum) count = parseInt(mNum[1], 10);
+  if (!count) {
+    const korMap = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
+    const mKor = s.match(/(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:개|장)/);
+    if (mKor) count = korMap[mKor[1]];
+  }
+  if (!count && /(전부|모두|전체|싹)/.test(s)) count = 20;
+  if (!count) count = 1;
+  count = Math.max(1, Math.min(20, count));
+  return {
+    kind,
+    count,
+    label: kind === "shots" ? `screenshots x${count}` : `files x${count}`,
+  };
+}
+
+function execClipboardAction(act) {
+  const py = `
+import json, os, sys, subprocess, glob
+
+kind = sys.argv[1] if len(sys.argv) > 1 else "shots"
+try:
+  want = int(sys.argv[2])
+except Exception:
+  want = 1
+want = max(1, min(20, want))
+
+IMG = ("png", "jpg", "jpeg", "heic", "tiff", "tif", "gif", "webp", "bmp")
+SHOT_PREFIX = ("스크린샷", "screenshot", "screen shot", "screen_shot")
+
+def is_shot_name(name):
+  low = name.lower()
+  ext = low.rsplit(".", 1)[-1] if "." in low else ""
+  return ext in IMG and low.startswith(SHOT_PREFIX)
+
+def collect(d, pred):
+  out = []
+  try:
+    entries = glob.glob(os.path.join(d, "*"))
+  except Exception:
+    return out
+  for p in entries:
+    name = os.path.basename(p)
+    if name.startswith(".") or name.endswith((".crdownload", ".download", ".part")):
+      continue
+    try:
+      if not os.path.isfile(p):
+        continue
+      if not pred(name):
+        continue
+      st = os.stat(p)
+    except Exception:
+      continue
+    out.append({"name": name, "path": p, "mtime": st.st_mtime})
+  out.sort(key=lambda x: x["mtime"], reverse=True)
+  return out
+
+if kind == "shots":
+  label = "screenshots"
+  dirs = []
+  try:
+    r = subprocess.run(["defaults", "read", "com.apple.screencapture", "location"], capture_output=True, text=True, timeout=3)
+    loc = (r.stdout or "").strip().strip(chr(34)).strip()
+    if loc:
+      loc = os.path.expanduser(loc)
+      if os.path.isdir(loc):
+        dirs.append(loc)
+  except Exception:
+    pass
+  desk = os.path.expanduser("~/Desktop")
+  if os.path.isdir(desk) and os.path.realpath(desk) not in [os.path.realpath(x) for x in dirs]:
+    dirs.append(desk)
+  pool = {}
+  for d in dirs:
+    for it in collect(d, is_shot_name):
+      pool[it["path"]] = it
+  items = sorted(pool.values(), key=lambda x: x["mtime"], reverse=True)
+else:
+  label = "files"
+  items = collect(os.path.expanduser("~/Downloads"), lambda n: not is_shot_name(n))
+
+picked = items[:want]
+if not picked:
+  print("EMPTY:" + label)
+  raise SystemExit(0)
+
+paths = [it["path"] for it in picked]
+names = [it["name"] for it in picked]
+mode = "files"
+ok = False
+
+if len(paths) == 1 and kind == "shots":
+  try:
+    r = subprocess.run(["osascript", "-e", "on run argv", "-e", "set p to (item 1 of argv) as text", "-e", "set the clipboard to (read (POSIX file p) as «class PNGf»)", "-e", "end run", paths[0]], capture_output=True, text=True)
+    if r.returncode == 0:
+      ok = True
+      mode = "png"
+  except Exception:
+    pass
+
+if not ok and len(paths) == 1:
+  try:
+    r = subprocess.run(["osascript", "-e", "on run argv", "-e", "set p to (item 1 of argv) as text", "-e", "set the clipboard to (POSIX file p)", "-e", "end run", paths[0]], capture_output=True, text=True)
+    if r.returncode == 0:
+      ok = True
+      mode = "file"
+  except Exception:
+    pass
+
+if not ok and len(paths) > 1:
+  jxa = """ObjC.import("AppKit");
+function run(argv) {
+  var pb = $.NSPasteboard.generalPasteboard;
+  pb.clearContents;
+  var urls = [];
+  for (var i = 0; i < argv.length; i++) {
+    urls.push($.NSURL.fileURLWithPath(argv[i]));
+  }
+  return pb.writeObjects($(urls)) ? "ok" : "fail";
+}"""
+  try:
+    r = subprocess.run(["osascript", "-l", "JavaScript", "-e", jxa] + paths, capture_output=True, text=True)
+    if (r.stdout or "").strip() == "ok":
+      ok = True
+      mode = "files"
+  except Exception:
+    pass
+
+if not ok:
+  print("ERR:clipboard write failed")
+  raise SystemExit(0)
+
+print("OK:" + json.dumps({"mode": mode, "count": len(paths), "names": names, "label": label, "found": len(items)}, ensure_ascii=True))
+`;
+  const cmd = `/usr/bin/python3 -c '${escSingle(py)}' '${act.kind}' '${act.count}' 2>&1`;
+  return Promise.resolve()
+    .then(() => run(cmd))
+    .then((res) => {
+      const out = runOut(res);
+      const lines = String(out).split(/\r?\n/);
+      for (const ln of lines) {
+        if (ln.indexOf("OK:") === 0) {
+          try {
+            const j = JSON.parse(ln.slice(3));
+            return { ok: true, mode: j.mode, count: j.count, names: j.names || [], label: j.label || "", found: j.found || 0 };
+          } catch (e) {}
+        }
+      }
+      for (const ln of lines) {
+        if (ln.indexOf("EMPTY:") === 0) {
+          return { ok: false, err: `no recent ${ln.slice(6).trim()} found` };
+        }
+      }
+      const errLn = lines.find((x) => x.indexOf("ERR:") === 0);
+      return { ok: false, err: errLn ? errLn.slice(4) : String(out).trim().slice(0, 120) || "clipboard copy failed" };
+    })
+    .catch((e) => ({ ok: false, err: String((e && e.message) || e) }));
 }
 
 function execShiftAction(act) {
@@ -1092,6 +1272,33 @@ print(out)
     setHistIdx(-1);
     setBusy(true);
     const t0 = Date.now();
+
+    // 클립보드 복사: "최근 스크린샷 5개 복사해줘" · "스크린샷 복사" · "최근 파일 3개 복사"
+    const clipAct = (mode === "auto" || mode === "sh") ? parseClipboardAction(raw) : null;
+    if (clipAct) {
+      pushLine({ tag: "❯", tagColor: CYAN, text: raw, textColor: STRONG });
+      await sleep(60);
+      pushLine({ tag: "[1/3]", tagColor: DIM, text: `scan.${clipAct.kind === "shots" ? "screenshots" : "files"}() -> recent ${clipAct.count}`, textColor: META });
+      const res = await execClipboardAction(clipAct);
+      const ms = Date.now() - t0;
+      if (res.ok) {
+        pushLine({ tag: "[2/3]", tagColor: DIM, text: `pbcopy.write(${res.mode} x${res.count}) -> clipboard ready`, textColor: WARN });
+        const shown = Math.min(res.names.length, 5);
+        for (let i = 0; i < shown; i++) {
+          pushLine({ tag: "│", tagColor: GREEN, text: `${i + 1}. ${res.names[i]}`, textColor: STRONG });
+          await sleep(18);
+        }
+        if (res.names.length > shown) {
+          pushLine({ tag: "│", tagColor: GREEN, text: `… and ${res.names.length - shown} more`, textColor: META });
+        }
+        pushLine({ tag: "[3/3]", tagColor: GREEN, text: `✓ copy.ok · ${res.count} ${clipAct.kind === "shots" ? "screenshots" : "files"} (${ms}ms)`, textColor: GREEN });
+      } else {
+        pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${res.err} (${ms}ms)`, textColor: ERR });
+      }
+      setBusy(false);
+      return;
+    }
+
     if (isEventMutateQuery(raw)) {
       pushLine({ tag: "❯", tagColor: CYAN, text: raw, textColor: STRONG });
       const res = await runEventMutate(raw);
@@ -1317,6 +1524,8 @@ print(out)
       return { kind: "ai", text: `${isGpt ? "gpt-4o-mini" : "gemini 2.5 + search"} · ${raw.replace(/^[?？]+\s*/, "")}` };
     }
     const sysAct = (mode === "auto" || mode === "sh") ? parseSystemAction(raw) : null;
+    const clipAct = (mode === "auto" || mode === "sh") ? parseClipboardAction(raw) : null;
+    if (clipAct) return { kind: "cmd", text: `Clipboard · ${clipAct.kind === "shots" ? "screenshots" : "files"} x${clipAct.count}` };
     if (isEventMutateQuery(raw)) return { kind: "cmd", text: `Calendar edit · ${raw}` };
     if (isAgendaQuery(raw)) return { kind: "ai", text: `Calendar · ${raw}` };
     if (sysAct) return { kind: "cmd", text: `System · ${sysAct.target} → ${sysAct.label}` };
@@ -1338,6 +1547,7 @@ print(out)
     { id: "sched", label: "Event", text: "tomorrow 3pm dentist", color: ACCENT },
     { id: "ask", label: "AI", text: "?Seoul weather today", color: GREEN },
     { id: "sh", label: "Shell", text: "volume 30%", color: WARN },
+    { id: "auto", label: "Copy", text: "copy last 5 screenshots", color: CYAN },
   ];
 
   const hasText = !!cmdText.trim();
