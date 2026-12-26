@@ -5,6 +5,7 @@ import { React, run } from "uebersicht";
    WWDC25 Liquid Glass (macOS Tahoe · iOS 26) — Apple Spotlight / Apple Intelligence 감성
    캡슐 입력창 + 모드 필(자동 · 일정 · AI · 명령) + 결과 카드 목록
    자연어 일정·투두 등록 · ?질문(Gemini) / ??질문(GPT) · 맥 제어 · shift/swap · 최근 스크린샷/파일 N개 복사 · 셸 명령
+   파일 이름 검색(Spotlight mdfind + 폴더 폴백) · 특정 파일 클립보드 복사 · Finder에서 위치 열기
    로그 : /tmp/r770-term-log.jsonl · 데이터·동작은 tile-term.jsx 그대로 유지
    ══════════════════════════════════════════════════════════════════════ */
 
@@ -386,6 +387,21 @@ function parseClipboardAction(raw) {
   else if (/(다운로드|downloads?|최근\s*파일|파일|문서|자료|\bfiles?\b)/i.test(s)) kind = "files";
   if (!kind) return null;
 
+  // "계약서 파일 복사해줘"·"스크린샷 2026-... .png 복사해줘"처럼 파일 이름이 들어가면 파일 검색 파서로 넘긴다.
+  // "최근 스크린샷 5개 복사해줘"·"최근 파일 3개 복사"·"copy last 5 screenshots" 같은 제네릭 요청만 여기서 처리한다.
+  const subject = s
+    .replace(/(스크린\s*샷|스샷|스크린샷|screenshots?|screen\s*shots?|capture)/gi, " ")
+    .replace(/(다운로드|downloads?|최근\s*파일|파일|문서|자료|\bfiles?\b|\bimages?\b|사진|이미지|항목)/gi, " ")
+    .replace(/(클립보드에|클립보드로|클립보드|복붙해\s*줘|복붙|복사해\s*줘|복사해|복사|\bcopy\b)/gi, " ")
+    .replace(/(\d{1,3})\s*(?:개|장|항목)/g, " ")
+    .replace(/(^|\s)\d{1,3}(?=\s|$)/g, " ")
+    .replace(/(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:개|장|항목)/g, " ")
+    .replace(/(최근|최신|방금|전부|모두|전체|싹|last|recent|latest|the|my|to|from|in|of|좀|제발|빨리)/gi, " ")
+    .replace(/[?？!.,~]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (subject) return null;
+
   let count = 0;
   const mNum =
     s.match(/(\d{1,3})\s*(?:개|장|항목)/) ||
@@ -547,6 +563,502 @@ print("OK:" + json.dumps({"mode": mode, "count": len(paths), "names": names, "la
       }
       const errLn = lines.find((x) => x.indexOf("ERR:") === 0);
       return { ok: false, err: errLn ? errLn.slice(4) : String(out).trim().slice(0, 120) || "clipboard copy failed" };
+    })
+    .catch((e) => ({ ok: false, err: String((e && e.message) || e) }));
+}
+
+// 파일 검색·복사·Finder 열기: "다낭 일정 찾아줘" · "사업자등록증.pdf 복사해줘" · "계약서 폴더 열어줘"
+function parseFileSearchAction(raw) {
+  const orig = String(raw || "").trim();
+  if (!orig || /^[?？]/.test(orig)) return null;
+  if (/^[$!/.~]/.test(orig)) return null;
+  const firstTok = orig.split(/\s+/)[0].toLowerCase();
+  const blocked = ["cp", "mv", "ls", "cd", "cat", "echo", "printf", "git", "gh", "curl", "wget", "brew", "open", "rm", "python", "python3", "node", "npm", "npx", "osascript", "pbcopy", "pbpaste", "grep", "rg", "sed", "awk", "mkdir", "zip", "unzip", "tar", "killall", "pkill", "ps", "top", "df", "du", "mdfind"];
+  if (blocked.indexOf(firstTok) >= 0) return null;
+  if (firstTok === "find" && (/^find\s+[-./~$]/.test(orig) || /\s-[a-zA-Z]/.test(orig))) return null;
+
+  const s = orig.replace(/[\s?？!~]+$/g, "").replace(/\.$/, "").trim();
+  let mode = "";
+  let body = "";
+  let m;
+
+  if ((m = s.match(/^(find|search|locate)\s+(.+)$/i))) {
+    mode = "find";
+    body = m[2];
+  } else if ((m = s.match(/^reveal\s+(.+)$/i))) {
+    mode = "reveal";
+    body = m[1];
+  } else if ((m = s.match(/^copy\s+(.+)$/i))) {
+    mode = "copy";
+    body = m[1];
+  }
+
+  if (!mode) {
+    if ((m = s.match(/^(.+?)\s*(?:폴더|위치|파인더|finder)\s*(?:를|로|에서)?\s*(?:열어\s*줘|열어\s*봐|열어|열기|보여\s*줘|보여줘|보여)$/i))) {
+      mode = "reveal";
+      body = m[1];
+    } else if ((m = s.match(/^(.+?)\s*(?:파인더|finder)\s*(?:열어\s*줘|열어|열기)$/i))) {
+      mode = "reveal";
+      body = m[1];
+    } else if ((m = s.match(/^(.+?)\s+위치$/))) {
+      mode = "reveal";
+      body = m[1];
+    } else if ((m = s.match(/^(.+?)\s*(?:파인더|finder)$/i))) {
+      mode = "reveal";
+      body = m[1];
+    } else if ((m = s.match(/^(.+?)\s*(?:클립보드에|클립보드로|클립보드)?\s*(?:복붙|복사)\s*(?:해\s*줘|해\s*봐|해|줘)?$/))) {
+      mode = "copy";
+      body = m[1];
+    } else if ((m = s.match(/^(.+?)\s+copy$/i))) {
+      mode = "copy";
+      body = m[1];
+    } else if ((m = s.match(/^(.+?)\s*(?:찾아\s*줘|찾아\s*봐|찾아|검색\s*해\s*줘|검색\s*해|검색)$/))) {
+      mode = "find";
+      body = m[1];
+    }
+  }
+  if (!mode) return null;
+
+  let count = 1;
+  if (mode === "copy") {
+    let c = 0;
+    let bm = body.match(/(\d{1,3})\s*(?:개|장|항목|files?)/i);
+    if (bm) { c = parseInt(bm[1], 10); body = body.replace(bm[0], " "); }
+    if (!c) {
+      const korMap = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
+      const km = body.match(/(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:개|장|항목)/);
+      if (km) { c = korMap[km[1]]; body = body.replace(km[0], " "); }
+    }
+    if (c) count = Math.max(1, Math.min(20, c));
+  }
+
+  let q = String(body || "")
+    .replace(/^[\s"'“”‘’]+|[\s"'“”‘’]+$/g, "")
+    .replace(/^(?:내\s*맥에서|내\s*맥\s*안에서|맥에서|맥\s*안에서|맥\s*전체에서|맥\s*전체|컴퓨터에서|여기서|다운로드에서|바탕화면에서|데스크탑에서|on\s+my\s+mac|from\s+my\s+mac)\s+/i, "")
+    .replace(/^(?:좀|제발|빨리|최근|최신|방금)\s+/g, "")
+    .trim();
+  const FILLERS = new Set(["파일", "문서", "사진", "이미지", "pdf", "이거", "그거", "좀", "제발", "빨리", "파일명", "filename", "file", "files", "document", "documents", "image", "images", "photo", "photos", "있는", "들어있는", "a", "an", "the", "my"]);
+  let toks = q
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((t) => {
+      if (!FILLERS.has(t.toLowerCase()) && !/\./.test(t) && t.length >= 2 && /(을|를|은|는)$/.test(t)) return t.replace(/(을|를|은|는)$/, "");
+      return t;
+    })
+    .filter(Boolean);
+  let tail = toks.length;
+  while (tail > 1 && FILLERS.has(toks[tail - 1].toLowerCase())) tail--;
+  let head = 0;
+  while (head < tail - 1 && FILLERS.has(toks[head].toLowerCase())) head++;
+  let kept = toks.slice(head, tail);
+  if (!kept.length) kept = toks; // "사진 찾아줘"·"pdf 찾아줘"처럼 검색어 자체가 접미사인 경우는 그대로 검색
+  const query = kept.join(" ").trim();
+  if (!query || query.length > 80) return null;
+
+  return { mode, query, count };
+}
+
+// 검색 결과/복사/Finder 열기 실행 (macOS python3)
+function execFileAction(act) {
+  const py = `
+import json, os, subprocess, sys, time, unicodedata
+
+mode = sys.argv[1] if len(sys.argv) > 1 else "find"
+query = sys.argv[2] if len(sys.argv) > 2 else ""
+try:
+    want = int(sys.argv[3])
+except Exception:
+    want = 1
+want = max(1, min(20, want))
+LIMIT = 8
+IMG = ("png", "jpg", "jpeg", "heic", "tiff", "tif", "gif", "webp", "bmp")
+SHOT_PREFIX = ("스크린샷", "screenshot", "screen shot", "screen_shot", "화면 기록")
+BS = chr(92)
+DQ = chr(34)
+
+def nfc(s):
+    try:
+        return unicodedata.normalize("NFC", s or "")
+    except Exception:
+        return s or ""
+
+q = nfc(query).strip()
+terms = [nfc(t) for t in q.split() if t.strip()]
+if not terms:
+    print("EMPTY:empty query")
+    raise SystemExit(0)
+
+HOME = os.path.expanduser("~").rstrip(os.sep)
+HOME_REAL = os.path.realpath(HOME)
+TERMS_CF = [t.casefold() for t in terms]
+
+def excluded(p):
+    if not p:
+        return True
+    name = os.path.basename(p)
+    if not name or name.startswith("."):
+        return True
+    if name.endswith((".crdownload", ".download", ".part", ".tmp")):
+        return True
+    try:
+        rp = os.path.realpath(p)
+    except Exception:
+        rp = p
+    if rp == HOME_REAL or not rp.startswith(HOME_REAL + os.sep):
+        return True
+    rel = rp[len(HOME_REAL) + 1:]
+    parts = rel.split(os.sep)
+    for pt in parts[:-1]:
+        if pt.startswith(".") or pt in ("Library", "node_modules", "__pycache__", "Caches", "site-packages"):
+            return True
+    return False
+
+def matches_all(name):
+    nm = nfc(name).casefold()
+    for t in TERMS_CF:
+        if t not in nm:
+            return False
+    return True
+
+def spotlight():
+    conds = []
+    for t in terms:
+        esc = t.replace(BS, BS + BS).replace(DQ, BS + DQ)
+        conds.append('kMDItemFSName == "*' + esc + '*"cd')
+    mdq = " && ".join(conds)
+    try:
+        r = subprocess.run(["mdfind", "-onlyin", HOME, mdq], capture_output=True, text=True, timeout=6)
+        lines = (r.stdout or "").splitlines()
+    except Exception:
+        lines = []
+    out = []
+    for p in lines[:4000]:
+        p = p.strip()
+        if not p or excluded(p):
+            continue
+        try:
+            if not os.path.isfile(p):
+                continue
+            st = os.stat(p)
+        except Exception:
+            continue
+        name = nfc(os.path.basename(p))
+        if not matches_all(name):
+            continue
+        out.append({"name": name, "path": p, "mtime": st.st_mtime})
+    return out
+
+def scan_dir(root, max_depth=3, budget=2.0):
+    out = []
+    if not os.path.isdir(root):
+        return out
+    base = root.rstrip(os.sep).count(os.sep)
+    t0 = time.time()
+    seen = 0
+    for dp, dn, fn in os.walk(root, followlinks=False):
+        depth = dp.rstrip(os.sep).count(os.sep) - base
+        if depth >= max_depth:
+            dn[:] = []
+        dn[:] = [d for d in dn if not d.startswith(".") and d not in ("node_modules", "__pycache__", "Caches", "Library")]
+        if time.time() - t0 > budget or seen > 40000:
+            break
+        for f in fn:
+            if f.startswith("."):
+                continue
+            seen += 1
+            name = nfc(f)
+            if not matches_all(name):
+                continue
+            p = os.path.join(dp, f)
+            try:
+                if not os.path.isfile(p):
+                    continue
+                st = os.stat(p)
+            except Exception:
+                continue
+            out.append({"name": name, "path": p, "mtime": st.st_mtime})
+    return out
+
+primary = spotlight()
+found = {}
+for it in primary:
+    found[os.path.realpath(it["path"])] = it
+source = "spotlight" if found else ""
+if len(found) < LIMIT:
+    fb = []
+    for sub in ("Downloads", "Desktop", "Documents"):
+        fb.extend(scan_dir(os.path.join(HOME, sub), 3))
+    added = 0
+    for it in fb:
+        rp = os.path.realpath(it["path"])
+        if rp not in found:
+            found[rp] = it
+            added += 1
+    if added:
+        source = (source + "+fallback") if source else "fallback"
+
+def score(it):
+    nm = nfc(it["name"]).casefold()
+    stem, ext = os.path.splitext(nm)
+    ql = q.casefold()
+    qext = os.path.splitext(ql)[1]
+    qbase = ql[:-len(qext)] if qext else ql
+    flat = nm.replace("_", " ").replace("-", " ")
+    flatq = ql.replace("_", " ").replace("-", " ")
+    sc = 0
+    if nm == ql:
+        sc += 100
+    if stem == ql or (qbase and stem == qbase):
+        sc += 90
+    if nm.startswith(ql) or (qbase and stem.startswith(qbase)) or (flatq and flat.startswith(flatq)):
+        sc += 50
+    if ql in nm or (flatq and flatq in flat):
+        sc += 25
+    if qext and nm.endswith(qext):
+        sc += 15
+    for t in TERMS_CF:
+        if nm.startswith(t) or stem.startswith(t):
+            sc += 8
+        elif t in nm:
+            sc += 4
+    return sc
+
+items = list(found.values())
+items.sort(key=lambda it: (score(it), it["mtime"]), reverse=True)
+
+def short_dir(p):
+    d = os.path.dirname(p)
+    if d == HOME:
+        return "~"
+    if d.startswith(HOME + os.sep):
+        return "~" + d[len(HOME):]
+    return d
+
+def ago_str(ts):
+    d = max(0, time.time() - ts)
+    if d < 60:
+        return "now"
+    if d < 3600:
+        return str(int(d // 60)) + "m"
+    if d < 86400:
+        return str(int(d // 3600)) + "h"
+    if d < 86400 * 7:
+        return str(int(d // 86400)) + "d"
+    return time.strftime("%m/%d", time.localtime(ts))
+
+def finish(it):
+    name = it["name"]
+    low = name.casefold()
+    ext = low.rsplit(".", 1)[-1] if "." in low else ""
+    return {
+        "name": name,
+        "path": it["path"],
+        "dir": short_dir(it["path"]),
+        "ago": ago_str(it["mtime"]),
+        "date": time.strftime("%Y-%m-%d", time.localtime(it["mtime"])),
+        "img": ext in IMG,
+        "shot": low.startswith(SHOT_PREFIX),
+    }
+
+if mode == "find":
+    out_items = [finish(it) for it in items[:LIMIT]]
+    if not out_items:
+        print("EMPTY:no files matched")
+        raise SystemExit(0)
+    print("OK:" + json.dumps({"mode": "find", "query": q, "count": len(out_items), "total": len(items), "source": source, "items": out_items}, ensure_ascii=True))
+    raise SystemExit(0)
+
+if mode == "reveal":
+    if not items:
+        print("EMPTY:no files matched")
+        raise SystemExit(0)
+    target = finish(items[0])
+    try:
+        r = subprocess.run(["open", "-R", target["path"]], capture_output=True, text=True, timeout=6)
+        if r.returncode != 0:
+            print("ERR:" + (((r.stderr or "").strip() or "open -R failed")[:120]))
+            raise SystemExit(0)
+    except SystemExit:
+        raise
+    except Exception as ex:
+        print("ERR:" + str(ex)[:120])
+        raise SystemExit(0)
+    print("OK:" + json.dumps({"mode": "reveal", "match": target, "found": len(items), "source": source}, ensure_ascii=True))
+    raise SystemExit(0)
+
+if mode == "copy":
+    if not items:
+        print("EMPTY:no files matched")
+        raise SystemExit(0)
+    picked = [finish(it) for it in items[:want]]
+    paths = [x["path"] for x in picked]
+    ok = False
+    clip = "none"
+    if len(paths) == 1 and picked[0]["img"]:
+        try:
+            r = subprocess.run(["osascript", "-e", "on run argv", "-e", "set p to (item 1 of argv) as text", "-e", "set the clipboard to (read (POSIX file p) as «class PNGf»)", "-e", "end run", paths[0]], capture_output=True, text=True)
+            if r.returncode == 0:
+                ok = True
+                clip = "png"
+        except Exception:
+            pass
+    if not ok and len(paths) == 1:
+        try:
+            r = subprocess.run(["osascript", "-e", "on run argv", "-e", "set p to (item 1 of argv) as text", "-e", "set the clipboard to (POSIX file p)", "-e", "end run", paths[0]], capture_output=True, text=True)
+            if r.returncode == 0:
+                ok = True
+                clip = "file"
+        except Exception:
+            pass
+    if not ok and len(paths) > 1:
+        jxa = """ObjC.import("AppKit");
+function run(argv) {
+  var pb = $.NSPasteboard.generalPasteboard;
+  pb.clearContents;
+  var urls = [];
+  for (var i = 0; i < argv.length; i++) {
+    urls.push($.NSURL.fileURLWithPath(argv[i]));
+  }
+  return pb.writeObjects($(urls)) ? "ok" : "fail";
+}"""
+        try:
+            r = subprocess.run(["osascript", "-l", "JavaScript", "-e", jxa] + paths, capture_output=True, text=True)
+            if (r.stdout or "").strip() == "ok":
+                ok = True
+                clip = "files"
+        except Exception:
+            pass
+    if not ok:
+        print("ERR:clipboard write failed")
+        raise SystemExit(0)
+    print("OK:" + json.dumps({"mode": "copy", "clip": clip, "count": len(paths), "names": [x["name"] for x in picked], "items": picked, "found": len(items), "source": source}, ensure_ascii=True))
+    raise SystemExit(0)
+
+print("ERR:unknown mode")
+`;
+  const cmd = `/usr/bin/python3 -c '${escSingle(py)}' '${escSingle(act.mode)}' '${escSingle(act.query)}' '${act.count || 1}' 2>&1`;
+  return Promise.resolve()
+    .then(() => run(cmd))
+    .then((res) => {
+      const out = runOut(res);
+      const lines = String(out).split(/\r?\n/);
+      for (const ln of lines) {
+        if (ln.indexOf("OK:") === 0) {
+          try {
+            const j = JSON.parse(ln.slice(3));
+            j.ok = true;
+            if (!j.items) j.items = [];
+            return j;
+          } catch (e) {}
+        }
+      }
+      for (const ln of lines) {
+        if (ln.indexOf("EMPTY:") === 0) {
+          return { ok: false, empty: true, err: `no files matched "${act.query}"` };
+        }
+      }
+      const errLn = lines.find((x) => x.indexOf("ERR:") === 0);
+      return { ok: false, err: errLn ? errLn.slice(4) : String(out).trim().slice(0, 120) || "file search failed" };
+    })
+    .catch((e) => ({ ok: false, err: String((e && e.message) || e) }));
+}
+
+// 검색 결과 행 클릭 시 한 파일 클립보드 복사 (스크린샷/이미지 1개 → PNGf+폴백, 파일 1개 → POSIX file, 2개 이상 → JXA NSURL)
+function copyFilePaths(paths, imageFirst) {
+  const py = `
+import json, subprocess, sys
+
+flag = sys.argv[1] if len(sys.argv) > 1 else "file"
+paths = [p for p in sys.argv[2:] if p]
+if not paths:
+    print("ERR:no path")
+    raise SystemExit(0)
+ok = False
+clip = "none"
+if len(paths) == 1 and flag == "img":
+    try:
+        r = subprocess.run(["osascript", "-e", "on run argv", "-e", "set p to (item 1 of argv) as text", "-e", "set the clipboard to (read (POSIX file p) as «class PNGf»)", "-e", "end run", paths[0]], capture_output=True, text=True)
+        if r.returncode == 0:
+            ok = True
+            clip = "png"
+    except Exception:
+        pass
+if not ok and len(paths) == 1:
+    try:
+        r = subprocess.run(["osascript", "-e", "on run argv", "-e", "set p to (item 1 of argv) as text", "-e", "set the clipboard to (POSIX file p)", "-e", "end run", paths[0]], capture_output=True, text=True)
+        if r.returncode == 0:
+            ok = True
+            clip = "file"
+    except Exception:
+        pass
+if not ok and len(paths) > 1:
+    jxa = """ObjC.import("AppKit");
+function run(argv) {
+  var pb = $.NSPasteboard.generalPasteboard;
+  pb.clearContents;
+  var urls = [];
+  for (var i = 0; i < argv.length; i++) {
+    urls.push($.NSURL.fileURLWithPath(argv[i]));
+  }
+  return pb.writeObjects($(urls)) ? "ok" : "fail";
+}"""
+    try:
+        r = subprocess.run(["osascript", "-l", "JavaScript", "-e", jxa] + paths, capture_output=True, text=True)
+        if (r.stdout or "").strip() == "ok":
+            ok = True
+            clip = "files"
+    except Exception:
+        pass
+if not ok:
+    print("ERR:clipboard write failed")
+    raise SystemExit(0)
+print("OK:" + json.dumps({"mode": clip, "count": len(paths)}, ensure_ascii=True))
+`;
+  const argPaths = (paths || []).map((p) => `'${escSingle(p)}'`).join(" ");
+  const cmd = `/usr/bin/python3 -c '${escSingle(py)}' '${imageFirst ? "img" : "file"}' ${argPaths} 2>&1`;
+  return Promise.resolve()
+    .then(() => run(cmd))
+    .then((res) => {
+      const out = runOut(res);
+      const lines = String(out).split(/\r?\n/);
+      for (const ln of lines) {
+        if (ln.indexOf("OK:") === 0) {
+          try {
+            const j = JSON.parse(ln.slice(3));
+            return { ok: true, mode: j.mode, count: j.count };
+          } catch (e) {}
+        }
+      }
+      const errLn = lines.find((x) => x.indexOf("ERR:") === 0);
+      return { ok: false, err: errLn ? errLn.slice(4) : String(out).trim().slice(0, 120) || "clipboard copy failed" };
+    })
+    .catch((e) => ({ ok: false, err: String((e && e.message) || e) }));
+}
+
+// 검색 결과 행의 폴더 아이콘 → Finder에서 해당 파일 선택된 상태로 열기
+function revealFilePath(path) {
+  const py = `
+import subprocess, sys
+p = sys.argv[1] if len(sys.argv) > 1 else ""
+if not p:
+    print("ERR:no path")
+    raise SystemExit(0)
+try:
+    r = subprocess.run(["open", "-R", p], capture_output=True, text=True, timeout=6)
+    if r.returncode == 0:
+        print("OK:revealed")
+    else:
+        print("ERR:" + (((r.stderr or "").strip() or "open -R failed")[:120]))
+except Exception as ex:
+    print("ERR:" + str(ex)[:120])
+`;
+  const cmd = `/usr/bin/python3 -c '${escSingle(py)}' '${escSingle(path)}' 2>&1`;
+  return Promise.resolve()
+    .then(() => run(cmd))
+    .then((res) => {
+      const out = runOut(res).trim();
+      if (out.indexOf("OK:") === 0) return { ok: true };
+      return { ok: false, err: out.replace(/^ERR:/, "").trim() || "reveal failed" };
     })
     .catch((e) => ({ ok: false, err: String((e && e.message) || e) }));
 }
@@ -909,12 +1421,22 @@ const TileTerm = (props) => {
   const [histIdx, setHistIdx] = React.useState(-1);
   const inputRef = React.useRef(null);
   const bodyRef = React.useRef(null);
+  const [resFlash, setResFlash] = React.useState({});
+  const resTimers = React.useRef({});
+  const resClickTimer = React.useRef(null);
 
   React.useEffect(() => {
     if (!syncFlash) return;
     const t = setTimeout(() => setSyncFlash(false), 320);
     return () => clearTimeout(t);
   }, [syncFlash]);
+
+  React.useEffect(() => {
+    return () => {
+      Object.keys(resTimers.current).forEach((k) => clearTimeout(resTimers.current[k]));
+      if (resClickTimer.current) clearTimeout(resClickTimer.current);
+    };
+  }, []);
 
   const term = React.useMemo(() => parseTerm(props.output), [props.output]);
 
@@ -1257,6 +1779,66 @@ print(out)
   }
 };
 
+  const flashRes = (path, kind) => {
+    if (!path) return;
+    setResFlash((prev) => ({ ...prev, [path]: kind }));
+    if (resTimers.current[path]) clearTimeout(resTimers.current[path]);
+    resTimers.current[path] = setTimeout(() => {
+      setResFlash((prev) => {
+        if (!prev[path]) return prev;
+        const next = { ...prev };
+        delete next[path];
+        return next;
+      });
+    }, 1700);
+  };
+
+  const copyResLine = async (ln) => {
+    if (!ln || !ln.path) return;
+    const r = await copyFilePaths([ln.path], !!ln.img);
+    flashRes(ln.path, r.ok ? "copied" : "err");
+  };
+
+  const revealResLine = async (ln) => {
+    if (!ln || !ln.path) return;
+    const r = await revealFilePath(ln.path);
+    flashRes(ln.path, r.ok ? "revealed" : "err");
+  };
+
+  const openResLine = (ln) => {
+    if (!ln || !ln.path) return;
+    try {
+      Promise.resolve().then(() => run(`open '${escSingle(ln.path)}' 2>/dev/null`)).catch(() => {});
+    } catch (e) {}
+  };
+
+  const handleResClick = (e, ln) => {
+    e.stopPropagation();
+    if (resClickTimer.current) clearTimeout(resClickTimer.current);
+    resClickTimer.current = setTimeout(() => {
+      resClickTimer.current = null;
+      copyResLine(ln);
+    }, 220);
+  };
+
+  const handleResDoubleClick = (e, ln) => {
+    e.stopPropagation();
+    if (resClickTimer.current) {
+      clearTimeout(resClickTimer.current);
+      resClickTimer.current = null;
+    }
+    openResLine(ln);
+  };
+
+  const handleResReveal = (e, ln) => {
+    e.stopPropagation();
+    if (resClickTimer.current) {
+      clearTimeout(resClickTimer.current);
+      resClickTimer.current = null;
+    }
+    revealResLine(ln);
+  };
+
   const runInput = async () => {
     const raw = cmdText.trim();
     if (!raw || busy) return;
@@ -1294,6 +1876,64 @@ print(out)
         pushLine({ tag: "[3/3]", tagColor: GREEN, text: `✓ copy.ok · ${res.count} ${clipAct.kind === "shots" ? "screenshots" : "files"} (${ms}ms)`, textColor: GREEN });
       } else {
         pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${res.err} (${ms}ms)`, textColor: ERR });
+      }
+      setBusy(false);
+      return;
+    }
+
+    // 파일 검색 · 특정 파일 복사 · Finder 위치 열기: "다낭 일정 찾아줘" · "사업자등록증.pdf 복사해줘" · "계약서 폴더 열어줘"
+    const fileAct = (mode === "auto" || mode === "sh") ? parseFileSearchAction(raw) : null;
+    if (fileAct) {
+      pushLine({ tag: "❯", tagColor: CYAN, text: raw, textColor: STRONG });
+      await sleep(60);
+      pushLine({ tag: "[1/3]", tagColor: DIM, text: `spotlight.find("${fileAct.query}") -> scanning...`, textColor: META });
+      const res = await execFileAction(fileAct);
+      const ms = Date.now() - t0;
+      const missMsg = res && res.empty ? `no files matched "${fileAct.query}"` : (res && res.err) || "file action failed";
+      if (fileAct.mode === "find") {
+        if (res.ok && res.items.length) {
+          pushLine({ tag: "[2/3]", tagColor: DIM, text: `mdfind -> ${res.count} match${res.count === 1 ? "" : "es"}${res.source ? " · " + res.source : ""}`, textColor: WARN });
+          for (const it of res.items.slice(0, 8)) {
+            pushLine({ tag: "RES", tagColor: CYAN, text: it.name, name: it.name, path: it.path, dir: it.dir, ago: it.ago, img: !!it.img, shot: !!it.shot });
+            await sleep(18);
+          }
+          pushLine({ tag: "[3/3]", tagColor: GREEN, text: `✓ find.ok · ${res.count} files (${ms}ms) · click copy · hover folder`, textColor: GREEN });
+        } else {
+          pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${missMsg} (${ms}ms)`, textColor: ERR });
+        }
+        setBusy(false);
+        return;
+      }
+      if (fileAct.mode === "copy") {
+        if (res.ok) {
+          pushLine({ tag: "[2/3]", tagColor: DIM, text: `pbcopy.write(${res.clip} x${res.count}) -> clipboard ready`, textColor: WARN });
+          const names = res.names || [];
+          const shown = Math.min(names.length, 5);
+          for (let i = 0; i < shown; i++) {
+            pushLine({ tag: "│", tagColor: GREEN, text: `${i + 1}. ${names[i]}`, textColor: STRONG });
+            await sleep(18);
+          }
+          if (names.length > shown) {
+            pushLine({ tag: "│", tagColor: GREEN, text: `… and ${names.length - shown} more`, textColor: META });
+          }
+          pushLine({ tag: "[3/3]", tagColor: GREEN, text: `✓ copy.ok · ${res.count} file${res.count === 1 ? "" : "s"} (${ms}ms)`, textColor: GREEN });
+        } else {
+          pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${missMsg} (${ms}ms)`, textColor: ERR });
+        }
+        setBusy(false);
+        return;
+      }
+      if (fileAct.mode === "reveal") {
+        if (res.ok && res.match) {
+          const mt = res.match;
+          pushLine({ tag: "[2/3]", tagColor: DIM, text: `finder.reveal("${mt.name}") -> open -R`, textColor: WARN });
+          pushLine({ tag: "│", tagColor: GREEN, text: `${mt.name}  ·  ${mt.dir}`, textColor: STRONG });
+          pushLine({ tag: "[3/3]", tagColor: GREEN, text: `✓ reveal.ok (${ms}ms)`, textColor: GREEN });
+        } else {
+          pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${missMsg} (${ms}ms)`, textColor: ERR });
+        }
+        setBusy(false);
+        return;
       }
       setBusy(false);
       return;
@@ -1526,6 +2166,12 @@ print(out)
     const sysAct = (mode === "auto" || mode === "sh") ? parseSystemAction(raw) : null;
     const clipAct = (mode === "auto" || mode === "sh") ? parseClipboardAction(raw) : null;
     if (clipAct) return { kind: "cmd", text: `Clipboard · ${clipAct.kind === "shots" ? "screenshots" : "files"} x${clipAct.count}` };
+    const fileAct = (mode === "auto" || mode === "sh") ? parseFileSearchAction(raw) : null;
+    if (fileAct) {
+      if (fileAct.mode === "find") return { kind: "cmd", text: `Search · "${fileAct.query}"` };
+      if (fileAct.mode === "copy") return { kind: "cmd", text: `${fileAct.count > 1 ? `Copy x${fileAct.count}` : "Copy file"} · "${fileAct.query}"` };
+      return { kind: "cmd", text: `Reveal · "${fileAct.query}"` };
+    }
     if (isEventMutateQuery(raw)) return { kind: "cmd", text: `Calendar edit · ${raw}` };
     if (isAgendaQuery(raw)) return { kind: "ai", text: `Calendar · ${raw}` };
     if (sysAct) return { kind: "cmd", text: `System · ${sysAct.target} → ${sysAct.label}` };
@@ -1607,6 +2253,27 @@ print(out)
         .r770lt-sync:active { transform: scale(0.94); }
         .r770lt-host:hover { color: rgba(235,235,245,0.82) !important; }
         .r770lt-spin { animation: r770lt-rot 0.9s linear infinite; }
+        .r770lt-res { transition: background 120ms ease; }
+        .r770lt-res:hover { background: rgba(255,255,255,0.09); }
+        .r770lt-reshit { cursor: pointer; }
+        .r770lt-res:hover .r770lt-resname { color: #FFFFFF !important; }
+        .r770lt-res .r770lt-resinfo { opacity: 1; transition: opacity 120ms ease; }
+        .r770lt-res .r770lt-rescopied { opacity: 0; transition: opacity 120ms ease; }
+        .r770lt-res .r770lt-resbtn { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+        .r770lt-res:hover .r770lt-resinfo { opacity: 0; }
+        .r770lt-res:hover .r770lt-resbtn { opacity: 1; pointer-events: auto; }
+        .r770lt-res.is-copied { background: rgba(48,209,88,0.16) !important; }
+        .r770lt-res.is-copied .r770lt-resinfo { opacity: 0 !important; }
+        .r770lt-res.is-copied .r770lt-resbtn { opacity: 0 !important; pointer-events: none !important; }
+        .r770lt-res.is-copied .r770lt-rescopied { opacity: 1 !important; }
+        .r770lt-res.is-copied .r770lt-resname { color: #30D158 !important; }
+        .r770lt-res.is-copied .r770lt-resicon { color: #30D158 !important; }
+        .r770lt-res.is-err { background: rgba(255,69,58,0.18) !important; }
+        .r770lt-res.is-err .r770lt-resinfo { opacity: 0 !important; }
+        .r770lt-res.is-err .r770lt-resbtn { opacity: 0 !important; pointer-events: none !important; }
+        .r770lt-res.is-err .r770lt-rescopied { opacity: 1 !important; }
+        .r770lt-res.is-err .r770lt-resname { color: #FF453A !important; }
+        .r770lt-resbtn:hover { color: #FFFFFF !important; background: rgba(255,255,255,0.16) !important; }
       `}</style>
 
       {/* liquid sheen */}
@@ -1700,6 +2367,49 @@ print(out)
                     >
                       {txt}
                     </div>
+                  </div>
+                );
+              }
+              if (tag === "RES") {
+                const rpath = String(ln.path || "");
+                const flash = resFlash[rpath] || "";
+                const cls = `r770lt-res${flash === "copied" || flash === "revealed" ? " is-copied" : ""}${flash === "err" ? " is-err" : ""}`;
+                const flashLabel = flash === "err" ? "Failed" : flash === "revealed" ? "Finder" : "Copied";
+                return (
+                  <div
+                    key={`${idx}-r`}
+                    className={cls}
+                    title={`${rpath}\nClick to copy · Double-click to open · Folder: reveal in Finder`}
+                    onClick={(e) => handleResClick(e, ln)}
+                    onDoubleClick={(e) => handleResDoubleClick(e, ln)}
+                    style={{ display: "flex", alignItems: "center", gap: 6, height: 22, minHeight: 22, padding: "0 4px", borderRadius: 7, boxSizing: "border-box", minWidth: 0, overflow: "hidden" }}
+                  >
+                    <span className="r770lt-reshit" style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, height: "100%" }}>
+                      <span className="r770lt-resicon" style={{ flex: "0 0 12px", display: "inline-flex", color: CYAN }}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                          <path d="M14 3v5h5" />
+                        </svg>
+                      </span>
+                      <span className="r770lt-resname" style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: "16px", fontWeight: 500, letterSpacing: "-0.01em", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{txt}</span>
+                    </span>
+                    <span style={{ position: "relative", flex: "0 0 150px", width: 150, height: 18, display: "inline-flex", alignItems: "center", justifyContent: "flex-end" }}>
+                      <span className="r770lt-resinfo" style={{ position: "absolute", right: 1, top: "50%", transform: "translateY(-50%)", maxWidth: 150, fontSize: 9.5, lineHeight: "15px", color: META, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {ln.dir}{ln.ago ? ` · ${ln.ago}` : ""}
+                      </span>
+                      <span className="r770lt-rescopied" style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", fontSize: 9.5, lineHeight: "15px", fontWeight: 700, color: flash === "err" ? ERR : GREEN, whiteSpace: "nowrap" }}>{flashLabel}</span>
+                      <button
+                        className="r770lt-resbtn"
+                        onClick={(e) => handleResReveal(e, ln)}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                        title="Reveal in Finder"
+                        style={{ width: 22, height: 17, padding: 0, border: "none", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", color: "rgba(235,235,245,0.62)", cursor: "pointer", outline: "none" }}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round">
+                          <path d="M1.8 4.7c0-.75.6-1.35 1.35-1.35h3.05l1.45 1.55h5.4c.75 0 1.35.6 1.35 1.35v5.4c0 .75-.6 1.35-1.35 1.35H3.15c-.75 0-1.35-.6-1.35-1.35z" />
+                        </svg>
+                      </button>
+                    </span>
                   </div>
                 );
               }
