@@ -171,26 +171,40 @@ function classifyIntent(raw, mode) {
   return "unmatched";
 }
 
-/* ── live ambient telemetry — 실제 맥 지표를 3.5초마다 읽어 한 줄씩 타자기(28–55ms/char)로 찍고, 블록 안 자식 줄은 350–650ms·블록 사이는 900–1800ms 쉬어 흘려보내는 터미널 로그 ── */
-const AMBIENT_INTERVAL = 3500;
+/* ── live ambient telemetry — 실제 맥 지표·배터리·와이파이·다음 일정·근무표를 4초마다 읽어,
+      `$ ...` 프롬프트 줄은 한 글자씩 타이핑(38–68ms/char, 공백 18–34ms) → 엔터 비트(280–450ms) →
+      결과 줄은 글자 타자 없이 110–260ms 간격으로 촤르륵 캐스케이드 → 블록이 끝나면 1.8–3.0초 쉬는 하이브리드 터미널 로그 ── */
+const AMBIENT_INTERVAL = 4000;
 const AMBIENT_MAX = 40;
 const STREAM_MAX = 76;
-/* 타자기 페이싱 */
-const AMB_TYPE_CHAR_MIN = 28;
-const AMB_TYPE_CHAR_MAX = 55;
-const AMB_TYPE_SPACE_MIN = 14;
-const AMB_TYPE_SPACE_MAX = 28;
-const AMB_TYPE_CRISP_MIN = 16;   // `$` 프롬프트 명령줄은 살짝 더 또렷하게
-const AMB_TYPE_CRISP_MAX = 28;
-const AMB_TYPE_CRISP_SPACE_MIN = 9;
-const AMB_TYPE_CRISP_SPACE_MAX = 17;
-const AMB_TYPE_START_DELAY = 40;
+const AMB_MAX_COLS = 54;            // 한 줄 최대 표시 폭(반각 1칸, 한글 2칸)
+/* 하이브리드 타이핑·캐스케이드 페이싱 */
+const AMB_TYPE_CHAR_MIN = 40;       // 일반 타이핑 글자당 ms
+const AMB_TYPE_CHAR_MAX = 78;
+const AMB_TYPE_SPACE_MIN = 20;
+const AMB_TYPE_SPACE_MAX = 36;
+const AMB_TYPE_CRISP_MIN = 38;      // `$` 프롬프트 명령줄 — 또렷하게 한 글자씩
+const AMB_TYPE_CRISP_MAX = 68;
+const AMB_TYPE_CRISP_SPACE_MIN = 18;
+const AMB_TYPE_CRISP_SPACE_MAX = 34;
+const AMB_TYPE_START_DELAY = 50;
+const AMB_ENTER_BEAT_MIN = 280;     // `$ ...` 타이핑 끝 → 엔터 치고 결과가 나오기까지의 짧은 비트
+const AMB_ENTER_BEAT_MAX = 450;
+const AMB_OUT_LINE_MIN = 110;       // 결과 줄 캐스케이드 간격(타자 없이 한 줄씩 촤르륵)
+const AMB_OUT_LINE_MAX = 260;
+const AMB_CHUNK_MIN = 5;            // 진행바·배터리 바 줄은 5–9글자 덩어리로 빠르게
+const AMB_CHUNK_MAX = 9;
+const AMB_CHUNK_MS_MIN = 18;
+const AMB_CHUNK_MS_MAX = 32;
+const AMB_BLOCK_PAUSE_MIN = 1800;   // 블록이 끝나고 다음 `$ ...` 까지의 숨 고르기
+const AMB_BLOCK_PAUSE_MAX = 3000;
+const AMBIENT_PAUSE_MS = 5 * 60 * 1000;  // 사용자 명령을 보내면 앰비언트를 5분간 조용히 멈춤
 
 const AMBIENT_CMD = `/usr/bin/python3 - <<'R770PY'
-import os, subprocess
-def _out(args):
+import os, subprocess, json, time, datetime
+def _out(args, to=3):
     try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=3).stdout
+        return subprocess.run(args, capture_output=True, text=True, timeout=to).stdout
     except Exception:
         return ""
 sysv = _out(["sysctl", "-n", "hw.ncpu", "hw.memsize", "vm.loadavg", "kern.boottime"]).splitlines()
@@ -261,11 +275,272 @@ print("MEM|%d|%d|%d|%d|%d|%d|%d" % (mem["pagesize"], mem["active"], mem["wired"]
 print("DISK|%d|%d" % (disk_total, disk_free))
 for row in rows:
     print("P|%d|%.1f|%d" % row)
+# ── battery: pmset -g batt ──
+try:
+    pb = _out(["pmset", "-g", "batt"], 2)
+    src_ac = "AC Power" in pb
+    bpct = None
+    bstate = ""
+    brem = ""
+    for ln in pb.splitlines():
+        if "%" not in ln or ";" not in ln:
+            continue
+        seg = ln.split(";")
+        try:
+            bpct = int(seg[0].split("%")[0].split()[-1])
+        except Exception:
+            bpct = None
+        if len(seg) > 1:
+            bstate = seg[1].strip().lower()
+        if len(seg) > 2:
+            for tok in seg[2].split():
+                if ":" in tok and tok.replace(":", "").isdigit():
+                    brem = tok
+                    break
+    if bpct is not None:
+        if "discharg" in bstate:
+            bnorm = "discharging"
+        elif "charged" in bstate:
+            bnorm = "charged"
+        elif "not charging" in bstate:
+            bnorm = "ac"
+        elif "charg" in bstate:
+            bnorm = "charging"
+        elif "ac" in bstate:
+            bnorm = "ac"
+        else:
+            bnorm = "unknown"
+        if brem == "0:00":
+            brem = ""
+        bac = 1 if (src_ac or bnorm in ("charging", "charged", "ac")) else 0
+        print("BAT|%d|%s|%s|%d" % (bpct, bnorm, brem, bac))
+except Exception:
+    pass
+
+# ── wifi: networksetup + system_profiler (cached 45s in /tmp/r770-term-wifi.json) ──
+def _wifi_probe():
+    res = {"state": "none", "ssid": "", "band": "", "ch": "", "rssi": "", "rate": ""}
+    pw = _out(["networksetup", "-getairportpower", "en0"], 2).lower()
+    if "off" in pw:
+        res["state"] = "off"
+        return res
+    nm = _out(["networksetup", "-getairportnetwork", "en0"], 2)
+    if ":" in nm:
+        cand = nm.split(":", 1)[1].strip()
+        low = cand.lower()
+        if cand and "not authorized" not in low and "redacted" not in low and "could not" not in low and "error" not in low:
+            res["ssid"] = cand
+    sp = _out(["system_profiler", "SPAirPortDataType"], 4)
+    cur = False
+    connected = False
+    for ln in sp.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        if "Current Network Information" in s:
+            cur = True
+            continue
+        if not cur:
+            if s.startswith("Status:") and "connected" in s.lower():
+                connected = True
+            continue
+        if "Other Local Wi-Fi Networks" in s:
+            break
+        if s.startswith("Status:"):
+            if "connected" in s.lower():
+                connected = True
+            continue
+        if s.endswith(":") and "PHY" not in s and "Channel" not in s and "Country" not in s and "Security" not in s and "Network Type" not in s and "Signal" not in s and "Transmit" not in s and "MCS" not in s:
+            cand = s[:-1].strip()
+            low = cand.lower()
+            if cand and "redacted" not in low and not res["ssid"]:
+                res["ssid"] = cand
+            continue
+        if s.startswith("Channel:"):
+            v = s.split(":", 1)[1].strip()
+            parts = v.split()
+            if parts:
+                res["ch"] = parts[0]
+            for p2 in v.replace("(", " ").replace(")", " ").replace(",", " ").split():
+                if p2.endswith("GHz"):
+                    res["band"] = p2
+        elif s.startswith("Signal / Noise:"):
+            first = s.split(":", 1)[1].split("/")[0].strip()
+            if "dBm" in first:
+                res["rssi"] = first.replace("dBm", "").strip()
+        elif s.startswith("Transmit Rate:"):
+            v = s.split(":", 1)[1].strip()
+            if v and v.lower() != "unknown":
+                res["rate"] = v.split()[0]
+    if connected or res["ssid"] or res["band"] or res["ch"] or res["rssi"] or res["rate"]:
+        res["state"] = "connected"
+    return res
+
+try:
+    wifi_cache = "/tmp/r770-term-wifi.json"
+    wifi = None
+    if os.path.exists(wifi_cache) and (time.time() - os.path.getmtime(wifi_cache)) < 45:
+        try:
+            wifi = json.load(open(wifi_cache, encoding="utf-8"))
+        except Exception:
+            wifi = None
+    if wifi is None:
+        wifi = _wifi_probe()
+        try:
+            tmp = wifi_cache + ".tmp"
+            open(tmp, "w", encoding="utf-8").write(json.dumps(wifi, ensure_ascii=False))
+            os.replace(tmp, wifi_cache)
+        except Exception:
+            pass
+    if wifi and wifi.get("state") == "connected":
+        print("WIFI|" + json.dumps(wifi, ensure_ascii=False))
+except Exception:
+    pass
+
+# ── calendar: next 5 events from /tmp/r770-tile-cal.json ──
+def _kst_dt(v, tz):
+    s = str(v or "").strip()
+    if not s:
+        return None
+    try:
+        if s.endswith("Z"):
+            return datetime.datetime.fromisoformat(s[:-1]).replace(tzinfo=datetime.timezone.utc).astimezone(tz)
+        if "T" in s:
+            return datetime.datetime.fromisoformat(s[:19]).replace(tzinfo=tz)
+        return datetime.datetime.fromisoformat(s[:10] + "T00:00:00").replace(tzinfo=tz)
+    except Exception:
+        return None
+
+try:
+    tzk = datetime.timezone(datetime.timedelta(hours=9))
+    nowk = datetime.datetime.now(tzk)
+    wdk = ["월", "화", "수", "목", "금", "토", "일"]
+    cal_path = "/tmp/r770-tile-cal.json"
+    evs = None
+    if os.path.exists(cal_path):
+        try:
+            evs = json.load(open(cal_path, encoding="utf-8"))
+        except Exception:
+            evs = None
+    if isinstance(evs, dict):
+        evs = evs.get("events") or evs.get("items") or []
+    if isinstance(evs, list):
+        up = []
+        for e in evs:
+            if not isinstance(e, dict):
+                continue
+            title = " ".join(str(e.get("t") or e.get("title") or e.get("summary") or "").split())
+            if not title:
+                continue
+            if "로건" in title or "릴리" in title:
+                continue
+            cname = str(e.get("cal") or e.get("calendar") or "")
+            if "근무" in cname:
+                continue
+            ev_st = _kst_dt(e.get("s") or e.get("start"), tzk)
+            if not ev_st:
+                continue
+            ev_endraw = e.get("e") or e.get("end")
+            ev_ed = _kst_dt(ev_endraw, tzk) if ev_endraw else ev_st
+            if ev_ed is None:
+                ev_ed = ev_st
+            allday = bool(e.get("a") or e.get("all_day"))
+            if ev_ed < nowk:
+                continue
+            up.append((ev_st, allday, title))
+        up.sort(key=lambda x: x[0])
+        cal_rows = []
+        for ev_st, allday, title in up[:5]:
+            cal_rows.append(["%d/%d(%s)" % (ev_st.month, ev_st.day, wdk[ev_st.weekday()]), ("종일" if allday else "%02d:%02d" % (ev_st.hour, ev_st.minute)), title])
+        print("CAL|" + json.dumps(cal_rows, ensure_ascii=False))
+    else:
+        print("CAL|null")
+except Exception:
+    print("CAL|null")
+
+# ── My Shift: textdb.dev store -> /tmp/r770-term-shift.json (cached 10 min, curl max-time 3) ──
+try:
+    shift_cache = "/tmp/r770-term-shift.json"
+    shift_url = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12"
+    store = None
+    if os.path.exists(shift_cache) and (time.time() - os.path.getmtime(shift_cache)) < 600:
+        try:
+            store = json.load(open(shift_cache, encoding="utf-8"))
+        except Exception:
+            store = None
+    if store is None:
+        fresh = None
+        try:
+            r = subprocess.run(["curl", "-sS", "-m", "3", shift_url], capture_output=True, text=True, timeout=4)
+            if r.returncode == 0 and r.stdout.strip():
+                d = json.loads(r.stdout).get("shifts", {})
+                fresh = {"logan": d.get("logan", {}), "lilly": d.get("lilly", {})}
+        except Exception:
+            fresh = None
+        if fresh is not None:
+            store = fresh
+            try:
+                tmp = shift_cache + ".tmp"
+                open(tmp, "w", encoding="utf-8").write(json.dumps(fresh, ensure_ascii=False))
+                os.replace(tmp, shift_cache)
+            except Exception:
+                pass
+        else:
+            try:
+                store = json.load(open(shift_cache, encoding="utf-8"))
+            except Exception:
+                store = None
+    if isinstance(store, dict):
+        tz2 = datetime.timezone(datetime.timedelta(hours=9))
+        today2 = datetime.datetime.now(tz2).date()
+        wdk2 = ["월", "화", "수", "목", "금", "토", "일"]
+        srows = []
+        for i in range(0, 15):
+            dd = today2 + datetime.timedelta(days=i)
+            dk = dd.strftime("%Y-%m-%d")
+            row = {"dk": dk, "md": "%d/%d(%s)" % (dd.month, dd.day, wdk2[dd.weekday()])}
+            for who in ("logan", "lilly"):
+                ent = (store.get(who) or {}).get(dk) or {}
+                typ = ent.get("type") or ""
+                if typ == "work":
+                    row[who] = str(ent.get("start") or "?") + "-" + str(ent.get("end") or "?")
+                elif typ == "away":
+                    row[who] = str(ent.get("label") or "AWAY")
+                else:
+                    row[who] = "OFF"
+            srows.append(row)
+        print("SHIFT|" + json.dumps(srows, ensure_ascii=False))
+except Exception:
+    pass
 R770PY`;
 
 function parseAmbientSnapshot(out) {
-  const snap = { sys: null, mem: null, disk: null, procs: [] };
+  const snap = { sys: null, mem: null, disk: null, procs: [], batt: null, wifi: null, cal: null, shift: null };
   for (const ln of String(out || "").split(/\r?\n/)) {
+    if (ln.indexOf("BAT|") === 0) {
+      const b = ln.split("|");
+      if (b.length >= 3) {
+        snap.batt = {
+          pct: parseFloat(b[1]) || 0,
+          state: String(b[2] || "unknown"),
+          remain: String(b[3] || ""),
+          ac: b[4] === "1",
+        };
+      }
+      continue;
+    }
+    if (ln.indexOf("WIFI|") === 0) {
+      try { const w = JSON.parse(ln.slice(5)); if (w && typeof w === "object") snap.wifi = w; } catch (e) {}
+      continue;
+    }
+    if (ln.indexOf("CAL|") === 0) {
+      try { const c = JSON.parse(ln.slice(4)); snap.cal = Array.isArray(c) ? c : null; } catch (e) { snap.cal = null; }
+      continue;
+    }
+    if (ln.indexOf("SHIFT|") === 0) {
+      try { const sh = JSON.parse(ln.slice(6)); if (Array.isArray(sh)) snap.shift = sh; } catch (e) {}
+      continue;
+    }
     const p = ln.split("|");
     if (p[0] === "SYS" && p.length >= 9) {
       snap.sys = {
@@ -311,23 +586,25 @@ const AMB_MODULES = [
 ];
 const AMB_SYMBOLS = ["ast::parser", "type::check", "fn::dispatch", "mod::link", "cfg::resolve", "ir::lower", "trait::impl", "expr::fold"];
 
-/* 터미널 문법 강조 팔레트 — 절제된 다크 터미널(Tokyo Night / Dracula 계열) */
+/* 터미널 문법 강조 팔레트 — 한층 더 또렷하게 (violet·cyan·mint·sky·amber가 어두운 글래스 위에서 분명하게) */
 const AMB_PALETTE = {
-  violet: "rgba(186,148,255,0.78)", // $ prompt · build/compile verbs
-  cyan: "rgba(122,200,255,0.76)",   // sys/io/net/trace verbs
-  mint: "rgba(130,214,190,0.76)",   // mem/gc verbs
-  ok: "rgba(116,224,158,0.82)",     // ok · done · verified · cached · 100%
-  path: "rgba(120,210,255,0.68)",   // paths · modules · hex hashes · brackets
-  num: "rgba(245,198,118,0.72)",    // numbers · ms · kB · % · progress bars
-  flag: "rgba(140,188,255,0.62)",   // CLI flags (--mode)
-  dim: "rgba(205,214,228,0.42)",    // connectors · punctuation · filler
+  violet: "rgba(190,152,255,0.95)", // $ prompt · build/compile verbs · commands
+  cyan: "rgba(104,206,255,0.94)",   // sys/io/net/pwr/trace verbs · state
+  mint: "rgba(112,230,198,0.93)",   // mem/gc/batt verbs
+  ok: "rgba(112,236,160,0.96)",     // ok · done · verified · cached · 100%
+  path: "rgba(130,216,255,0.93)",   // paths · modules · hex hashes · dates · brackets
+  num: "rgba(255,202,116,0.95)",    // numbers · ms · kB · % · bars · times
+  flag: "rgba(152,196,255,0.88)",   // CLI flags (--mode)
+  text: "rgba(237,242,252,0.92)",   // Korean titles · crisp labels
+  filler: "rgba(214,222,236,0.66)", // plain filler words
+  dim: "rgba(178,190,212,0.55)",    // connectors · punctuation
 };
-const AMB_CURSOR_COLOR = "rgba(186,148,255,0.85)";
-const AMB_WORD_V = new Set(["vite", "cargo", "tsc", "node", "build", "compile", "bundle", "emit", "resolve", "scan", "parse", "typecheck", "lower", "codegen", "link", "transform", "check"]);
-const AMB_WORD_C = new Set(["sys", "io", "net", "trace", "verify", "load", "watch", "watching", "flush", "poll", "frame", "worker", "dispatch"]);
-const AMB_WORD_M = new Set(["mem", "gc", "sync", "ok", "done", "hit", "idle", "freed", "verified", "cached"]);
+const AMB_CURSOR_COLOR = "rgba(196,158,255,0.95)";
+const AMB_WORD_V = new Set(["vite", "cargo", "tsc", "node", "build", "compile", "bundle", "emit", "resolve", "scan", "parse", "typecheck", "lower", "codegen", "link", "transform", "check", "pmset", "networksetup", "cal", "shift", "sysmon"]);
+const AMB_WORD_C = new Set(["sys", "io", "net", "trace", "verify", "load", "watch", "watching", "flush", "poll", "frame", "worker", "dispatch", "pwr", "wifi", "charging", "discharging", "charged", "connected"]);
+const AMB_WORD_M = new Set(["mem", "gc", "sync", "ok", "done", "hit", "idle", "freed", "verified", "cached", "batt", "OFF"]);
 
-const AMB_TOK_RE = /(?:\.\/|dist\/|out\/|src\/|scripts\/)[\w./-]*|--[A-Za-z][\w-]*|[A-Za-z_]\w*::[A-Za-z_]\w*|[A-Za-z_][\w-]*\.[A-Za-z_][\w.]*|0x[0-9a-f]+|(?=[0-9a-f]*[a-f])[0-9a-f]{4,}(?![A-Za-z0-9])|100%|\d+(?:\.\d+)?(?:ms|kB|MB|GB|G|M|k|%)?|[#]+-*|[A-Za-z_]\w*|---|->|>>|\.\.\.?|\|-|`-|::|=|:|\/|,|[\[\]()]|\$|\s+|./g;
+const AMB_TOK_RE = /(?:\d{1,2}\/\d{1,2}\([가-힣]\)|\d{1,2}:\d{2}(?:-\d{1,2}:\d{2})?|\d{1,2}h\d{2}m|(?:\.\/|dist\/|out\/|src\/|scripts\/)[\w./-]*|--[A-Za-z][\w-]*|[A-Za-z_]\w*::[A-Za-z_]\w*|[A-Za-z_][\w-]*\.[A-Za-z_][\w.]*|0x[0-9a-f]+|(?=[0-9a-f]*[a-f])[0-9a-f]{4,}(?![A-Za-z0-9])|100%|\d+(?:\.\d+)?(?:ms|kB|MB|GB|G|M|k|%|dBm|Mbps|GHz)|\d+(?:\.\d+)?|[#]+-*|[가-힣]+|[A-Za-z_]\w*|---|->|>>|-[A-Za-z][\w-]*|\.\.\.?|\|-|`-|::|=|:|,|[\[\]()]|\$|\/|\s+|.)/g;
 
 function ambPushSeg(segs, t, c) {
   if (!t) return;
@@ -338,7 +615,10 @@ function ambPushSeg(segs, t, c) {
 
 function ambTokClass(tok) {
   if (tok === "$") return "violet";
-  if (/^--[A-Za-z][\w-]*$/.test(tok)) return "flag";
+  if (/^\d{1,2}\/\d{1,2}\([가-힣]\)$/.test(tok)) return "path";     // 12/30(수) 날짜 → sky
+  if (/^\d{1,2}:\d{2}(?:-\d{1,2}:\d{2})?$/.test(tok)) return "num";  // 19:55 · 09:45-18:45 → amber
+  if (/^\d{1,2}h\d{2}m$/.test(tok)) return "num";                    // 3h40m
+  if (/^(?:--|-)[A-Za-z][\w-]*$/.test(tok)) return "flag";
   if (/^(?:\.\/|dist\/|out\/|src\/|scripts\/)/.test(tok)) return "path";
   if (tok.indexOf("::") >= 0) return "path";
   if (/^0x[0-9a-f]+$/.test(tok)) return "path";
@@ -347,17 +627,21 @@ function ambTokClass(tok) {
   if (tok === "100%") return "ok";
   if (/^\d/.test(tok)) return "num";
   if (/^[#]+-*$/.test(tok)) return "num";
+  if (tok === "종일") return "num";
+  if (/^[가-힣]+$/.test(tok)) return "text";
   if (tok === "[" || tok === "]" || tok === "(" || tok === ")") return "path";
   if (AMB_WORD_M.has(tok)) return "mint";
   if (AMB_WORD_C.has(tok)) return "cyan";
   if (AMB_WORD_V.has(tok)) return "violet";
+  if (/^[A-Za-z_]\w*$/.test(tok)) return "filler";
   return "dim";
 }
 
-// 한 줄을 미리 토큰 조각으로 쪼개 둔다 — 부분 타자 중에도 색이 흔들리지 않고, 커서가 글자 끝을 따라간다
+// 한 줄을 미리 토큰 조각으로 쪼개 둔다 — 부분 타자·덩어리 출력 중에도 색이 흔들리지 않고, 커서가 글자 끝을 따라간다
 function tokenizeAmbientLine(ln) {
-  const segs = [];
   const s = String((ln && (ln.text || ln.body)) || "");
+  if (ln && ln.tone === "info") return s ? [{ t: s, c: "filler" }] : [];
+  const segs = [];
   AMB_TOK_RE.lastIndex = 0;
   let m;
   while ((m = AMB_TOK_RE.exec(s)) !== null) {
@@ -369,6 +653,60 @@ function tokenizeAmbientLine(ln) {
   return segs;
 }
 
+/* 한글·CJK 넓은 글자를 반영한 터미널 표시 폭(반각=1, 전각=2) — 한글 제목이 줄을 넘지 않게 자른다 */
+function ambColWidth(ch) {
+  const c = String(ch || " ").codePointAt(0);
+  if (
+    (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0x303e) || (c >= 0x3041 && c <= 0x33ff) ||
+    (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xa000 && c <= 0xa4cf) ||
+    (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) ||
+    (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6)
+  ) return 2;
+  return 1;
+}
+function ambTextWidth(s) {
+  const str = String(s || "");
+  let w = 0;
+  for (let i = 0; i < str.length; i++) w += ambColWidth(str.charAt(i));
+  return w;
+}
+function ambClip(s, maxCols) {
+  const str = String(s || "");
+  const max = maxCols || AMB_MAX_COLS;
+  if (ambTextWidth(str) <= max) return str;
+  let w = 0, out = "";
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charAt(i);
+    const cw = ambColWidth(ch);
+    if (w + cw > max - 1) break;
+    out += ch;
+    w += cw;
+  }
+  return out.replace(/\s+$/, "") + "…";
+}
+function ambHrMin(remain) {
+  const m = String(remain || "").match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return "";
+  const h = parseInt(m[1], 10), mi = parseInt(m[2], 10);
+  if (!h && !mi) return "";
+  return h ? `${h}h${pad(mi)}m` : `${mi}m`;
+}
+/* 결과 줄 중 진행바([####----]) 같은 줄은 5–9글자 덩어리로 빠르게 촤라락 보여준다 */
+function ambLineBurst(ln) {
+  if (!ln || ln.typed) return false;
+  return /\[[#-]+\]/.test(String(ln.text || ""));
+}
+function ambFmtClock(ms) {
+  const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+  return `${Math.floor(total / 60)}:${pad(total % 60)}`;
+}
+function ambPauseAction(raw) {
+  const t = String(raw || "").trim().toLowerCase();
+  if (t === "pause") return "pause";
+  if (t === "resume") return "resume";
+  return null;
+}
+
 function ambRand(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
@@ -378,8 +716,96 @@ function ambHex(n, len) {
   return s.slice(-len);
 }
 
-// 한 블록 = 실제 맥 지표(snap)를 재료로 만든 자연스러운 터미널 로그 묶음
-// (프롬프트 → 단계 → 트리 자식 → 진행바 → 요약) — 100% ASCII, 한 줄 최대 54자
+// 한 블록 = 실제 맥 지표(snap) + 개인 정보(배터리·와이파이·다음 일정 5·근무표)를 재료로 만든 터미널 로그 묶음
+// 첫 줄은 `$ ...` 프롬프트(한 글자씩 타이핑) → 결과 줄은 촤르륵 캐스케이드 — 한 줄 최대 54칸(한글 2칸)
+function buildBatteryBlock(batt, st) {
+  if (!batt || typeof batt.pct !== "number") return null;
+  const pct = Math.max(0, Math.min(100, Math.round(batt.pct)));
+  const w = 10;
+  const f = Math.max(0, Math.min(w, Math.round((w * pct) / 100)));
+  const bar = "#".repeat(f) + "-".repeat(w - f);
+  const state = String(batt.state || "unknown");
+  const rem = ambHrMin(batt.remain);
+  const tail = batt.ac ? "ac power" : "on battery";
+  const v = (st && typeof st.battAlt === "number" ? st.battAlt++ : Math.floor(Math.random() * 2)) % 2;
+  const head = { tone: "cmd", text: "$ pmset -g batt", typed: true };
+  if (v === 0) {
+    return [
+      head,
+      { tone: "sys", text: `  |- ${pct}%  ${state}` + (rem ? `  ${rem} left` : "") },
+      { tone: "sys", text: `  \`- [${bar}] ${pct}%  ${tail}` },
+    ];
+  }
+  return [
+    head,
+    { tone: "sys", text: `  |- [pwr] batt ${pct}%  ${state}` + (rem ? `  ${rem}` : "") },
+    { tone: "sys", text: `  \`- [${bar}] ${pct}%  ${tail}` },
+  ];
+}
+
+function buildWifiBlock(wifi, st) {
+  if (!wifi || wifi.state === "off" || wifi.state === "none") return null;
+  const raw = String(wifi.ssid || "").trim();
+  const ssid = (!raw || raw === "<redacted>" || /redacted/i.test(raw)) ? "(redacted)" : ambClip(raw, 16);
+  const chan = [wifi.band || "", wifi.ch ? "ch " + wifi.ch : ""].filter(Boolean).join(" ");
+  const rssi = wifi.rssi ? "rssi " + String(wifi.rssi) + "dBm" : "";
+  const rate = wifi.rate ? "rate " + String(wifi.rate) + "Mbps" : "";
+  const v = (st && typeof st.wifiAlt === "number" ? st.wifiAlt++ : Math.floor(Math.random() * 2)) % 2;
+  const head = { tone: "cmd", text: "$ networksetup -getairportnetwork en0", typed: true };
+  if (v === 0) {
+    const tail = [rate, rssi].filter(Boolean).join("  ") || "state connected";
+    return [
+      head,
+      { tone: "sys", text: `  |- SSID  ${ssid}` + (chan ? `  ${chan}` : "") },
+      { tone: "sys", text: `  \`- ${tail}` },
+    ];
+  }
+  const tail = [rate, "state connected"].filter(Boolean).join("  ");
+  return [
+    head,
+    { tone: "sys", text: `  |- wifi ${ssid}` + (chan ? `  ${chan}` : "") + (rssi ? `  ${rssi}` : "") },
+    { tone: "sys", text: `  \`- ${tail}` },
+  ];
+}
+
+function buildCalBlock(cal) {
+  if (!Array.isArray(cal) || !cal.length) return null;
+  const items = cal.slice(0, 5);
+  const lines = [{ tone: "cmd", text: "$ cal --next 5", typed: true }];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i] || [];
+    const date = String(it[0] || "");
+    const tm = String(it[1] || "");
+    const title = String(it[2] || "");
+    if (!date && !title) continue;
+    const conn = i === items.length - 1 ? "`-" : "|-";
+    lines.push({ tone: "cal", text: `  ${conn} ${date} ${tm}  ${title}` });
+  }
+  return lines.length > 1 ? lines : null;
+}
+
+function buildShiftBlock(shift, st) {
+  if (!Array.isArray(shift) || !shift.length) return null;
+  const v = (st && typeof st.shiftAlt === "number" ? st.shiftAlt++ : 0) % 2;
+  const tom = shift[1] || shift[0];
+  if (v === 1) {
+    const up = shift.slice(1).filter((r) => r && ((r.logan && r.logan !== "OFF") || (r.lilly && r.lilly !== "OFF"))).slice(0, 3);
+    if (up.length) {
+      const lines = [{ tone: "cmd", text: `$ shift --next ${up.length}`, typed: true }];
+      up.forEach((r, i) => {
+        const conn = i === up.length - 1 ? "`-" : "|-";
+        lines.push({ tone: "shift", text: `  ${conn} ${r.md}  logan ${r.logan || "OFF"}  lilly ${r.lilly || "OFF"}` });
+      });
+      return lines;
+    }
+  }
+  return [
+    { tone: "cmd", text: "$ shift --tomorrow", typed: true },
+    { tone: "shift", text: `  |- ${tom.md}  logan: ${tom.logan || "OFF"}` },
+    { tone: "shift", text: `  \`- ${tom.md}  lilly: ${tom.lilly || "OFF"}` },
+  ];
+}
+
 function buildAmbientBlock(snap, st) {
   const s = snap.sys || {};
   const m = snap.mem || null;
@@ -404,14 +830,14 @@ function buildAmbientBlock(snap, st) {
     return "#".repeat(f) + "-".repeat(w - f);
   };
 
-  const templates = [
+  const devTemplates = [
     // vite build — prompt + steps + tree child + progress + summary
     () => {
       const pct = 40 + Math.floor(Math.random() * 45);
       const tot = 24 + Math.floor(Math.random() * 20);
       const done = Math.max(1, Math.round((tot * pct) / 100));
       return [
-        { tone: "cmd", text: "$ vite build --mode prod", crisp: true },
+        { tone: "cmd", text: "$ vite build --mode prod", typed: true },
         { tone: "build", text: `[1/4] resolve deps (${100 + Math.floor(Math.random() * 120)} pkgs)` },
         { tone: "build", text: `  |- ${ambRand(AMB_MODULES)} -> cached (${ms(0.2, 1.8)})` },
         { tone: "build", text: `[2/4] parse ast :: ${20 + Math.floor(Math.random() * 30)} modules` },
@@ -423,7 +849,7 @@ function buildAmbientBlock(snap, st) {
     () => {
       const pr = pickProc();
       return [
-        { tone: "cmd", text: "$ cargo check --workspace", crisp: true },
+        { tone: "cmd", text: "$ cargo check --workspace", typed: true },
         { tone: "build", text: `[1/3] compile ${ambRand(AMB_SYMBOLS)} [${hex8().slice(0, 6)}]` },
         { tone: "sys", text: `  |- ./net/bridge.rs [pid:${pidOf(pr)}] rss ${rssOf(pr)}` },
         { tone: "ok", text: `  \`- crc ${hex8()}  [verified]` },
@@ -432,7 +858,7 @@ function buildAmbientBlock(snap, st) {
     },
     // tsc — prompt + typecheck + tree child + full bar + summary
     () => [
-      { tone: "cmd", text: "$ tsc --noEmit --incremental", crisp: true },
+      { tone: "cmd", text: "$ tsc --noEmit --incremental", typed: true },
       { tone: "build", text: `[1/3] typecheck ${ambRand(AMB_SYMBOLS)} [${hex8().slice(0, 6)}]` },
       { tone: "build", text: `  |- ${ambRand(AMB_MODULES)} -> cached (${ms(0.3, 2.2)})` },
       { tone: "build", text: `  >> link      [${bar(100)}] 100%  ${ms(8, 26, 0)}` },
@@ -440,7 +866,7 @@ function buildAmbientBlock(snap, st) {
     ],
     // node sync — prompt + scan + tree child + gc + bundle ok
     () => [
-      { tone: "cmd", text: "$ node scripts/sync-state.mjs", crisp: true },
+      { tone: "cmd", text: "$ node scripts/sync-state.mjs", typed: true },
       { tone: "build", text: `[1/2] scan ${ambRand(AMB_MODULES)}  files=${120 + Math.floor(Math.random() * 880)}` },
       { tone: "ok", text: `  |- ${ambRand(AMB_MODULES)} -> cached (${ms(0.4, 1.9)})` },
       { tone: "mem", text: `  .. gc sweep: ${8 + Math.floor(Math.random() * 40)} objs -> ${2 + Math.floor(Math.random() * 9)} freed (${ms(0.2, 1.2)})` },
@@ -450,6 +876,7 @@ function buildAmbientBlock(snap, st) {
     () => {
       const pr = pickProc();
       const out = [
+        { tone: "cmd", text: "$ sysmon --live", typed: true },
         { tone: "sys", text: `[sys] load ${load[0]} / ${load[1]}  cpu ${Math.round(s.cpu || 0)}%` },
         { tone: "sys", text: `  |- ${ambRand(AMB_MODULES)} [pid:${pidOf(pr)}] rss ${rssOf(pr)}` },
       ];
@@ -463,12 +890,13 @@ function buildAmbientBlock(snap, st) {
       out.push({ tone: "tick", text: "> watching for changes..." });
       return out;
     },
-    // progress steps + summary (no prompt)
+    // progress steps + summary (prompt + gc/transform/link + ok)
     () => {
       const pct = 25 + Math.floor(Math.random() * 50);
       const tot = 24 + Math.floor(Math.random() * 20);
       const done = Math.max(1, Math.round((tot * pct) / 100));
       return [
+        { tone: "cmd", text: "$ node scripts/build.mjs", typed: true },
         { tone: "mem", text: `  .. gc sweep: ${8 + Math.floor(Math.random() * 40)} objs -> ${2 + Math.floor(Math.random() * 9)} freed (${ms(0.2, 1.2)})` },
         { tone: "build", text: `[3/4] transform [${bar(pct)}] ${pct}%  ${done}/${tot}` },
         { tone: "build", text: `[4/4] link      [${bar(100)}] 100%  ${ms(8, 26, 0)}` },
@@ -479,6 +907,7 @@ function buildAmbientBlock(snap, st) {
     () => {
       const pr = pickProc();
       return [
+        { tone: "cmd", text: "$ tsc --noEmit", typed: true },
         { tone: "build", text: `[2/4] parse ast :: ${20 + Math.floor(Math.random() * 30)} modules` },
         { tone: "build", text: `  |- ${ambRand(AMB_MODULES)} -> cached (${ms(0.2, 1.8)})` },
         { tone: "sys", text: `  |- ./net/bridge.rs [pid:${pidOf(pr)}] rss ${rssOf(pr)}` },
@@ -487,39 +916,111 @@ function buildAmbientBlock(snap, st) {
     },
     // short prompt block
     () => [
-      { tone: "cmd", text: "$ cargo check --workspace", crisp: true },
+      { tone: "cmd", text: "$ cargo check --workspace", typed: true },
       { tone: "build", text: `[1/2] bundle chunk-${hex4()}.js  gzip ${(6 + Math.random() * 14).toFixed(1)}kB` },
       { tone: "ok", text: `[ok] ${ambRand(AMB_MODULES)}  ${ms(0.3, 1.4)}` },
     ],
   ];
 
+  // 개인 정보 블록(실제 값) — 있을 때만 덱에 들어간다
+  const infoMap = {};
+  if (snap.batt && typeof snap.batt.pct === "number") infoMap.batt = () => buildBatteryBlock(snap.batt, st);
+  if (snap.wifi && snap.wifi.state === "connected") infoMap.wifi = () => buildWifiBlock(snap.wifi, st);
+  if (Array.isArray(snap.cal) && snap.cal.length) infoMap.cal = () => buildCalBlock(snap.cal);
+  if (Array.isArray(snap.shift) && snap.shift.length) infoMap.shift = () => buildShiftBlock(snap.shift, st);
+
+  if (!st.noticed) st.noticed = {};
+  if (typeof st.seq !== "number") st.seq = 0;
   if (!Array.isArray(st.deck)) st.deck = [];
-  if (!st.deck.length) {
-    st.deck = [];
-    for (let i = 0; i < templates.length; i++) st.deck.push(i);
-    for (let i = st.deck.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const t = st.deck[i]; st.deck[i] = st.deck[j]; st.deck[j] = t;
-    }
-  }
-  let lines = null;
-  for (let guard = 0; guard < templates.length && !lines; guard++) {
-    const k = st.deck.pop();
-    if (k === st.lastBlock && st.deck.length) { st.deck.unshift(k); continue; }
-    const r = templates[k]();
-    if (r && r.length) { lines = r; st.lastBlock = k; }
-  }
-  if (!lines) return null;
-  return lines.map((ln, i) => {
+  if (!Array.isArray(st.infoDeck)) st.infoDeck = [];
+  if (typeof st.lastBlock !== "number") st.lastBlock = -1;
+  if (typeof st.lastInfo !== "string") st.lastInfo = "";
+  if (typeof st.infoGap !== "number") st.infoGap = 0;
+  if (typeof st.battAlt !== "number") st.battAlt = 0;
+  if (typeof st.wifiAlt !== "number") st.wifiAlt = 0;
+  if (typeof st.shiftAlt !== "number") st.shiftAlt = 0;
+
+  const finalize = (lines) => lines.map((ln, i) => {
     const last = i === lines.length - 1;
+    const typed = !!ln.typed;
+    const gap = last
+      ? AMB_BLOCK_PAUSE_MIN + Math.random() * (AMB_BLOCK_PAUSE_MAX - AMB_BLOCK_PAUSE_MIN)
+      : typed
+        ? AMB_ENTER_BEAT_MIN + Math.random() * (AMB_ENTER_BEAT_MAX - AMB_ENTER_BEAT_MIN)
+        : AMB_OUT_LINE_MIN + Math.random() * (AMB_OUT_LINE_MAX - AMB_OUT_LINE_MIN);
     return {
       tone: ln.tone || "sys",
-      text: String(ln.text || "").slice(0, 54),
-      crisp: !!ln.crisp,
+      text: ambClip(String(ln.text || "").replace(/\s*\r?\n\s*/g, " "), AMB_MAX_COLS),
+      crisp: typed,
+      typed,
       tight: !last,
-      gapAfter: last ? 900 + Math.random() * 900 : 350 + Math.random() * 300,
+      gapAfter: gap,
     };
   });
+
+  // 캐시가 없을 때는 한 번만 조용히 알려 준다
+  if (!infoMap.cal && !st.noticed.cal) {
+    st.noticed.cal = true;
+    return finalize([{ tone: "info", text: "[info] cal cache empty" }]);
+  }
+  if (!infoMap.shift && !st.noticed.shift) {
+    st.noticed.shift = true;
+    return finalize([{ tone: "info", text: "[info] shift cache empty" }]);
+  }
+
+  const infoKeys = Object.keys(infoMap);
+  let lines = null;
+
+  // 2–3블록마다 한 번씩 개인 정보 블록(batt → wifi → cal → shift 순환)을 끼워 넣는다
+  if (infoKeys.length && st.infoGap <= 0) {
+    st.infoDeck = st.infoDeck.filter((k) => infoMap[k]);
+    if (!st.infoDeck.length) {
+      st.infoDeck = infoKeys.slice();
+      for (let i = st.infoDeck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = st.infoDeck[i]; st.infoDeck[i] = st.infoDeck[j]; st.infoDeck[j] = t;
+      }
+      if (st.infoDeck.length > 1 && st.infoDeck[st.infoDeck.length - 1] === st.lastInfo) {
+        const t = st.infoDeck[st.infoDeck.length - 1];
+        st.infoDeck[st.infoDeck.length - 1] = st.infoDeck[0];
+        st.infoDeck[0] = t;
+      }
+    }
+    let guard = st.infoDeck.length;
+    while (guard-- > 0 && !lines) {
+      const k = st.infoDeck.pop();
+      if (!k || !infoMap[k]) continue;
+      const r = infoMap[k]();
+      if (r && r.length) {
+        lines = r;
+        st.lastInfo = k;
+        st.infoGap = 1 + Math.floor(Math.random() * 2); // 다음 정보 블록까지 개발 블록 1–2개 (2–3블록마다)
+      }
+    }
+  }
+
+  if (!lines) {
+    if (!st.deck.length) {
+      st.deck = [];
+      for (let i = 0; i < devTemplates.length; i++) st.deck.push(i);
+      for (let i = st.deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = st.deck[i]; st.deck[i] = st.deck[j]; st.deck[j] = t;
+      }
+    }
+    for (let guard = 0; guard < devTemplates.length && !lines; guard++) {
+      const k = st.deck.pop();
+      if (k === st.lastBlock && st.deck.length) { st.deck.unshift(k); continue; }
+      const r = devTemplates[k]();
+      if (r && r.length) {
+        lines = r;
+        st.lastBlock = k;
+        st.infoGap = Math.max(0, st.infoGap - 1);
+      }
+    }
+  }
+  if (!lines) return null;
+  return finalize(lines);
 }
 
 function capStreamLines(arr) {
@@ -2161,8 +2662,11 @@ const TileTerm = (props) => {
   const stickRef = React.useRef(true); // 사용자가 위로 스크롤하면 자동 스크롤 멈춤
   const smoothRef = React.useRef(false);
   const savedLinesRef = React.useRef([]);
-  const ambRef = React.useRef({ beat: 0, seq: 0, inflight: false, snap: null, deck: [], queue: [], lastBlock: -1 });
+  const ambRef = React.useRef({ beat: 0, seq: 0, inflight: false, snap: null, deck: [], infoDeck: [], queue: [], lastBlock: -1, lastInfo: "", infoGap: 0, noticed: {}, battAlt: 0, wifiAlt: 0, shiftAlt: 0 });
   const ambCtrlRef = React.useRef(null);
+  const ambPauseUntilRef = React.useRef(0); // 앰비언트 일시정지 만료 시각(ms)
+  const [pauseUntil, setPauseUntil] = React.useState(0);
+  const [pauseNow, setPauseNow] = React.useState(0);
 
   React.useEffect(() => {
     if (!syncFlash) return;
@@ -2217,19 +2721,58 @@ const TileTerm = (props) => {
     return () => cancelAnimationFrame(raf);
   }, [sessionLines, savedLines.length, busy]);
 
-  // live ambient stream: 실제 맥 지표를 3.5초마다 폴링 → 블록을 큐에 넣고 한 줄씩 타자기로 찍는다 (로그 파일에는 저장 안 함)
+  // 앰비언트 5분 일시정지 — 사용자 명령·질의를 보내면 결과가 화면에 머물도록 조용히 멈춘다
+  const pauseAmbient = (ms) => {
+    const until = Date.now() + (typeof ms === "number" ? ms : AMBIENT_PAUSE_MS);
+    ambPauseUntilRef.current = until;
+    setPauseNow(Date.now());
+    setPauseUntil(until);
+    if (ambCtrlRef.current) ambCtrlRef.current.pause();
+  };
+  const resumeAmbient = () => {
+    ambPauseUntilRef.current = 0;
+    setPauseUntil(0);
+    setPauseNow(0);
+    if (ambCtrlRef.current) ambCtrlRef.current.resume();
+  };
+
+  // 일시정지 중에는 0.5초마다 남은 시간을 갱신하고, 5분이 지나면 자동으로 조용히 재개한다
+  React.useEffect(() => {
+    if (!pauseUntil) return;
+    setPauseNow(Date.now());
+    const iv = setInterval(() => {
+      const now = Date.now();
+      setPauseNow(now);
+      if (ambPauseUntilRef.current && now >= ambPauseUntilRef.current) {
+        ambPauseUntilRef.current = 0;
+        setPauseUntil(0);
+        if (ambCtrlRef.current) ambCtrlRef.current.resume();
+      }
+    }, 500);
+    return () => clearInterval(iv);
+  }, [pauseUntil]);
+
+  // live ambient stream (hybrid rhythm): 4초마다 실제 맥 지표·개인 정보를 폴링 →
+  // `$ ...` 프롬프트는 한 글자씩 타이핑 → 엔터 비트 → 결과 줄은 촤르륵 캐스케이드 → 블록 끝나면 숨 고르기 (로그 파일에는 저장 안 함)
   React.useEffect(() => {
     let alive = true;
     let timer = null;
-    let active = null; // 현재 타자 중인 줄 { id, full, total, visible, crisp, gapAfter }
+    let active = null; // 현재 출력 중인 줄 { id, full, total, visible, typed, gapAfter, chunk, chunkMs }
     const st = ambRef.current;
     st.beat = 0;
     st.seq = 0;
     st.inflight = false;
     st.snap = null;
     st.deck = [];
+    st.infoDeck = [];
     st.queue = [];
     st.lastBlock = -1;
+    st.lastInfo = "";
+    st.infoGap = 0;
+    st.noticed = {};
+    st.battAlt = 0;
+    st.wifiAlt = 0;
+    st.shiftAlt = 0;
 
     const clearT = () => {
       if (timer) { clearTimeout(timer); timer = null; }
@@ -2239,6 +2782,7 @@ const TileTerm = (props) => {
       timer = setTimeout(fn, ms);
     };
     const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+    const isPaused = () => Date.now() < ambPauseUntilRef.current;
 
     const poll = () => {
       if (!alive || st.inflight) return;
@@ -2262,7 +2806,7 @@ const TileTerm = (props) => {
       setSessionLines((prev) => {
         if (!prev || !prev.length) return prev;
         const last = prev[prev.length - 1];
-        if (!last || !last.amb || last.id !== id || !last.typing) return prev;
+        if (!last || !last.amb || last.id !== id) return prev;
         const next = prev.slice();
         if (done) {
           const clean = { ...last };
@@ -2278,14 +2822,15 @@ const TileTerm = (props) => {
 
     const charMs = (a, ch) => {
       const isSpace = ch === " ";
-      if (a.crisp) return isSpace ? rand(AMB_TYPE_CRISP_SPACE_MIN, AMB_TYPE_CRISP_SPACE_MAX) : rand(AMB_TYPE_CRISP_MIN, AMB_TYPE_CRISP_MAX);
+      if (a.typed) return isSpace ? rand(AMB_TYPE_CRISP_SPACE_MIN, AMB_TYPE_CRISP_SPACE_MAX) : rand(AMB_TYPE_CRISP_MIN, AMB_TYPE_CRISP_MAX);
       return isSpace ? rand(AMB_TYPE_SPACE_MIN, AMB_TYPE_SPACE_MAX) : rand(AMB_TYPE_CHAR_MIN, AMB_TYPE_CHAR_MAX);
     };
 
     const step = () => {
       if (!alive || !active) return;
       const a = active;
-      const nextV = a.visible + 1;
+      if (isPaused()) { active = null; updateTyping(a.id, 0, true); return; }
+      const nextV = a.visible + a.chunk;
       if (nextV >= a.total) {
         a.visible = a.total;
         active = null;
@@ -2295,12 +2840,17 @@ const TileTerm = (props) => {
       }
       a.visible = nextV;
       updateTyping(a.id, nextV, false);
-      const nextCh = a.full.charAt(nextV);
-      setT(step, charMs(a, nextCh));
+      if (a.typed) {
+        const nextCh = a.full.charAt(nextV);
+        setT(step, charMs(a, nextCh));
+      } else {
+        setT(step, a.chunkMs);
+      }
     };
 
     const startLine = () => {
       if (!alive) return;
+      if (isPaused()) { active = null; return; }
       const snap = st.snap;
       if (!snap) { setT(startLine, 260); return; }
       if (!st.queue.length) {
@@ -2313,6 +2863,8 @@ const TileTerm = (props) => {
       st.seq += 1;
       const segs = tokenizeAmbientLine(ln);
       const full = segs.map((x) => x.t).join("");
+      const typed = !!ln.typed;
+      const burst = ambLineBurst(ln);
       const item = {
         tag: "amb",
         amb: true,
@@ -2321,24 +2873,51 @@ const TileTerm = (props) => {
         text: ln.text,
         segs,
         id: st.seq,
-        typing: true,
-        visible: 0,
+        typing: typed,
+        visible: typed || burst ? 0 : undefined,
       };
-      active = { id: st.seq, full, total: full.length, visible: 0, crisp: !!ln.crisp, gapAfter: ln.gapAfter };
       setSessionLines((prev) => capStreamLines([...(prev !== null ? prev : savedLinesRef.current), item]));
-      setT(step, AMB_TYPE_START_DELAY);
+      if (typed) {
+        // `$ ...` 프롬프트: 한 글자씩 또렷하게 타이핑 + 깜빡이는 커서
+        active = { id: st.seq, full, total: full.length, visible: 0, typed: true, gapAfter: ln.gapAfter, chunk: 1 };
+        setT(step, AMB_TYPE_START_DELAY);
+      } else if (burst) {
+        // 진행바·배터리 바처럼 덩어리로 빠르게 촤라락 (커서 없음)
+        const chunk = AMB_CHUNK_MIN + Math.floor(Math.random() * (AMB_CHUNK_MAX - AMB_CHUNK_MIN + 1));
+        active = { id: st.seq, full, total: full.length, visible: 0, typed: false, gapAfter: ln.gapAfter, chunk, chunkMs: rand(AMB_CHUNK_MS_MIN, AMB_CHUNK_MS_MAX) };
+        setT(step, AMB_CHUNK_MS_MIN);
+      } else {
+        // 일반 결과 줄: 타자 없이 한 줄씩 촤르륵 (CSS 슬라이드·페이드인)
+        active = null;
+        setT(startLine, ln.gapAfter);
+      }
     };
 
-    // 사용자 명령이 들어오면 타자 중인 줄은 즉시 완성해 넘기고, 다음 앰비언트 줄은 잠시 뒤에 시작
+    // 사용자 명령이 들어오면 출력 중인 줄은 즉시 완성해 넘기고, 다음 앰비언트 줄은 잠시 뒤에 시작
     ambCtrlRef.current = {
       flush: () => {
         if (!active) return;
         clearT();
         const id = active.id;
-        const wasCrisp = active.crisp;
         active = null;
         updateTyping(id, 0, true);
-        setT(startLine, wasCrisp ? 600 : 900);
+        if (!isPaused()) setT(startLine, 420);
+      },
+      pause: () => {
+        clearT();
+        if (active) {
+          const id = active.id;
+          active = null;
+          updateTyping(id, 0, true);
+        }
+        st.queue = [];
+      },
+      resume: () => {
+        if (!alive) return;
+        clearT();
+        active = null;
+        st.queue = [];
+        setT(startLine, 260);
       },
     };
 
@@ -2754,11 +3333,32 @@ print(out)
   const runInput = async () => {
     const raw = cmdText.trim();
     if (!raw || busy) return;
+    const pauseAct = ambPauseAction(raw);
+    if (pauseAct === "resume") {
+      // `resume` — 앰비언트 일시정지를 즉시 풀고 바로 다시 흘려보낸다
+      setCmdText("");
+      setHistList((prev) => [...prev, raw].slice(-50));
+      setHistIdx(-1);
+      resumeAmbient();
+      pushLine({ tag: "amb", tagColor: DIM, text: "▶ ambient resumed", textColor: META });
+      return;
+    }
     if (raw === "clear") {
+      pauseAmbient();
       if (ambCtrlRef.current) ambCtrlRef.current.flush();
       setSessionLines([]);
       setCmdText("");
       try { run("rm -f /tmp/r770-term-log.jsonl"); } catch (e) {}
+      return;
+    }
+
+    // 사용자 명령·질의 입력: 앰비언트 스트림을 5분간 조용히 멈춰 결과가 화면에 머물게 한다 (resume 제외)
+    pauseAmbient();
+    if (pauseAct === "pause") {
+      setCmdText("");
+      setHistList((prev) => [...prev, raw].slice(-50));
+      setHistIdx(-1);
+      pushLine({ tag: "amb", tagColor: DIM, text: "Ⅱ ambient paused · 5:00", textColor: META });
       return;
     }
 
@@ -3175,6 +3775,8 @@ print(out)
     return out;
   };
 
+  const pauseLeft = pauseUntil ? Math.max(0, pauseUntil - (pauseNow || Date.now())) : 0;
+
   const renderAmbient = (ln, idx, px, lh) => {
     const base = {
       fontFamily: MONO,
@@ -3191,7 +3793,7 @@ print(out)
     const typing = !!ln.typing;
     return (
       <div key={`amb-${ln.id || idx}`} className="r770lt-amb" style={base}>
-        {renderAmbientSpans(ln, typing ? ln.visible || 0 : undefined)}
+        {renderAmbientSpans(ln, typeof ln.visible === "number" ? ln.visible : undefined)}
         {typing ? <span className="r770lt-cur" aria-hidden="true" /> : null}
       </div>
     );
@@ -3259,9 +3861,9 @@ print(out)
         .r770lt-res.is-err .r770lt-resname { color: #FF453A !important; }
         .r770lt-resbtn:hover { color: #FFFFFF !important; background: rgba(255,255,255,0.16) !important; }
         @keyframes r770lt-amb-in { from { opacity: 0; transform: translateY(1px); } to { opacity: 1; transform: none; } }
-        .r770lt-amb { animation: r770lt-amb-in 200ms ease-out; }
+        .r770lt-amb { animation: r770lt-amb-in 120ms ease-out; }
         @keyframes r770lt-blink { 0%, 48% { opacity: 1; } 49%, 100% { opacity: 0; } }
-        .r770lt-cur { display: inline-block; width: 5px; height: 9.5px; margin-left: 1.5px; vertical-align: -1px; background: rgba(186,148,255,0.85); animation: r770lt-blink 1.05s steps(1,end) infinite; }
+        .r770lt-cur { display: inline-block; width: 5px; height: 9.5px; margin-left: 1.5px; vertical-align: -1px; background: ${AMB_CURSOR_COLOR}; animation: r770lt-blink 1.05s steps(1,end) infinite; }
       `}</style>
 
       {/* liquid sheen */}
@@ -3285,11 +3887,17 @@ print(out)
         </div>
       ) : null}
 
-      {/* 헤더 : 단일 타이틀 클릭 = 새로고침 */}
+      {/* 헤더 : 단일 타이틀 클릭 = 새로고침 · 일시정지 중이면 오른쪽에 조용히 남은 시간 표시 */}
       <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", height: 22, marginBottom: 6 }}>
         <div onClick={doSync} title="Click to Refresh" style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
           <span style={{ fontSize: 13, lineHeight: "18px", fontWeight: 600, color: STRONG, letterSpacing: "-0.01em" }}>{busy ? "Working…" : "Command"}</span>
         </div>
+        {pauseLeft > 0 ? (
+          <div title="Ambient paused — type resume to restart" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5, fontFamily: MONO, fontSize: 10, lineHeight: "16px", color: "rgba(205,214,228,0.55)", fontVariantNumeric: "tabular-nums", letterSpacing: 0 }}>
+            <span style={{ width: 5, height: 5, borderRadius: 999, background: "rgba(205,214,228,0.5)" }} />
+            <span>paused {ambFmtClock(pauseLeft)}</span>
+          </div>
+        ) : null}
       </div>
 
       {/* 결과 패널 */}
