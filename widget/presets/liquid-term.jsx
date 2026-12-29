@@ -171,132 +171,235 @@ function classifyIntent(raw, mode) {
   return "unmatched";
 }
 
-/* ── live ambient telemetry — 4초마다 터미널 스트림에 조용히 한 줄씩 ───────── */
-const AMBIENT_INTERVAL = 3600;
-const AMBIENT_MAX = 25;
-const STREAM_MAX = 60;
+/* ── live ambient telemetry — 실제 맥 지표를 ~1.7초마다 읽어 220–450ms 간격으로 흘려보내는 빌드/런타임 로그 ── */
+const AMBIENT_INTERVAL = 1700;
+const AMBIENT_MAX = 40;
+const STREAM_MAX = 76;
+
 const AMBIENT_CMD = `/usr/bin/python3 - <<'R770PY'
-import subprocess
+import os, subprocess
 def _out(args):
     try:
         return subprocess.run(args, capture_output=True, text=True, timeout=3).stdout
     except Exception:
         return ""
+sysv = _out(["sysctl", "-n", "hw.ncpu", "hw.memsize", "vm.loadavg", "kern.boottime"]).splitlines()
+def _pick(i, d=""):
+    return sysv[i].strip() if i < len(sysv) else d
 try:
-    ncpu = max(1, int((_out(["sysctl", "-n", "hw.ncpu"]).strip() or "8")))
+    ncpu = max(1, int(_pick(0, "8") or "8"))
 except Exception:
     ncpu = 8
 try:
-    mem_total = int((_out(["sysctl", "-n", "hw.memsize"]).strip() or "0"))
+    mem_total = int(_pick(1, "0") or "0")
 except Exception:
     mem_total = 0
-pagesize, active, wired, comp = 16384, 0, 0, 0
-for ln in _out(["vm_stat"]).splitlines():
-    if "page size of" in ln:
-        try:
-            pagesize = int(ln.split("page size of")[1].split("bytes")[0].strip())
-        except Exception:
-            pass
-    elif ln.startswith("Pages active:"):
-        try:
-            active = int(ln.split(":")[1].strip().rstrip("."))
-        except Exception:
-            pass
-    elif ln.startswith("Pages wired down:"):
-        try:
-            wired = int(ln.split(":")[1].strip().rstrip("."))
-        except Exception:
-            pass
-    elif ln.startswith("Pages occupied by compressor:"):
-        try:
-            comp = int(ln.split(":")[1].strip().rstrip("."))
-        except Exception:
-            pass
-load = _out(["sysctl", "-n", "vm.loadavg"]).strip().strip("{}").split()
+load = _pick(2, "{ 0 0 0 }").replace("{", "").replace("}", "").split()
 if len(load) < 3:
     load = (load + ["0", "0", "0"])[:3]
 boot = 0
 try:
-    boot = int(_out(["sysctl", "-n", "kern.boottime"]).split("sec =")[1].split(",")[0].strip())
+    boot = int(_pick(3).split("sec =")[1].split(",")[0].strip())
 except Exception:
     boot = 0
+mem = {"pagesize": 16384, "active": 0, "wired": 0, "comp": 0, "free": 0, "pageins": 0, "pageouts": 0}
+def _int(s):
+    s = s.strip().rstrip(".")
+    return int(s) if s.isdigit() else 0
+for ln in _out(["vm_stat"]).splitlines():
+    if "page size of" in ln:
+        try:
+            mem["pagesize"] = int(ln.split("page size of")[1].split("bytes")[0].strip())
+        except Exception:
+            pass
+    elif ":" in ln:
+        k, v = ln.split(":", 1)
+        k = k.strip()
+        if k == "Pages active": mem["active"] = _int(v)
+        elif k == "Pages wired down": mem["wired"] = _int(v)
+        elif k == "Pages occupied by compressor": mem["comp"] = _int(v)
+        elif k == "Pages free": mem["free"] = _int(v)
+        elif k == "Pageins": mem["pageins"] = _int(v)
+        elif k == "Pageouts": mem["pageouts"] = _int(v)
+try:
+    st = os.statvfs("/")
+    disk_total = st.f_blocks * st.f_frsize
+    disk_free = st.f_bavail * st.f_frsize
+except Exception:
+    disk_total = 0
+    disk_free = 0
+rows = []
 tot = 0.0
-for ln in _out(["ps", "-A", "-o", "%cpu"]).splitlines()[1:]:
-    try:
-        tot += float(ln.strip())
-    except Exception:
-        pass
-cpu = int(round(max(0.0, min(100.0, tot / ncpu))))
-print("SYS|%d|%s|%s|%s|%d|%d" % (cpu, load[0], load[1], load[2], boot, mem_total))
-print("MEM|%d|%d|%d|%d" % (pagesize, active, wired, comp))
-for ln in _out(["ps", "-arcx", "-o", "%cpu,rss,comm"]).splitlines()[1:5]:
-    parts = ln.strip().split(None, 2)
+nproc = 0
+for ln in _out(["ps", "-arcx", "-o", "%cpu,rss,pid"]).splitlines()[1:]:
+    parts = ln.split()
     if len(parts) < 3:
         continue
     try:
         pc = float(parts[0])
         rss = int(parts[1])
+        pid = int(parts[2])
     except Exception:
         continue
-    print("P|%.1f|%d|%s" % (pc, rss, parts[2].strip()))
+    tot += pc
+    nproc += 1
+    if len(rows) < 3:
+        rows.append((pid, pc, rss))
+cpu = int(round(max(0.0, min(100.0, tot / ncpu))))
+print("SYS|%d|%s|%s|%s|%d|%d|%d|%d" % (cpu, load[0], load[1], load[2], boot, mem_total, ncpu, nproc))
+print("MEM|%d|%d|%d|%d|%d|%d|%d" % (mem["pagesize"], mem["active"], mem["wired"], mem["comp"], mem["free"], mem["pageins"], mem["pageouts"]))
+print("DISK|%d|%d" % (disk_total, disk_free))
+for row in rows:
+    print("P|%d|%.1f|%d" % row)
 R770PY`;
 
 function parseAmbientSnapshot(out) {
-  const snap = { sys: null, mem: null, procs: [] };
+  const snap = { sys: null, mem: null, disk: null, procs: [] };
   for (const ln of String(out || "").split(/\r?\n/)) {
     const p = ln.split("|");
-    if (p[0] === "SYS" && p.length >= 7) {
+    if (p[0] === "SYS" && p.length >= 9) {
       snap.sys = {
         cpu: parseFloat(p[1]) || 0,
         load: [p[2] || "0", p[3] || "0", p[4] || "0"],
         boot: parseInt(p[5], 10) || 0,
         memTotal: parseInt(p[6], 10) || 0,
+        ncpu: parseInt(p[7], 10) || 1,
+        nproc: parseInt(p[8], 10) || 0,
       };
-    } else if (p[0] === "MEM" && p.length >= 5) {
+    } else if (p[0] === "MEM" && p.length >= 8) {
       snap.mem = {
-        pagesize: parseInt(p[1], 10) || 0,
+        pagesize: parseInt(p[1], 10) || 16384,
         active: parseInt(p[2], 10) || 0,
         wired: parseInt(p[3], 10) || 0,
         comp: parseInt(p[4], 10) || 0,
+        free: parseInt(p[5], 10) || 0,
+        pageins: parseInt(p[6], 10) || 0,
+        pageouts: parseInt(p[7], 10) || 0,
       };
+    } else if (p[0] === "DISK" && p.length >= 3) {
+      snap.disk = { total: parseInt(p[1], 10) || 0, free: parseInt(p[2], 10) || 0 };
     } else if (p[0] === "P" && p.length >= 4) {
-      snap.procs.push({ cpu: parseFloat(p[1]) || 0, rss: parseInt(p[2], 10) || 0, name: p.slice(3).join("|").trim() });
+      snap.procs.push({ pid: parseInt(p[1], 10) || 0, cpu: parseFloat(p[2]) || 0, rss: parseInt(p[3], 10) || 0 });
     }
   }
   return snap.sys ? snap : null;
 }
 
-function buildAmbientLine(snap, beat, at) {
-  const now = at || new Date();
-  const ts = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-  const seq = ((beat % 5) + 5) % 5;
-  const gb = (bytes) => (bytes / 1073741824).toFixed(1) + "G";
-  if (seq === 1 && snap.sys) {
-    const s = snap.sys;
-    let up = "";
-    if (s.boot) {
-      const sec = Math.max(0, Math.floor(now.getTime() / 1000) - s.boot);
-      const d = Math.floor(sec / 86400);
-      const h = Math.floor((sec % 86400) / 3600);
-      const mi = Math.floor((sec % 3600) / 60);
-      up = d > 0 ? `${d}d ${h}h` : `${h}h ${mi}m`;
+const AMB_MODULES = [
+  "./core/scheduler.ts",
+  "./runtime/loop.ts",
+  "./ipc/bridge.ts",
+  "./mem/pager.ts",
+  "./fs/watcher.ts",
+  "./net/dispatch.ts",
+  "./ui/compositor.ts",
+  "./cache/lru.ts",
+  "./parse/ast.rs",
+  "./worker/pool.ts",
+  "./store/index.ts",
+  "./build/graph.ts",
+];
+const AMB_SYMBOLS = ["ast::parser", "type::check", "fn::dispatch", "mod::link", "cfg::resolve", "ir::lower", "trait::impl", "expr::fold"];
+const AMB_FILES = ["./src/runtime", "./src/core", "./src/ipc", "./src/parser", "./src/ui", "./src/cache"];
+const AMB_STEPS = ["parse", "typecheck", "lower", "codegen", "emit", "link"];
+const AMB_TAG_COLOR = {
+  build: "rgba(170,160,236,0.58)",
+  mem: "rgba(148,178,220,0.56)",
+  sys: "rgba(158,170,190,0.56)",
+  io: "rgba(146,190,178,0.56)",
+  ok: "rgba(142,198,164,0.60)",
+  tick: "rgba(178,164,220,0.52)",
+};
+
+function ambRand(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+function ambHex(n, len) {
+  let s = (Math.abs(Math.floor(n)) >>> 0).toString(16);
+  while (s.length < len) s = "0" + s;
+  return s.slice(-len);
+}
+
+function buildAmbientLine(snap, stOrBeat) {
+  const st = stOrBeat && typeof stOrBeat === "object" ? stOrBeat : { beat: Number(stOrBeat) || 0, seq: 0, deck: [] };
+  const s = snap.sys || {};
+  const m = snap.mem || null;
+  const d = snap.disk || null;
+  const procs = snap.procs || [];
+  const beat = st.beat || 0;
+  const seq = st.seq || 0;
+  const pg = (m && m.pagesize) || 16384;
+  const load = s.load || ["0", "0", "0"];
+  const gb = (b) => (b / 1073741824).toFixed(1);
+  const mb = (kb) => {
+    const v = kb / 1024;
+    return v >= 1024 ? (v / 1024).toFixed(1) + "G" : Math.round(v) + "M";
+  };
+  const hx = (salt) => ambHex(((s.boot || 0) ^ Math.floor(((m ? m.active : 0) + (seq + 1) * 2654435761 + salt * 40503) % 2147483647)) >>> 0, 8);
+  const ms = (lo, hi, dec) => (lo + Math.random() * (hi - lo)).toFixed(dec === undefined ? 1 : dec) + "ms";
+  const pickProc = () => (procs.length ? procs[Math.floor(Math.random() * Math.min(procs.length, 3))] : null);
+  const gens = [
+    () => ({ tone: "build", tagText: "resolve", body: `${ambRand(AMB_MODULES)} -> cache ${Math.random() < 0.84 ? "hit" : "miss"}`, tail: ms(0.2, 1.8) }),
+    () => ({ tone: "build", tagText: "compile", body: `${ambRand(AMB_SYMBOLS)} [${hx(1).slice(0, 6)}] done`, tail: ms(6, 30, 0) }),
+    () => {
+      const kb = 18 + Math.random() * 64;
+      return { tone: "build", tagText: "bundle", body: `chunk-${ambHex(((m ? m.active : 0) + seq * 7919) % 2147483647, 4)}.js  ${kb.toFixed(1)}kB  gzip ${(kb * (0.26 + Math.random() * 0.12)).toFixed(1)}kB` };
+    },
+    () => ({ tone: "build", tagText: "emit", body: `dist/${ambRand(AMB_STEPS)}.${hx(2).slice(0, 4)}.js -> out/`, tail: ms(0.8, 6.5) }),
+    () => (m ? { tone: "mem", tagText: "sync", body: `mem.pages active=${m.active} free=${m.free} comp=${m.comp}` } : null),
+    () => (m ? { tone: "mem", tagText: "mem", body: `heap ${gb((m.active + m.wired + m.comp) * pg)}G / ${gb(s.memTotal)}G  page ${Math.round(pg / 1024)}k` } : null),
+    () => ({ tone: "sys", tagText: "load", body: `avg ${load[0]} ${load[1]} ${load[2]}  cpu ${Math.round(s.cpu || 0)}%`, tail: `nproc ${s.nproc || 0}` }),
+    () => {
+      const pr = pickProc();
+      return pr ? { tone: "sys", tagText: "worker", body: `pool ${s.ncpu || 1}/${s.ncpu || 1}  rss ${mb(pr.rss)}  q=0`, tail: `pid ${pr.pid}` } : null;
+    },
+    () => {
+      const pr = pickProc();
+      return pr ? { tone: "ok", tagText: "flush", body: `ipc::bridge pid:${pr.pid} ok`, tail: ms(0.4, 1.9) } : null;
+    },
+    () => ((d && m) ? { tone: "io", tagText: "io", body: `disk free ${gb(d.free)}G / ${gb(d.total)}G`, tail: `page.in ${m.pageins}` } : null),
+    () => {
+      const dlt = Math.random() < 0.18 ? 1 + Math.floor(Math.random() * 3) : 0;
+      return { tone: "sys", tagText: "watch", body: dlt ? `fs.events delta=${dlt}  flush` : `fs.events delta=0  idle` };
+    },
+    () => ({ tone: "ok", tagText: "gc", body: `sweep ${8 + Math.floor(Math.random() * 40)} objs -> ${2 + Math.floor(Math.random() * 9)} freed`, tail: ms(0.2, 1.2) }),
+    () => ({ tone: "build", tagText: "scan", body: `${ambRand(AMB_FILES)}  files=${120 + Math.floor(Math.random() * 880)}  hit=${Math.floor(Math.random() * 9)}`, tail: ms(4, 26, 0) }),
+    () => ({ tone: "io", tagText: "verify", body: `crc ${hx(3)} ok`, tail: ms(0.1, 0.6) }),
+    () => ({ tone: "tick", tagText: "frame", body: `seq=${seq + 1}  loop->paint`, tail: ms(14.6, 17.2) }),
+    () => ({ tone: "tick", tagText: "poll", body: `sys.snapshot seq=${beat}  ${procs.length} workers`, tail: `${AMBIENT_INTERVAL}ms` }),
+    () => ({ tone: "build", tagText: "trace", body: `-> ${ambRand(AMB_STEPS)} 0x${hx(4).slice(0, 4)}  ${ambRand(AMB_MODULES)}`, tail: ms(0.3, 2.3) }),
+  ];
+  const fillDeck = () => {
+    const deck = [];
+    for (let i = 0; i < gens.length; i++) deck.push(i);
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = deck[i]; deck[i] = deck[j]; deck[j] = t;
     }
-    return { kind: "sys", text: `${ts}  sys   cpu ${String(Math.round(s.cpu)).padStart(2)}%  load ${s.load[0]} ${s.load[1]} ${s.load[2]}${up ? "  up " + up : ""}` };
+    st.deck = deck;
+  };
+  if (!Array.isArray(st.deck)) st.deck = [];
+  if (!st.deck.length) fillDeck();
+  let out = null;
+  for (let pass = 0; pass < 2 && !out; pass++) {
+    for (let guard = 0; guard < gens.length && st.deck.length; guard++) {
+      const k = st.deck.pop();
+      if (k === st.lastGen && st.deck.length) {
+        st.deck.unshift(k);
+        continue;
+      }
+      const r = gens[k] ? gens[k]() : null;
+      if (r) {
+        out = r;
+        st.lastGen = k;
+        break;
+      }
+    }
+    if (!out) fillDeck();
   }
-  if (seq === 3 && snap.mem && snap.sys) {
-    const m = snap.mem;
-    const pg = m.pagesize || 16384;
-    const used = (m.active + m.wired + m.comp) * pg;
-    return {
-      kind: "mem",
-      text: `${ts}  mem   ${gb(used)} / ${gb(snap.sys.memTotal)}  active ${gb(m.active * pg)}  wired ${gb(m.wired * pg)}  comp ${gb(m.comp * pg)}`,
-    };
-  }
-  const idx = seq === 0 ? 0 : seq === 2 ? 1 : 2;
-  const pr = snap.procs[idx] || snap.procs[0];
-  if (!pr) return null;
-  const nm = pr.name.length > 20 ? pr.name.slice(0, 19) + "…" : pr.name.padEnd(20, " ");
-  return { kind: "proc", text: `${ts}  proc  ${nm} ${pr.cpu.toFixed(1).padStart(5)}%  ${gb(pr.rss * 1024)}` };
+  if (!out) return null;
+  out.text = `${out.tagText}  ${out.body}${out.tail ? "  " + out.tail : ""}`;
+  return out;
 }
 
 function capStreamLines(arr) {
@@ -1938,7 +2041,7 @@ const TileTerm = (props) => {
   const stickRef = React.useRef(true); // 사용자가 위로 스크롤하면 자동 스크롤 멈춤
   const smoothRef = React.useRef(false);
   const savedLinesRef = React.useRef([]);
-  const ambRef = React.useRef({ beat: 0, seq: 0, inflight: false });
+  const ambRef = React.useRef({ beat: 0, seq: 0, inflight: false, snap: null, deck: [] });
 
   React.useEffect(() => {
     if (!syncFlash) return;
@@ -1993,11 +2096,19 @@ const TileTerm = (props) => {
     return () => cancelAnimationFrame(raf);
   }, [sessionLines, savedLines.length, busy]);
 
-  // live ambient telemetry: 3.6초마다 한 줄씩 터미널 스트림에 조용히 append (로그 파일에는 저장 안 함)
+  // live ambient stream: 실제 맥 지표를 1.7초마다 폴링하고, 220–450ms 간격의 고르지 않은 버스트로 촘촘히 append (로그 파일에는 저장 안 함)
   React.useEffect(() => {
     let alive = true;
-    const iv = setInterval(() => {
-      const st = ambRef.current;
+    let timer = null;
+    let burst = 0;
+    const st = ambRef.current;
+    st.beat = 0;
+    st.seq = 0;
+    st.inflight = false;
+    st.snap = null;
+    st.deck = [];
+
+    const poll = () => {
       if (!alive || st.inflight) return;
       st.inflight = true;
       Promise.resolve()
@@ -2006,22 +2117,64 @@ const TileTerm = (props) => {
           if (!alive) return;
           const snap = parseAmbientSnapshot(runOut(res));
           if (!snap) return;
-          const ln = buildAmbientLine(snap, st.beat);
+          st.snap = snap;
           st.beat += 1;
-          if (!ln) return;
-          st.seq += 1;
-          const item = { tag: "amb", amb: true, kind: ln.kind, text: ln.text, id: st.seq };
-          smoothRef.current = true;
-          setSessionLines((prev) => capStreamLines([...(prev !== null ? prev : savedLinesRef.current), item]));
         })
         .catch(() => {})
         .then(() => {
           st.inflight = false;
         });
-    }, AMBIENT_INTERVAL);
+    };
+
+    const drip = () => {
+      if (!alive) return;
+      const snap = st.snap;
+      if (!snap) {
+        timer = setTimeout(drip, 260);
+        return;
+      }
+      const ln = buildAmbientLine(snap, st);
+      if (!ln) {
+        timer = setTimeout(drip, 320);
+        return;
+      }
+      st.seq += 1;
+      const item = {
+        tag: "amb",
+        amb: true,
+        kind: ln.tone,
+        tone: ln.tone,
+        tagText: ln.tagText,
+        body: ln.body,
+        tail: ln.tail || "",
+        text: ln.text,
+        id: st.seq,
+      };
+      setSessionLines((prev) => capStreamLines([...(prev !== null ? prev : savedLinesRef.current), item]));
+      // 마이크로 버스트: 1–2줄이 60–150ms 안에 몰려 나오고, 가끔 0.5–0.8s 숨을 고른다
+      let delay;
+      const r = Math.random();
+      if (burst > 0) {
+        burst -= 1;
+        delay = 60 + Math.random() * 90;
+      } else if (r < 0.16) {
+        burst = Math.random() < 0.5 ? 1 : 2;
+        delay = 70 + Math.random() * 80;
+      } else if (r < 0.28) {
+        delay = 520 + Math.random() * 300;
+      } else {
+        delay = 220 + Math.random() * 230;
+      }
+      timer = setTimeout(drip, delay);
+    };
+
+    poll();
+    const piv = setInterval(poll, AMBIENT_INTERVAL);
+    timer = setTimeout(drip, 120);
     return () => {
       alive = false;
-      clearInterval(iv);
+      clearInterval(piv);
+      if (timer) clearTimeout(timer);
     };
   }, []);
 
@@ -2829,6 +2982,35 @@ print(out)
     transition: "border-color 140ms ease, box-shadow 140ms ease, background 140ms ease",
   };
 
+  // ambient 스트림 한 줄: dim mono + 아주 옅은 태그/ms 액센트 (사용자 명령·결과보다 항상 뒤로)
+  const renderAmbient = (ln, idx, px, lh) => {
+    const tone = ln.tone || ln.kind || "sys";
+    const tagCol = AMB_TAG_COLOR[tone] || AMB_TAG_COLOR.sys;
+    const base = {
+      fontFamily: MONO,
+      fontSize: 10,
+      lineHeight: `${lh}px`,
+      letterSpacing: 0,
+      whiteSpace: "pre-wrap",
+      wordBreak: "break-word",
+      padding: `0 ${px}px`,
+      fontVariantNumeric: "tabular-nums",
+      color: "rgba(214,219,230,0.33)",
+    };
+    if (!ln.tagText) {
+      return (
+        <div key={`amb-${ln.id || idx}`} className="r770lt-amb" style={base}>{String(ln.text || "")}</div>
+      );
+    }
+    return (
+      <div key={`amb-${ln.id || idx}`} className="r770lt-amb" style={base}>
+        <span style={{ color: tagCol }}>{String(ln.tagText).padEnd(8, " ")}</span>
+        <span>{String(ln.body || "")}</span>
+        {ln.tail ? <span style={{ color: "rgba(200,208,226,0.28)" }}>{"  " + String(ln.tail)}</span> : null}
+      </div>
+    );
+  };
+
   return (
     <div
       style={{
@@ -2890,8 +3072,8 @@ print(out)
         .r770lt-res.is-err .r770lt-rescopied { opacity: 1 !important; }
         .r770lt-res.is-err .r770lt-resname { color: #FF453A !important; }
         .r770lt-resbtn:hover { color: #FFFFFF !important; background: rgba(255,255,255,0.16) !important; }
-        @keyframes r770lt-amb-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-        .r770lt-amb { animation: r770lt-amb-in 480ms ease-out; will-change: opacity, transform; }
+        @keyframes r770lt-amb-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+        .r770lt-amb { animation: r770lt-amb-in 260ms ease-out; }
       `}</style>
 
       {/* liquid sheen */}
@@ -2969,17 +3151,11 @@ print(out)
                   <span style={{ fontSize: 12, lineHeight: "16px", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.text}</span>
                 </div>
               ))}
-              {displayLines.filter((l) => l && l.amb).map((ln, idx) => (
-                <div key={`amb-${ln.id || idx}`} className="r770lt-amb" style={{ fontFamily: MONO, fontSize: 10, lineHeight: "14px", letterSpacing: 0, color: ln.kind === "proc" ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.30)", whiteSpace: "pre-wrap", wordBreak: "break-word", padding: "0 6px", fontVariantNumeric: "tabular-nums" }}>{String(ln.text || "")}</div>
-              ))}
+              {displayLines.filter((l) => l && l.amb).map((ln, idx) => renderAmbient(ln, idx, 6, 14))}
             </div>
           ) : (
             displayLines.map((ln, idx) => {
-              if (ln && ln.amb) {
-                return (
-                  <div key={`amb-${ln.id || idx}`} className="r770lt-amb" style={{ fontFamily: MONO, fontSize: 10, lineHeight: "14.5px", letterSpacing: 0, color: ln.kind === "proc" ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.30)", whiteSpace: "pre-wrap", wordBreak: "break-word", padding: "0 2px", fontVariantNumeric: "tabular-nums" }}>{String(ln.text || "")}</div>
-                );
-              }
+              if (ln && ln.amb) return renderAmbient(ln, idx, 2, 14.5);
               const tag = String(ln.tag || "");
               const txt = String(ln.text || "");
               if (tag === "❯" || tag === "$" || tag === ">") {
