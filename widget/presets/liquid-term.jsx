@@ -8,6 +8,8 @@ import { React, run } from "uebersicht";
    단축 명령(대소문자 무관): cal 일정 · todo 미리알림 · sche 근무표 7일 · set 맥 상태 · help 목록 (결과는 앰비언트 토큰 팔레트·타이포)
    파일 이름 검색(Spotlight mdfind + 폴더 폴백) · 특정 파일 클립보드 복사 · Finder에서 위치 열기
    로그 : /tmp/r770-term-log.jsonl · 앰비언트 개인 정보 블록은 개발 블록 8–10개마다 한 번 · 입력 후 1분 일시정지
+   헤더 일시정지 표시는 6칸 ASCII 미터 [||||--] + 남은 시간 (마지막 10초 amber, 클릭하면 재개)
+   새 스크린샷·다운로드를 4초 폴의 FS|dl·FS|shot 으로 감지해 [dl]/[shot] 알림 줄로 보여 준다 ([copy]·[open]·[dir], 첫 폴은 조용히 시드)
    ══════════════════════════════════════════════════════════════════════ */
 
 export const command = `
@@ -518,11 +520,109 @@ try:
         print("SHIFT|" + json.dumps(srows, ensure_ascii=False))
 except Exception:
     pass
+
+# ── fs: newest top-level download + screenshot (no recursion; skips dotfiles & partial downloads) ──
+def _fs_newest(dirs, prefixes):
+    best = None
+    for d in dirs:
+        try:
+            ents = list(os.scandir(d))
+        except Exception:
+            continue
+        for ent in ents:
+            try:
+                name = ent.name
+                if name.startswith("."):
+                    continue
+                low = name.lower()
+                if low.endswith((".crdownload", ".download", ".part", ".tmp", ".partial")):
+                    continue
+                if prefixes and not any(low.startswith(p) for p in prefixes):
+                    continue
+                if not ent.is_file():
+                    continue
+                st = ent.stat()
+            except Exception:
+                continue
+            if best is None or st.st_mtime > best[0]:
+                best = (st.st_mtime, st.st_size, ent.path)
+    return best
+
+SHOT_IMG = (".png", ".jpg", ".jpeg", ".heic", ".tiff", ".tif", ".gif", ".webp", ".bmp")
+
+def _fs_newest_img(dirs, prefixes):
+    best = None
+    for d in dirs:
+        try:
+            ents = list(os.scandir(d))
+        except Exception:
+            continue
+        for ent in ents:
+            try:
+                name = ent.name
+                if name.startswith("."):
+                    continue
+                low = name.lower()
+                if low.endswith((".crdownload", ".download", ".part", ".tmp", ".partial")):
+                    continue
+                if not low.endswith(SHOT_IMG):
+                    continue
+                if prefixes and not any(low.startswith(p) for p in prefixes):
+                    continue
+                if not ent.is_file():
+                    continue
+                st = ent.stat()
+            except Exception:
+                continue
+            if best is None or st.st_mtime > best[0]:
+                best = (st.st_mtime, st.st_size, ent.path)
+    return best
+
+try:
+    dl_best = _fs_newest([os.path.expanduser("~/Downloads")], None)
+    if dl_best:
+        print("FS|dl|%d|%d|%s" % (int(dl_best[0] * 1000), int(dl_best[1]), dl_best[2]))
+except Exception:
+    pass
+try:
+    shot_dirs = []
+    try:
+        r = subprocess.run(["defaults", "read", "com.apple.screencapture", "location"], capture_output=True, text=True, timeout=2)
+        loc = (r.stdout or "").strip().strip(chr(34)).strip()
+        if loc:
+            loc = os.path.expanduser(loc)
+            if os.path.isdir(loc):
+                shot_dirs.append(loc)
+    except Exception:
+        pass
+    desk = os.path.expanduser("~/Desktop")
+    if os.path.isdir(desk) and os.path.realpath(desk) not in [os.path.realpath(x) for x in shot_dirs]:
+        shot_dirs.append(desk)
+    shot_best = _fs_newest_img(shot_dirs, ("스크린샷", "screenshot", "screen shot", "screen_shot"))
+    if not shot_best:
+        shot_best = _fs_newest_img(shot_dirs, None)
+    if shot_best:
+        print("FS|shot|%d|%d|%s" % (int(shot_best[0] * 1000), int(shot_best[1]), shot_best[2]))
+except Exception:
+    pass
 R770PY`;
 
 function parseAmbientSnapshot(out) {
-  const snap = { sys: null, mem: null, disk: null, procs: [], batt: null, wifi: null, cal: null, shift: null };
+  const snap = { sys: null, mem: null, disk: null, procs: [], batt: null, wifi: null, cal: null, shift: null, fs: null };
   for (const ln of String(out || "").split(/\r?\n/)) {
+    if (ln.indexOf("FS|") === 0) {
+      const f = ln.split("|");
+      if (f.length >= 5 && (f[1] === "dl" || f[1] === "shot")) {
+        if (!snap.fs) snap.fs = { dl: null, shot: null };
+        snap.fs[f[1]] = {
+          kind: f[1],
+          mtime: parseInt(f[2], 10) || 0,
+          size: parseInt(f[3], 10) || 0,
+          path: f.slice(4).join("|"),
+        };
+      }
+      continue;
+    }
     if (ln.indexOf("BAT|") === 0) {
       const b = ln.split("|");
       if (b.length >= 3) {
@@ -592,23 +692,18 @@ const AMB_MODULES = [
 ];
 const AMB_SYMBOLS = ["ast::parser", "type::check", "fn::dispatch", "mod::link", "cfg::resolve", "ir::lower", "trait::impl", "expr::fold"];
 
-/* 터미널 문법 강조 팔레트 — 한층 더 또렷하게 (violet·cyan·mint·sky·amber가 어두운 글래스 위에서 분명하게) */
+/* 터미널 문법 팔레트 — 차분한 모노크롬 슬레이트 위에 포인트 2색(보라·민트)만, 일시정지 마지막 10초만 amber */
 const AMB_PALETTE = {
-  violet: "rgba(190,152,255,0.95)", // $ prompt · build/compile verbs · commands
-  cyan: "rgba(104,206,255,0.94)",   // sys/io/net/pwr/trace verbs · state
-  mint: "rgba(112,230,198,0.93)",   // mem/gc/batt verbs
-  ok: "rgba(112,236,160,0.96)",     // ok · done · verified · cached · 100%
-  path: "rgba(130,216,255,0.93)",   // paths · modules · hex hashes · dates · brackets
-  num: "rgba(255,202,116,0.95)",    // numbers · ms · kB · % · bars · times
-  flag: "rgba(152,196,255,0.88)",   // CLI flags (--mode)
-  text: "rgba(237,242,252,0.92)",   // Korean titles · crisp labels
-  filler: "rgba(214,222,236,0.66)", // plain filler words
-  dim: "rgba(178,190,212,0.55)",    // connectors · punctuation
+  violet: "#B892FF",                 // $ prompt · command verb · blinking cursor
+  mint: "#5BE8A0",                   // ok · done · verified · cached · 100% · filled pause bars · [dl]/[shot] tag
+  ok: "#5BE8A0",                     // success/status tokens (same crisp mint)
+  amber: "#FFBD59",                  // pause meter final 10s only
+  text: "rgba(218,226,240,0.72)",    // primary text — Korean titles · values · dates · times · numbers
+  filler: "rgba(195,204,220,0.52)",  // secondary — filler words · paths · hashes · flags · tags
+  dim: "rgba(165,176,196,0.40)",     // connectors (|-  `-  >>  ---) · punctuation · brackets
 };
-const AMB_CURSOR_COLOR = "rgba(196,158,255,0.95)";
-const AMB_WORD_V = new Set(["vite", "cargo", "tsc", "node", "build", "compile", "bundle", "emit", "resolve", "scan", "parse", "typecheck", "lower", "codegen", "link", "transform", "check", "pmset", "networksetup", "cal", "shift", "sysmon", "todo", "sche", "set", "help"]);
-const AMB_WORD_C = new Set(["sys", "io", "net", "trace", "verify", "load", "watch", "watching", "flush", "poll", "frame", "worker", "dispatch", "pwr", "wifi", "charging", "discharging", "charged", "connected"]);
-const AMB_WORD_M = new Set(["mem", "gc", "sync", "ok", "done", "hit", "idle", "freed", "verified", "cached", "batt", "OFF"]);
+const AMB_CURSOR_COLOR = "#B892FF";
+const AMB_WORD_OK = new Set(["ok", "done", "verified", "cached"]);
 
 const AMB_TOK_RE = /(?:\d{1,2}\/\d{1,2}\([가-힣]\)|\d{1,2}:\d{2}(?:-\d{1,2}:\d{2})?|\d{1,2}h\d{2}m|(?:\.\/|dist\/|out\/|src\/|scripts\/)[\w./-]*|--[A-Za-z][\w-]*|[A-Za-z_]\w*::[A-Za-z_]\w*|[A-Za-z_][\w-]*\.[A-Za-z_][\w.]*|0x[0-9a-f]+|(?=[0-9a-f]*[a-f])[0-9a-f]{4,}(?![A-Za-z0-9])|100%|\d+(?:\.\d+)?(?:ms|kB|MB|GB|G|M|k|%|dBm|Mbps|GHz)|\d+(?:\.\d+)?|[#]+-*|[가-힣]+|[A-Za-z_]\w*|---|->|>>|-[A-Za-z][\w-]*|\.\.\.?|\|-|`-|::|=|:|,|[\[\]()]|\$|\/|\s+|.)/g;
 
@@ -619,41 +714,56 @@ function ambPushSeg(segs, t, c) {
   else segs.push({ t, c });
 }
 
+/* 포인트 색은 ok/done/verified/cached · 100%("mint") 와 $ 프롬프트("violet", tokenizer 가 바로 다음 단어를 칠함) 뿐 —
+   나머지는 모두 모노크롬(primary text → secondary filler → dim connector) */
 function ambTokClass(tok) {
   if (tok === "$") return "violet";
-  if (/^\d{1,2}\/\d{1,2}\([가-힣]\)$/.test(tok)) return "path";     // 12/30(수) 날짜 → sky
-  if (/^\d{1,2}:\d{2}(?:-\d{1,2}:\d{2})?$/.test(tok)) return "num";  // 19:55 · 09:45-18:45 → amber
-  if (/^\d{1,2}h\d{2}m$/.test(tok)) return "num";                    // 3h40m
-  if (/^(?:--|-)[A-Za-z][\w-]*$/.test(tok)) return "flag";
-  if (/^(?:\.\/|dist\/|out\/|src\/|scripts\/)/.test(tok)) return "path";
-  if (tok.indexOf("::") >= 0) return "path";
-  if (/^0x[0-9a-f]+$/.test(tok)) return "path";
-  if (/^[A-Za-z_][\w-]*\.[A-Za-z_][\w.]*$/.test(tok)) return "path";
-  if (/^[0-9a-f]{4,}$/.test(tok) && /[a-f]/.test(tok)) return "path";
-  if (tok === "100%") return "ok";
-  if (/^\d/.test(tok)) return "num";
-  if (/^[#]+-*$/.test(tok)) return "num";
-  if (tok === "종일") return "num";
+  if (tok === "100%") return "mint";
+  if (AMB_WORD_OK.has(tok)) return "mint";
+  if (/^(?:\|-|`-|>>|---|->|::|=|:|,|\/|\.\.\.?)$/.test(tok)) return "dim";
+  if (tok === "[" || tok === "]" || tok === "(" || tok === ")") return "dim";
+  if (/^\d{1,2}\/\d{1,2}\([가-힣]\)$/.test(tok)) return "text";     // 12/30(수)
+  if (/^\d{1,2}:\d{2}(?:-\d{1,2}:\d{2})?$/.test(tok)) return "text";  // 19:55 · 09:45-18:45
+  if (/^\d{1,2}h\d{2}m$/.test(tok)) return "text";                    // 3h40m
+  if (tok === "종일") return "text";
   if (/^[가-힣]+$/.test(tok)) return "text";
-  if (tok === "[" || tok === "]" || tok === "(" || tok === ")") return "path";
-  if (AMB_WORD_M.has(tok)) return "mint";
-  if (AMB_WORD_C.has(tok)) return "cyan";
-  if (AMB_WORD_V.has(tok)) return "violet";
-  if (/^[A-Za-z_]\w*$/.test(tok)) return "filler";
+  if (/^[0-9a-f]{4,}$/.test(tok) && /[a-f]/.test(tok)) return "filler"; // hex hashes (before numbers)
+  if (/^\d/.test(tok)) return "text";                                  // numbers · ms · kB · %
+  if (/^[#]+-*$/.test(tok)) return "filler";                           // progress bar body
+  if (/^(?:--|-)[A-Za-z][\w-]*$/.test(tok)) return "filler";           // CLI flags
+  if (/^(?:\.\/|dist\/|out\/|src\/|scripts\/)/.test(tok)) return "filler"; // paths
+  if (tok.indexOf("::") >= 0) return "filler";                           // ast::parser
+  if (/^0x[0-9a-f]+$/.test(tok)) return "filler";                        // hex
+  if (/^[A-Za-z_][\w-]*\.[A-Za-z_][\w.]*$/.test(tok)) return "filler";   // ./x.ts · config.json
+  if (/^[A-Za-z_]\w*$/.test(tok)) return "filler";                     // filler words · tags · verbs
   return "dim";
 }
 
 // 한 줄을 미리 토큰 조각으로 쪼개 둔다 — 부분 타자·덩어리 출력 중에도 색이 흔들리지 않고, 커서가 글자 끝을 따라간다
+// (violet 은 `$` 와 그 바로 뒤의 명령어 토큰에만 들어간다)
 function tokenizeAmbientLine(ln) {
   const s = String((ln && (ln.text || ln.body)) || "");
   if (ln && ln.tone === "info") return s ? [{ t: s, c: "filler" }] : [];
   const segs = [];
   AMB_TOK_RE.lastIndex = 0;
   let m;
+  let expectVerb = false;
   while ((m = AMB_TOK_RE.exec(s)) !== null) {
     const tok = m[0];
     if (!tok) { AMB_TOK_RE.lastIndex += 1; continue; }
-    ambPushSeg(segs, tok, ambTokClass(tok));
+    let cls;
+    if (tok === "$") {
+      cls = "violet";
+      expectVerb = true;
+    } else if (/^\s+$/.test(tok)) {
+      cls = "dim";
+    } else if (expectVerb) {
+      cls = "violet";
+      expectVerb = false;
+    } else {
+      cls = ambTokClass(tok);
+    }
+    ambPushSeg(segs, tok, cls);
   }
   AMB_TOK_RE.lastIndex = 0;
   return segs;
@@ -711,6 +821,86 @@ function ambPauseAction(raw) {
   if (t === "pause") return "pause";
   if (t === "resume") return "resume";
   return null;
+}
+/* 1분 일시정지 헤더 게이지 — 10초당 1칸, 6칸 ASCII 미터 [||||--] (빈 칸은 -) */
+const AMB_PAUSE_SEGS = 6;
+function ambPauseSegments(remainingMs) {
+  const ms = Number(remainingMs);
+  if (!isFinite(ms) || ms <= 0) return 0;
+  return Math.max(0, Math.min(AMB_PAUSE_SEGS, Math.ceil(ms / 10000)));
+}
+/* 마지막 10초(1칸)만 amber — 그 전에는 mint */
+function ambPauseBarColor(filled) {
+  return filled === 1 ? AMB_PALETTE.amber : AMB_PALETTE.mint;
+}
+
+/* ── 새 스크린샷·다운로드 알림 — AMBIENT_CMD 가 4초마다 최신 1개씩 FS|dl·FS|shot 줄로 보내면
+   첫 폴은 조용히 시드만 하고, 그 뒤 새 파일(mtime 증가 또는 다른 파일)만 스트림에 한 줄로 알린다 ── */
+function ambIsImagePath(p) {
+  return /\.(png|jpe?g|heic|tiff?|gif|webp|bmp)$/i.test(String(p || ""));
+}
+function ambBaseName(p) {
+  const s = String(p || "");
+  const i = s.lastIndexOf("/");
+  return i >= 0 ? s.slice(i + 1) : s;
+}
+function ambFmtSize(bytes) {
+  const n = Math.max(0, Number(bytes) || 0);
+  if (n >= 1073741824) return (n / 1073741824).toFixed(1) + "G";
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + "M";
+  if (n >= 1024) return Math.round(n / 1024) + "K";
+  return Math.round(n) + "B";
+}
+function buildFsNotice(file) {
+  const kind = file && file.kind === "shot" ? "shot" : "dl";
+  const path = String((file && file.path) || "");
+  const name = ambBaseName(path);
+  const size = ambFmtSize(file && file.size);
+  return {
+    tag: "FS",
+    fsNotice: true,
+    kind,
+    path,
+    name,
+    size,
+    text: `[${kind}] new  ${name}  ${size}`,
+  };
+}
+function ambNextFsNotices(seen, fs) {
+  if (!fs) return { seen: seen || null, notices: [] };
+  if (!seen) {
+    return {
+      seen: {
+        dl: fs.dl && fs.dl.path ? { path: fs.dl.path, mtime: fs.dl.mtime } : null,
+        shot: fs.shot && fs.shot.path ? { path: fs.shot.path, mtime: fs.shot.mtime } : null,
+      },
+      notices: [],
+    };
+  }
+  const next = { dl: seen.dl || null, shot: seen.shot || null };
+  const notices = [];
+  ["dl", "shot"].forEach((k) => {
+    const cur = fs[k];
+    if (!cur || !cur.path) return;
+    const prev = next[k];
+    if (!prev) {
+      next[k] = { path: cur.path, mtime: cur.mtime };
+      return;
+    }
+    const newer = cur.mtime > prev.mtime || (cur.mtime === prev.mtime && cur.path !== prev.path);
+    if (newer) {
+      next[k] = { path: cur.path, mtime: cur.mtime };
+      notices.push(buildFsNotice(cur));
+    }
+  });
+  return { seen: next, notices };
+}
+/* 파일 알림 [copy]/[open]/[dir] 명령 — 경로는 항상 작은따옴표 + escSingle 로 감싸 공백·한글·따옴표·괄호 안전 */
+function ambQuoteArgs(paths) {
+  return (paths || []).map((p) => `'${escSingle(p)}'`).join(" ");
+}
+function ambOpenFileCmd(path) {
+  return `open '${escSingle(String(path || ""))}' 2>/dev/null`;
 }
 
 /* ── 단축 명령: cal · todo · sche · set (+ help) ─────────────────────────────
@@ -2564,7 +2754,7 @@ if not ok:
     raise SystemExit(0)
 print("OK:" + json.dumps({"mode": clip, "count": len(paths)}, ensure_ascii=True))
 `;
-  const argPaths = (paths || []).map((p) => `'${escSingle(p)}'`).join(" ");
+  const argPaths = ambQuoteArgs(paths);
   const cmd = `/usr/bin/python3 -c '${escSingle(py)}' '${imageFirst ? "img" : "file"}' ${argPaths} 2>&1`;
   return Promise.resolve()
     .then(() => run(cmd))
@@ -3123,8 +3313,9 @@ const TileTerm = (props) => {
   const stickRef = React.useRef(true); // 사용자가 위로 스크롤하면 자동 스크롤 멈춤
   const smoothRef = React.useRef(false);
   const savedLinesRef = React.useRef([]);
-  const ambRef = React.useRef({ beat: 0, seq: 0, inflight: false, snap: null, deck: [], infoDeck: [], queue: [], lastBlock: -1, lastInfo: "", infoGap: AMB_INFO_GAP_MIN, noticed: {}, battAlt: 0, wifiAlt: 0, shiftAlt: 0 });
+  const ambRef = React.useRef({ beat: 0, seq: 0, fsSeq: 0, fsSeen: null, inflight: false, snap: null, deck: [], infoDeck: [], queue: [], lastBlock: -1, lastInfo: "", infoGap: AMB_INFO_GAP_MIN, noticed: {}, battAlt: 0, wifiAlt: 0, shiftAlt: 0 });
   const ambCtrlRef = React.useRef(null);
+  const pushFsNoticeRef = React.useRef(null);
   const ambPauseUntilRef = React.useRef(0); // 앰비언트 일시정지 만료 시각(ms)
   const [pauseUntil, setPauseUntil] = React.useState(0);
   const [pauseNow, setPauseNow] = React.useState(0);
@@ -3222,6 +3413,8 @@ const TileTerm = (props) => {
     const st = ambRef.current;
     st.beat = 0;
     st.seq = 0;
+    st.fsSeq = 0;
+    st.fsSeen = null;
     st.inflight = false;
     st.snap = null;
     st.deck = [];
@@ -3256,6 +3449,17 @@ const TileTerm = (props) => {
           if (!snap) return;
           st.snap = snap;
           st.beat += 1;
+          // 새 스크린샷·다운로드 감지 — 일시정지 중에도 이 폴에서 바로 알림 줄을 밀어 넣는다 (첫 폴은 조용히 시드)
+          try {
+            const fres = ambNextFsNotices(st.fsSeen, snap.fs);
+            st.fsSeen = fres.seen;
+            if (fres.notices.length && pushFsNoticeRef.current) {
+              fres.notices.forEach((n) => {
+                st.fsSeq += 1;
+                pushFsNoticeRef.current({ ...n, id: "fs" + st.fsSeq });
+              });
+            }
+          } catch (e) {}
         })
         .catch(() => {})
         .then(() => {
@@ -3410,6 +3614,20 @@ const TileTerm = (props) => {
     });
     appendLogFile(ln);
   };
+
+  // 새 스크린샷·다운로드 알림 줄 — 앰비언트 타이핑 중이면 그 줄만 완성해 넘기고 알림을 끼워 넣는다
+  // (일시정지 중에도 들어오므로 flush 가 아무 것도 안 하면 그대로 줄만 붙는다)
+  const pushFsNotice = (notice) => {
+    if (!notice) return;
+    stickRef.current = true;
+    smoothRef.current = false;
+    if (ambCtrlRef.current) ambCtrlRef.current.flush();
+    setSessionLines((prev) => {
+      const base = prev !== null ? prev : savedLinesRef.current;
+      return capStreamLines([...base, notice]);
+    });
+  };
+  pushFsNoticeRef.current = pushFsNotice;
 
   const doSync = () => {
     setSyncFlash(true);
@@ -3760,7 +3978,7 @@ print(out)
   const openResLine = (ln) => {
     if (!ln || !ln.path) return;
     try {
-      Promise.resolve().then(() => run(`open '${escSingle(ln.path)}' 2>/dev/null`)).catch(() => {});
+      Promise.resolve().then(() => run(ambOpenFileCmd(ln.path))).catch(() => {});
     } catch (e) {}
   };
 
@@ -3789,6 +4007,15 @@ print(out)
       resClickTimer.current = null;
     }
     revealResLine(ln);
+  };
+
+  // 새 파일 알림 줄의 [copy] · [open] · [dir] — 기존 클립보드·열기·Finder 헬퍼를 그대로 쓴다
+  const handleFsAction = (e, ln, act) => {
+    e.stopPropagation();
+    if (!ln || !ln.path) return;
+    if (act === "copy") copyResLine({ path: ln.path, img: ambIsImagePath(ln.path) });
+    else if (act === "open") openResLine({ path: ln.path });
+    else if (act === "dir") revealResLine({ path: ln.path });
   };
 
   const runInput = async () => {
@@ -4275,6 +4502,8 @@ print(out)
   };
 
   const pauseLeft = pauseUntil ? Math.max(0, pauseUntil - (pauseNow || Date.now())) : 0;
+  const pauseSegs = ambPauseSegments(pauseLeft);
+  const pauseBarColor = ambPauseBarColor(pauseSegs);
 
   const renderAmbient = (ln, idx, px, lh) => {
     const base = {
@@ -4326,6 +4555,46 @@ print(out)
         {segs.map((s, i) => (
           <span key={i} style={{ color: AMB_PALETTE[s.c] || AMB_PALETTE.dim }}>{s.t}</span>
         ))}
+      </div>
+    );
+  };
+
+  // 새 스크린샷·다운로드 알림 — [dl]/[shot] new  파일명  크기  [copy] [open] [dir] (10px mono, 1줄)
+  const renderFsNotice = (ln, idx) => {
+    const flash = resFlash[ln.path] || "";
+    const accent = AMB_PALETTE.mint; // [dl]·[shot] 태그 둘 다 같은 포인트 민트
+    const btn = (label, title, act, active) => (
+      <span
+        key={act}
+        className="r770lt-fsb"
+        title={title}
+        onClick={(e) => handleFsAction(e, ln, act)}
+        onDoubleClick={(e) => e.stopPropagation()}
+        style={{ cursor: "pointer", color: active ? (flash === "err" ? ERR : AMB_PALETTE.ok) : AMB_PALETTE.dim, fontWeight: active ? 700 : 400 }}
+      >
+        [{label}]
+      </span>
+    );
+    const copyLabel = flash === "copied" ? "copied" : flash === "err" ? "err" : "copy";
+    const dirLabel = flash === "revealed" ? "finder" : "dir";
+    return (
+      <div
+        key={`${idx}-fs`}
+        className="r770lt-amb"
+        title={ln.path}
+        style={{ display: "flex", alignItems: "baseline", width: "100%", minWidth: 0, padding: "0 2px", boxSizing: "border-box", fontFamily: MONO, fontSize: 10, lineHeight: "14.5px", minHeight: 14.5, letterSpacing: 0, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+      >
+        <span style={{ flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "baseline", gap: 5, overflow: "hidden" }}>
+          <span style={{ flex: "0 0 auto", color: accent }}>[{ln.kind}]</span>
+          <span style={{ flex: "0 0 auto", color: AMB_PALETTE.dim }}>new</span>
+          <span style={{ flex: "0 1 auto", minWidth: 0, color: AMB_PALETTE.text, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis" }}>{ln.name}</span>
+          <span style={{ flex: "0 0 auto", color: AMB_PALETTE.filler }}>{ln.size}</span>
+        </span>
+        <span style={{ flex: "0 0 auto", display: "inline-flex", alignItems: "baseline", gap: 5, marginLeft: 8 }}>
+          {btn(copyLabel, "Copy to clipboard", "copy", flash === "copied" || flash === "err")}
+          {btn("open", "Open", "open", false)}
+          {btn(dirLabel, "Reveal in Finder", "dir", flash === "revealed")}
+        </span>
       </div>
     );
   };
@@ -4393,6 +4662,8 @@ print(out)
         .r770lt-resbtn:hover { color: #FFFFFF !important; background: rgba(255,255,255,0.16) !important; }
         @keyframes r770lt-amb-in { from { opacity: 0; transform: translateY(1px); } to { opacity: 1; transform: none; } }
         .r770lt-amb { animation: r770lt-amb-in 120ms ease-out; }
+        .r770lt-fsb { transition: color 120ms ease; }
+        .r770lt-fsb:hover { color: #FFFFFF !important; }
         @keyframes r770lt-blink { 0%, 48% { opacity: 1; } 49%, 100% { opacity: 0; } }
         .r770lt-cur { display: inline-block; width: 5px; height: 9.5px; margin-left: 1.5px; vertical-align: -1px; background: ${AMB_CURSOR_COLOR}; animation: r770lt-blink 1.05s steps(1,end) infinite; }
       `}</style>
@@ -4418,15 +4689,24 @@ print(out)
         </div>
       ) : null}
 
-      {/* 헤더 : 단일 타이틀 클릭 = 새로고침 · 일시정지 중이면 오른쪽에 조용히 남은 시간 표시 */}
+      {/* 헤더 : 단일 타이틀 클릭 = 새로고침 · 일시정지 중이면 오른쪽에 6칸 ASCII 미터 [||||--] + 남은 시간 (클릭하면 재개) */}
       <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", height: 22, marginBottom: 6 }}>
         <div onClick={doSync} title="Click to Refresh" style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
           <span style={{ fontSize: 13, lineHeight: "18px", fontWeight: 600, color: STRONG, letterSpacing: "-0.01em" }}>{busy ? "Working…" : "Command"}</span>
         </div>
         {pauseLeft > 0 ? (
-          <div title="Ambient paused — type resume to restart" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5, fontFamily: MONO, fontSize: 10, lineHeight: "16px", color: "rgba(205,214,228,0.55)", fontVariantNumeric: "tabular-nums", letterSpacing: 0 }}>
-            <span style={{ width: 5, height: 5, borderRadius: 999, background: "rgba(205,214,228,0.5)" }} />
-            <span>paused {ambFmtClock(pauseLeft)}</span>
+          <div
+            onClick={(e) => { e.stopPropagation(); resumeAmbient(); }}
+            title="Ambient paused — click or type resume to restart"
+            style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5, fontFamily: MONO, fontSize: 10, lineHeight: "16px", fontVariantNumeric: "tabular-nums", letterSpacing: 0, cursor: "pointer" }}
+          >
+            <span style={{ color: AMB_PALETTE.dim }}>
+              <span>[</span>
+              <span style={{ color: pauseBarColor }}>{"|".repeat(pauseSegs)}</span>
+              <span>{"-".repeat(AMB_PAUSE_SEGS - pauseSegs)}</span>
+              <span>]</span>
+            </span>
+            <span style={{ color: AMB_PALETTE.filler }}>{ambFmtClock(pauseLeft)}</span>
           </div>
         ) : null}
       </div>
@@ -4484,6 +4764,7 @@ print(out)
             displayLines.map((ln, idx) => {
               if (ln && ln.amb) return renderAmbient(ln, idx, 2, 14.5);
               if (ln && ln.vivid) return renderVivid(ln, idx);
+              if (ln && ln.fsNotice) return renderFsNotice(ln, idx);
               const tag = String(ln.tag || "");
               const txt = String(ln.text || "");
               if (tag === "❯" || tag === "$" || tag === ">") {
@@ -4559,7 +4840,7 @@ print(out)
               const isOk = !isErr && (txt.indexOf("✓") >= 0 || txt.indexOf("✔") >= 0);
               const isWarn = !isErr && !isOk && txt.indexOf("⚠") >= 0;
               return (
-                <div key={`${idx}-s`} style={{ minWidth: 0, fontFamily: MONO, fontSize: 9.5, lineHeight: "14px", letterSpacing: 0, padding: "0 2px", color: isErr ? "rgba(255,124,114,0.92)" : isOk ? AMB_PALETTE.ok : isWarn ? "rgba(255,196,116,0.92)" : "rgba(176,188,210,0.60)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                <div key={`${idx}-s`} style={{ minWidth: 0, fontFamily: MONO, fontSize: 9.5, lineHeight: "14px", letterSpacing: 0, padding: "0 2px", color: isErr ? "rgba(255,124,114,0.92)" : isOk ? AMB_PALETTE.ok : isWarn ? AMB_PALETTE.amber : AMB_PALETTE.filler, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                   {txt}
                 </div>
               );
