@@ -171,10 +171,20 @@ function classifyIntent(raw, mode) {
   return "unmatched";
 }
 
-/* ── live ambient telemetry — 실제 맥 지표를 ~1.7초마다 읽어 220–450ms 간격으로 흘려보내는 빌드/런타임 로그 ── */
-const AMBIENT_INTERVAL = 1700;
+/* ── live ambient telemetry — 실제 맥 지표를 3.5초마다 읽어 한 줄씩 타자기(28–55ms/char)로 찍고, 블록 안 자식 줄은 350–650ms·블록 사이는 900–1800ms 쉬어 흘려보내는 터미널 로그 ── */
+const AMBIENT_INTERVAL = 3500;
 const AMBIENT_MAX = 40;
 const STREAM_MAX = 76;
+/* 타자기 페이싱 */
+const AMB_TYPE_CHAR_MIN = 28;
+const AMB_TYPE_CHAR_MAX = 55;
+const AMB_TYPE_SPACE_MIN = 14;
+const AMB_TYPE_SPACE_MAX = 28;
+const AMB_TYPE_CRISP_MIN = 16;   // `$` 프롬프트 명령줄은 살짝 더 또렷하게
+const AMB_TYPE_CRISP_MAX = 28;
+const AMB_TYPE_CRISP_SPACE_MIN = 9;
+const AMB_TYPE_CRISP_SPACE_MAX = 17;
+const AMB_TYPE_START_DELAY = 40;
 
 const AMBIENT_CMD = `/usr/bin/python3 - <<'R770PY'
 import os, subprocess
@@ -291,7 +301,7 @@ const AMB_MODULES = [
   "./ipc/bridge.ts",
   "./mem/pager.ts",
   "./fs/watcher.ts",
-  "./net/dispatch.ts",
+  "./net/bridge.rs",
   "./ui/compositor.ts",
   "./cache/lru.ts",
   "./parse/ast.rs",
@@ -300,16 +310,64 @@ const AMB_MODULES = [
   "./build/graph.ts",
 ];
 const AMB_SYMBOLS = ["ast::parser", "type::check", "fn::dispatch", "mod::link", "cfg::resolve", "ir::lower", "trait::impl", "expr::fold"];
-const AMB_FILES = ["./src/runtime", "./src/core", "./src/ipc", "./src/parser", "./src/ui", "./src/cache"];
-const AMB_STEPS = ["parse", "typecheck", "lower", "codegen", "emit", "link"];
-const AMB_TAG_COLOR = {
-  build: "rgba(170,160,236,0.58)",
-  mem: "rgba(148,178,220,0.56)",
-  sys: "rgba(158,170,190,0.56)",
-  io: "rgba(146,190,178,0.56)",
-  ok: "rgba(142,198,164,0.60)",
-  tick: "rgba(178,164,220,0.52)",
+
+/* 터미널 문법 강조 팔레트 — 절제된 다크 터미널(Tokyo Night / Dracula 계열) */
+const AMB_PALETTE = {
+  violet: "rgba(186,148,255,0.78)", // $ prompt · build/compile verbs
+  cyan: "rgba(122,200,255,0.76)",   // sys/io/net/trace verbs
+  mint: "rgba(130,214,190,0.76)",   // mem/gc verbs
+  ok: "rgba(116,224,158,0.82)",     // ok · done · verified · cached · 100%
+  path: "rgba(120,210,255,0.68)",   // paths · modules · hex hashes · brackets
+  num: "rgba(245,198,118,0.72)",    // numbers · ms · kB · % · progress bars
+  flag: "rgba(140,188,255,0.62)",   // CLI flags (--mode)
+  dim: "rgba(205,214,228,0.42)",    // connectors · punctuation · filler
 };
+const AMB_CURSOR_COLOR = "rgba(186,148,255,0.85)";
+const AMB_WORD_V = new Set(["vite", "cargo", "tsc", "node", "build", "compile", "bundle", "emit", "resolve", "scan", "parse", "typecheck", "lower", "codegen", "link", "transform", "check"]);
+const AMB_WORD_C = new Set(["sys", "io", "net", "trace", "verify", "load", "watch", "watching", "flush", "poll", "frame", "worker", "dispatch"]);
+const AMB_WORD_M = new Set(["mem", "gc", "sync", "ok", "done", "hit", "idle", "freed", "verified", "cached"]);
+
+const AMB_TOK_RE = /(?:\.\/|dist\/|out\/|src\/|scripts\/)[\w./-]*|--[A-Za-z][\w-]*|[A-Za-z_]\w*::[A-Za-z_]\w*|[A-Za-z_][\w-]*\.[A-Za-z_][\w.]*|0x[0-9a-f]+|(?=[0-9a-f]*[a-f])[0-9a-f]{4,}(?![A-Za-z0-9])|100%|\d+(?:\.\d+)?(?:ms|kB|MB|GB|G|M|k|%)?|[#]+-*|[A-Za-z_]\w*|---|->|>>|\.\.\.?|\|-|`-|::|=|:|\/|,|[\[\]()]|\$|\s+|./g;
+
+function ambPushSeg(segs, t, c) {
+  if (!t) return;
+  const last = segs[segs.length - 1];
+  if (last && last.c === c) last.t += t;
+  else segs.push({ t, c });
+}
+
+function ambTokClass(tok) {
+  if (tok === "$") return "violet";
+  if (/^--[A-Za-z][\w-]*$/.test(tok)) return "flag";
+  if (/^(?:\.\/|dist\/|out\/|src\/|scripts\/)/.test(tok)) return "path";
+  if (tok.indexOf("::") >= 0) return "path";
+  if (/^0x[0-9a-f]+$/.test(tok)) return "path";
+  if (/^[A-Za-z_][\w-]*\.[A-Za-z_][\w.]*$/.test(tok)) return "path";
+  if (/^[0-9a-f]{4,}$/.test(tok) && /[a-f]/.test(tok)) return "path";
+  if (tok === "100%") return "ok";
+  if (/^\d/.test(tok)) return "num";
+  if (/^[#]+-*$/.test(tok)) return "num";
+  if (tok === "[" || tok === "]" || tok === "(" || tok === ")") return "path";
+  if (AMB_WORD_M.has(tok)) return "mint";
+  if (AMB_WORD_C.has(tok)) return "cyan";
+  if (AMB_WORD_V.has(tok)) return "violet";
+  return "dim";
+}
+
+// 한 줄을 미리 토큰 조각으로 쪼개 둔다 — 부분 타자 중에도 색이 흔들리지 않고, 커서가 글자 끝을 따라간다
+function tokenizeAmbientLine(ln) {
+  const segs = [];
+  const s = String((ln && (ln.text || ln.body)) || "");
+  AMB_TOK_RE.lastIndex = 0;
+  let m;
+  while ((m = AMB_TOK_RE.exec(s)) !== null) {
+    const tok = m[0];
+    if (!tok) { AMB_TOK_RE.lastIndex += 1; continue; }
+    ambPushSeg(segs, tok, ambTokClass(tok));
+  }
+  AMB_TOK_RE.lastIndex = 0;
+  return segs;
+}
 
 function ambRand(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -320,86 +378,148 @@ function ambHex(n, len) {
   return s.slice(-len);
 }
 
-function buildAmbientLine(snap, stOrBeat) {
-  const st = stOrBeat && typeof stOrBeat === "object" ? stOrBeat : { beat: Number(stOrBeat) || 0, seq: 0, deck: [] };
+// 한 블록 = 실제 맥 지표(snap)를 재료로 만든 자연스러운 터미널 로그 묶음
+// (프롬프트 → 단계 → 트리 자식 → 진행바 → 요약) — 100% ASCII, 한 줄 최대 54자
+function buildAmbientBlock(snap, st) {
   const s = snap.sys || {};
   const m = snap.mem || null;
   const d = snap.disk || null;
   const procs = snap.procs || [];
-  const beat = st.beat || 0;
-  const seq = st.seq || 0;
   const pg = (m && m.pagesize) || 16384;
   const load = s.load || ["0", "0", "0"];
   const gb = (b) => (b / 1073741824).toFixed(1);
-  const mb = (kb) => {
+  const kbUnit = (kb) => {
     const v = kb / 1024;
     return v >= 1024 ? (v / 1024).toFixed(1) + "G" : Math.round(v) + "M";
   };
-  const hx = (salt) => ambHex(((s.boot || 0) ^ Math.floor(((m ? m.active : 0) + (seq + 1) * 2654435761 + salt * 40503) % 2147483647)) >>> 0, 8);
   const ms = (lo, hi, dec) => (lo + Math.random() * (hi - lo)).toFixed(dec === undefined ? 1 : dec) + "ms";
+  const hex8 = () => ambHex(((s.boot || 0) ^ Math.floor(((m ? m.active : 0) + (st.seq + 1) * 2654435761 + Math.floor(Math.random() * 65536) * 40503) % 2147483647)) >>> 0, 8);
+  const hex4 = () => hex8().slice(0, 4);
   const pickProc = () => (procs.length ? procs[Math.floor(Math.random() * Math.min(procs.length, 3))] : null);
-  const gens = [
-    () => ({ tone: "build", tagText: "resolve", body: `${ambRand(AMB_MODULES)} -> cache ${Math.random() < 0.84 ? "hit" : "miss"}`, tail: ms(0.2, 1.8) }),
-    () => ({ tone: "build", tagText: "compile", body: `${ambRand(AMB_SYMBOLS)} [${hx(1).slice(0, 6)}] done`, tail: ms(6, 30, 0) }),
-    () => {
-      const kb = 18 + Math.random() * 64;
-      return { tone: "build", tagText: "bundle", body: `chunk-${ambHex(((m ? m.active : 0) + seq * 7919) % 2147483647, 4)}.js  ${kb.toFixed(1)}kB  gzip ${(kb * (0.26 + Math.random() * 0.12)).toFixed(1)}kB` };
-    },
-    () => ({ tone: "build", tagText: "emit", body: `dist/${ambRand(AMB_STEPS)}.${hx(2).slice(0, 4)}.js -> out/`, tail: ms(0.8, 6.5) }),
-    () => (m ? { tone: "mem", tagText: "sync", body: `mem.pages active=${m.active} free=${m.free} comp=${m.comp}` } : null),
-    () => (m ? { tone: "mem", tagText: "mem", body: `heap ${gb((m.active + m.wired + m.comp) * pg)}G / ${gb(s.memTotal)}G  page ${Math.round(pg / 1024)}k` } : null),
-    () => ({ tone: "sys", tagText: "load", body: `avg ${load[0]} ${load[1]} ${load[2]}  cpu ${Math.round(s.cpu || 0)}%`, tail: `nproc ${s.nproc || 0}` }),
-    () => {
-      const pr = pickProc();
-      return pr ? { tone: "sys", tagText: "worker", body: `pool ${s.ncpu || 1}/${s.ncpu || 1}  rss ${mb(pr.rss)}  q=0`, tail: `pid ${pr.pid}` } : null;
-    },
-    () => {
-      const pr = pickProc();
-      return pr ? { tone: "ok", tagText: "flush", body: `ipc::bridge pid:${pr.pid} ok`, tail: ms(0.4, 1.9) } : null;
-    },
-    () => ((d && m) ? { tone: "io", tagText: "io", body: `disk free ${gb(d.free)}G / ${gb(d.total)}G`, tail: `page.in ${m.pageins}` } : null),
-    () => {
-      const dlt = Math.random() < 0.18 ? 1 + Math.floor(Math.random() * 3) : 0;
-      return { tone: "sys", tagText: "watch", body: dlt ? `fs.events delta=${dlt}  flush` : `fs.events delta=0  idle` };
-    },
-    () => ({ tone: "ok", tagText: "gc", body: `sweep ${8 + Math.floor(Math.random() * 40)} objs -> ${2 + Math.floor(Math.random() * 9)} freed`, tail: ms(0.2, 1.2) }),
-    () => ({ tone: "build", tagText: "scan", body: `${ambRand(AMB_FILES)}  files=${120 + Math.floor(Math.random() * 880)}  hit=${Math.floor(Math.random() * 9)}`, tail: ms(4, 26, 0) }),
-    () => ({ tone: "io", tagText: "verify", body: `crc ${hx(3)} ok`, tail: ms(0.1, 0.6) }),
-    () => ({ tone: "tick", tagText: "frame", body: `seq=${seq + 1}  loop->paint`, tail: ms(14.6, 17.2) }),
-    () => ({ tone: "tick", tagText: "poll", body: `sys.snapshot seq=${beat}  ${procs.length} workers`, tail: `${AMBIENT_INTERVAL}ms` }),
-    () => ({ tone: "build", tagText: "trace", body: `-> ${ambRand(AMB_STEPS)} 0x${hx(4).slice(0, 4)}  ${ambRand(AMB_MODULES)}`, tail: ms(0.3, 2.3) }),
-  ];
-  const fillDeck = () => {
-    const deck = [];
-    for (let i = 0; i < gens.length; i++) deck.push(i);
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const t = deck[i]; deck[i] = deck[j]; deck[j] = t;
-    }
-    st.deck = deck;
+  const pidOf = (p) => (p ? p.pid : 1000 + Math.floor(Math.random() * 8000));
+  const rssOf = (p) => (p ? kbUnit(p.rss) : "120M");
+  const bar = (pct, width) => {
+    const w = width || 8;
+    const f = Math.max(0, Math.min(w, Math.round((w * pct) / 100)));
+    return "#".repeat(f) + "-".repeat(w - f);
   };
+
+  const templates = [
+    // vite build — prompt + steps + tree child + progress + summary
+    () => {
+      const pct = 40 + Math.floor(Math.random() * 45);
+      const tot = 24 + Math.floor(Math.random() * 20);
+      const done = Math.max(1, Math.round((tot * pct) / 100));
+      return [
+        { tone: "cmd", text: "$ vite build --mode prod", crisp: true },
+        { tone: "build", text: `[1/4] resolve deps (${100 + Math.floor(Math.random() * 120)} pkgs)` },
+        { tone: "build", text: `  |- ${ambRand(AMB_MODULES)} -> cached (${ms(0.2, 1.8)})` },
+        { tone: "build", text: `[2/4] parse ast :: ${20 + Math.floor(Math.random() * 30)} modules` },
+        { tone: "build", text: `  >> transform [${bar(pct)}] ${pct}%  ${done}/${tot}` },
+        { tone: "ok", text: `--- build ok in ${ms(90, 240, 0)} (0 warnings) ---` },
+      ];
+    },
+    // cargo check — prompt + compile + tree children + summary
+    () => {
+      const pr = pickProc();
+      return [
+        { tone: "cmd", text: "$ cargo check --workspace", crisp: true },
+        { tone: "build", text: `[1/3] compile ${ambRand(AMB_SYMBOLS)} [${hex8().slice(0, 6)}]` },
+        { tone: "sys", text: `  |- ./net/bridge.rs [pid:${pidOf(pr)}] rss ${rssOf(pr)}` },
+        { tone: "ok", text: `  \`- crc ${hex8()}  [verified]` },
+        { tone: "ok", text: `--- check ok in ${ms(120, 320, 0)} (0 errors) ---` },
+      ];
+    },
+    // tsc — prompt + typecheck + tree child + full bar + summary
+    () => [
+      { tone: "cmd", text: "$ tsc --noEmit --incremental", crisp: true },
+      { tone: "build", text: `[1/3] typecheck ${ambRand(AMB_SYMBOLS)} [${hex8().slice(0, 6)}]` },
+      { tone: "build", text: `  |- ${ambRand(AMB_MODULES)} -> cached (${ms(0.3, 2.2)})` },
+      { tone: "build", text: `  >> link      [${bar(100)}] 100%  ${ms(8, 26, 0)}` },
+      { tone: "ok", text: `--- tsc done in ${ms(140, 380, 0)} ---` },
+    ],
+    // node sync — prompt + scan + tree child + gc + bundle ok
+    () => [
+      { tone: "cmd", text: "$ node scripts/sync-state.mjs", crisp: true },
+      { tone: "build", text: `[1/2] scan ${ambRand(AMB_MODULES)}  files=${120 + Math.floor(Math.random() * 880)}` },
+      { tone: "ok", text: `  |- ${ambRand(AMB_MODULES)} -> cached (${ms(0.4, 1.9)})` },
+      { tone: "mem", text: `  .. gc sweep: ${8 + Math.floor(Math.random() * 40)} objs -> ${2 + Math.floor(Math.random() * 9)} freed (${ms(0.2, 1.2)})` },
+      { tone: "ok", text: `[ok] dist/bundle.${hex4()}.js  ${(18 + Math.random() * 64).toFixed(1)}kB` },
+    ],
+    // live system monitor — real vm_stat / sysctl / ps values
+    () => {
+      const pr = pickProc();
+      const out = [
+        { tone: "sys", text: `[sys] load ${load[0]} / ${load[1]}  cpu ${Math.round(s.cpu || 0)}%` },
+        { tone: "sys", text: `  |- ${ambRand(AMB_MODULES)} [pid:${pidOf(pr)}] rss ${rssOf(pr)}` },
+      ];
+      if (m) {
+        const usedG = gb((m.active + m.wired + m.comp) * pg);
+        const totG = gb(s.memTotal || 0);
+        const freeM = Math.round((m.free * pg) / 1048576);
+        out.push({ tone: "mem", text: `[mem] ${usedG}G / ${totG}G  free ${freeM}M` });
+        if (d) out.push({ tone: "io", text: `[io]  disk ${gb(d.free)}G free  in:${m.pageins}` });
+      }
+      out.push({ tone: "tick", text: "> watching for changes..." });
+      return out;
+    },
+    // progress steps + summary (no prompt)
+    () => {
+      const pct = 25 + Math.floor(Math.random() * 50);
+      const tot = 24 + Math.floor(Math.random() * 20);
+      const done = Math.max(1, Math.round((tot * pct) / 100));
+      return [
+        { tone: "mem", text: `  .. gc sweep: ${8 + Math.floor(Math.random() * 40)} objs -> ${2 + Math.floor(Math.random() * 9)} freed (${ms(0.2, 1.2)})` },
+        { tone: "build", text: `[3/4] transform [${bar(pct)}] ${pct}%  ${done}/${tot}` },
+        { tone: "build", text: `[4/4] link      [${bar(100)}] 100%  ${ms(8, 26, 0)}` },
+        { tone: "ok", text: `--- build ok in ${ms(90, 240, 0)} (0 warnings) ---` },
+      ];
+    },
+    // parse tree block
+    () => {
+      const pr = pickProc();
+      return [
+        { tone: "build", text: `[2/4] parse ast :: ${20 + Math.floor(Math.random() * 30)} modules` },
+        { tone: "build", text: `  |- ${ambRand(AMB_MODULES)} -> cached (${ms(0.2, 1.8)})` },
+        { tone: "sys", text: `  |- ./net/bridge.rs [pid:${pidOf(pr)}] rss ${rssOf(pr)}` },
+        { tone: "ok", text: `  \`- crc ${hex8()}  [verified]` },
+      ];
+    },
+    // short prompt block
+    () => [
+      { tone: "cmd", text: "$ cargo check --workspace", crisp: true },
+      { tone: "build", text: `[1/2] bundle chunk-${hex4()}.js  gzip ${(6 + Math.random() * 14).toFixed(1)}kB` },
+      { tone: "ok", text: `[ok] ${ambRand(AMB_MODULES)}  ${ms(0.3, 1.4)}` },
+    ],
+  ];
+
   if (!Array.isArray(st.deck)) st.deck = [];
-  if (!st.deck.length) fillDeck();
-  let out = null;
-  for (let pass = 0; pass < 2 && !out; pass++) {
-    for (let guard = 0; guard < gens.length && st.deck.length; guard++) {
-      const k = st.deck.pop();
-      if (k === st.lastGen && st.deck.length) {
-        st.deck.unshift(k);
-        continue;
-      }
-      const r = gens[k] ? gens[k]() : null;
-      if (r) {
-        out = r;
-        st.lastGen = k;
-        break;
-      }
+  if (!st.deck.length) {
+    st.deck = [];
+    for (let i = 0; i < templates.length; i++) st.deck.push(i);
+    for (let i = st.deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = st.deck[i]; st.deck[i] = st.deck[j]; st.deck[j] = t;
     }
-    if (!out) fillDeck();
   }
-  if (!out) return null;
-  out.text = `${out.tagText}  ${out.body}${out.tail ? "  " + out.tail : ""}`;
-  return out;
+  let lines = null;
+  for (let guard = 0; guard < templates.length && !lines; guard++) {
+    const k = st.deck.pop();
+    if (k === st.lastBlock && st.deck.length) { st.deck.unshift(k); continue; }
+    const r = templates[k]();
+    if (r && r.length) { lines = r; st.lastBlock = k; }
+  }
+  if (!lines) return null;
+  return lines.map((ln, i) => {
+    const last = i === lines.length - 1;
+    return {
+      tone: ln.tone || "sys",
+      text: String(ln.text || "").slice(0, 54),
+      crisp: !!ln.crisp,
+      tight: !last,
+      gapAfter: last ? 900 + Math.random() * 900 : 350 + Math.random() * 300,
+    };
+  });
 }
 
 function capStreamLines(arr) {
@@ -2041,7 +2161,8 @@ const TileTerm = (props) => {
   const stickRef = React.useRef(true); // 사용자가 위로 스크롤하면 자동 스크롤 멈춤
   const smoothRef = React.useRef(false);
   const savedLinesRef = React.useRef([]);
-  const ambRef = React.useRef({ beat: 0, seq: 0, inflight: false, snap: null, deck: [] });
+  const ambRef = React.useRef({ beat: 0, seq: 0, inflight: false, snap: null, deck: [], queue: [], lastBlock: -1 });
+  const ambCtrlRef = React.useRef(null);
 
   React.useEffect(() => {
     if (!syncFlash) return;
@@ -2096,17 +2217,28 @@ const TileTerm = (props) => {
     return () => cancelAnimationFrame(raf);
   }, [sessionLines, savedLines.length, busy]);
 
-  // live ambient stream: 실제 맥 지표를 1.7초마다 폴링하고, 220–450ms 간격의 고르지 않은 버스트로 촘촘히 append (로그 파일에는 저장 안 함)
+  // live ambient stream: 실제 맥 지표를 3.5초마다 폴링 → 블록을 큐에 넣고 한 줄씩 타자기로 찍는다 (로그 파일에는 저장 안 함)
   React.useEffect(() => {
     let alive = true;
     let timer = null;
-    let burst = 0;
+    let active = null; // 현재 타자 중인 줄 { id, full, total, visible, crisp, gapAfter }
     const st = ambRef.current;
     st.beat = 0;
     st.seq = 0;
     st.inflight = false;
     st.snap = null;
     st.deck = [];
+    st.queue = [];
+    st.lastBlock = -1;
+
+    const clearT = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+    };
+    const setT = (fn, ms) => {
+      clearT();
+      timer = setTimeout(fn, ms);
+    };
+    const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 
     const poll = () => {
       if (!alive || st.inflight) return;
@@ -2126,55 +2258,98 @@ const TileTerm = (props) => {
         });
     };
 
-    const drip = () => {
+    const updateTyping = (id, visible, done) => {
+      setSessionLines((prev) => {
+        if (!prev || !prev.length) return prev;
+        const last = prev[prev.length - 1];
+        if (!last || !last.amb || last.id !== id || !last.typing) return prev;
+        const next = prev.slice();
+        if (done) {
+          const clean = { ...last };
+          delete clean.typing;
+          delete clean.visible;
+          next[next.length - 1] = clean;
+        } else {
+          next[next.length - 1] = { ...last, visible };
+        }
+        return next;
+      });
+    };
+
+    const charMs = (a, ch) => {
+      const isSpace = ch === " ";
+      if (a.crisp) return isSpace ? rand(AMB_TYPE_CRISP_SPACE_MIN, AMB_TYPE_CRISP_SPACE_MAX) : rand(AMB_TYPE_CRISP_MIN, AMB_TYPE_CRISP_MAX);
+      return isSpace ? rand(AMB_TYPE_SPACE_MIN, AMB_TYPE_SPACE_MAX) : rand(AMB_TYPE_CHAR_MIN, AMB_TYPE_CHAR_MAX);
+    };
+
+    const step = () => {
+      if (!alive || !active) return;
+      const a = active;
+      const nextV = a.visible + 1;
+      if (nextV >= a.total) {
+        a.visible = a.total;
+        active = null;
+        updateTyping(a.id, 0, true);
+        setT(startLine, a.gapAfter);
+        return;
+      }
+      a.visible = nextV;
+      updateTyping(a.id, nextV, false);
+      const nextCh = a.full.charAt(nextV);
+      setT(step, charMs(a, nextCh));
+    };
+
+    const startLine = () => {
       if (!alive) return;
       const snap = st.snap;
-      if (!snap) {
-        timer = setTimeout(drip, 260);
-        return;
+      if (!snap) { setT(startLine, 260); return; }
+      if (!st.queue.length) {
+        const block = buildAmbientBlock(snap, st);
+        if (!block || !block.length) { setT(startLine, 320); return; }
+        st.queue = block;
       }
-      const ln = buildAmbientLine(snap, st);
-      if (!ln) {
-        timer = setTimeout(drip, 320);
-        return;
-      }
+      const ln = st.queue.shift();
+      if (!ln) { setT(startLine, 320); return; }
       st.seq += 1;
+      const segs = tokenizeAmbientLine(ln);
+      const full = segs.map((x) => x.t).join("");
       const item = {
         tag: "amb",
         amb: true,
         kind: ln.tone,
         tone: ln.tone,
-        tagText: ln.tagText,
-        body: ln.body,
-        tail: ln.tail || "",
         text: ln.text,
+        segs,
         id: st.seq,
+        typing: true,
+        visible: 0,
       };
+      active = { id: st.seq, full, total: full.length, visible: 0, crisp: !!ln.crisp, gapAfter: ln.gapAfter };
       setSessionLines((prev) => capStreamLines([...(prev !== null ? prev : savedLinesRef.current), item]));
-      // 마이크로 버스트: 1–2줄이 60–150ms 안에 몰려 나오고, 가끔 0.5–0.8s 숨을 고른다
-      let delay;
-      const r = Math.random();
-      if (burst > 0) {
-        burst -= 1;
-        delay = 60 + Math.random() * 90;
-      } else if (r < 0.16) {
-        burst = Math.random() < 0.5 ? 1 : 2;
-        delay = 70 + Math.random() * 80;
-      } else if (r < 0.28) {
-        delay = 520 + Math.random() * 300;
-      } else {
-        delay = 220 + Math.random() * 230;
-      }
-      timer = setTimeout(drip, delay);
+      setT(step, AMB_TYPE_START_DELAY);
+    };
+
+    // 사용자 명령이 들어오면 타자 중인 줄은 즉시 완성해 넘기고, 다음 앰비언트 줄은 잠시 뒤에 시작
+    ambCtrlRef.current = {
+      flush: () => {
+        if (!active) return;
+        clearT();
+        const id = active.id;
+        const wasCrisp = active.crisp;
+        active = null;
+        updateTyping(id, 0, true);
+        setT(startLine, wasCrisp ? 600 : 900);
+      },
     };
 
     poll();
     const piv = setInterval(poll, AMBIENT_INTERVAL);
-    timer = setTimeout(drip, 120);
+    setT(startLine, 120);
     return () => {
       alive = false;
       clearInterval(piv);
-      if (timer) clearTimeout(timer);
+      clearT();
+      ambCtrlRef.current = null;
     };
   }, []);
 
@@ -2188,6 +2363,7 @@ const TileTerm = (props) => {
   const pushLine = (ln) => {
     stickRef.current = true;
     smoothRef.current = false;
+    if (ambCtrlRef.current) ambCtrlRef.current.flush();
     setSessionLines((prev) => {
       const base = prev !== null ? prev : savedLinesRef.current;
       return capStreamLines([...base, ln]);
@@ -2579,6 +2755,7 @@ print(out)
     const raw = cmdText.trim();
     if (!raw || busy) return;
     if (raw === "clear") {
+      if (ambCtrlRef.current) ambCtrlRef.current.flush();
       setSessionLines([]);
       setCmdText("");
       try { run("rm -f /tmp/r770-term-log.jsonl"); } catch (e) {}
@@ -2982,31 +3159,40 @@ print(out)
     transition: "border-color 140ms ease, box-shadow 140ms ease, background 140ms ease",
   };
 
-  // ambient 스트림 한 줄: dim mono + 아주 옅은 태그/ms 액센트 (사용자 명령·결과보다 항상 뒤로)
+  // ambient 스트림 한 줄: 터미널 문법 토큰(보라·청록·민트·앰버)을 타자기처럼 찍어낸다 — 사용자 명령·결과보다 항상 뒤로
+  const renderAmbientSpans = (ln, visible) => {
+    const segs = ln.segs || tokenizeAmbientLine(ln);
+    let left = typeof visible === "number" ? visible : Infinity;
+    const out = [];
+    for (let i = 0; i < segs.length && left > 0; i++) {
+      const s = segs[i];
+      const take = s.t.length <= left ? s.t.length : left;
+      if (take > 0) {
+        out.push(<span key={i} style={{ color: AMB_PALETTE[s.c] || AMB_PALETTE.dim }}>{s.t.slice(0, take)}</span>);
+        left -= take;
+      }
+    }
+    return out;
+  };
+
   const renderAmbient = (ln, idx, px, lh) => {
-    const tone = ln.tone || ln.kind || "sys";
-    const tagCol = AMB_TAG_COLOR[tone] || AMB_TAG_COLOR.sys;
     const base = {
       fontFamily: MONO,
       fontSize: 10,
       lineHeight: `${lh}px`,
+      minHeight: lh,
       letterSpacing: 0,
       whiteSpace: "pre-wrap",
       wordBreak: "break-word",
       padding: `0 ${px}px`,
       fontVariantNumeric: "tabular-nums",
-      color: "rgba(214,219,230,0.33)",
+      color: AMB_PALETTE.dim,
     };
-    if (!ln.tagText) {
-      return (
-        <div key={`amb-${ln.id || idx}`} className="r770lt-amb" style={base}>{String(ln.text || "")}</div>
-      );
-    }
+    const typing = !!ln.typing;
     return (
       <div key={`amb-${ln.id || idx}`} className="r770lt-amb" style={base}>
-        <span style={{ color: tagCol }}>{String(ln.tagText).padEnd(8, " ")}</span>
-        <span>{String(ln.body || "")}</span>
-        {ln.tail ? <span style={{ color: "rgba(200,208,226,0.28)" }}>{"  " + String(ln.tail)}</span> : null}
+        {renderAmbientSpans(ln, typing ? ln.visible || 0 : undefined)}
+        {typing ? <span className="r770lt-cur" aria-hidden="true" /> : null}
       </div>
     );
   };
@@ -3072,8 +3258,10 @@ print(out)
         .r770lt-res.is-err .r770lt-rescopied { opacity: 1 !important; }
         .r770lt-res.is-err .r770lt-resname { color: #FF453A !important; }
         .r770lt-resbtn:hover { color: #FFFFFF !important; background: rgba(255,255,255,0.16) !important; }
-        @keyframes r770lt-amb-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
-        .r770lt-amb { animation: r770lt-amb-in 260ms ease-out; }
+        @keyframes r770lt-amb-in { from { opacity: 0; transform: translateY(1px); } to { opacity: 1; transform: none; } }
+        .r770lt-amb { animation: r770lt-amb-in 200ms ease-out; }
+        @keyframes r770lt-blink { 0%, 48% { opacity: 1; } 49%, 100% { opacity: 0; } }
+        .r770lt-cur { display: inline-block; width: 5px; height: 9.5px; margin-left: 1.5px; vertical-align: -1px; background: rgba(186,148,255,0.85); animation: r770lt-blink 1.05s steps(1,end) infinite; }
       `}</style>
 
       {/* liquid sheen */}
