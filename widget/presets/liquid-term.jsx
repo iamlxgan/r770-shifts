@@ -4,9 +4,10 @@ import { React, run } from "uebersicht";
    r770 — LIQUID / term   460 × 284   (top 568, left 24)
    WWDC25 Liquid Glass (macOS Tahoe · iOS 26) — Apple Spotlight / Apple Intelligence 감성
    캡슐 입력창 + 모드 필(자동 · 일정 · AI · 명령) + 결과 카드 목록
-   자연어 일정·투두 등록 · ?질문(Gemini) / ??질문(GPT) · 맥 제어 · shift/swap · 최근 스크린샷/파일 N개 복사 · 셸 명령
+   자연어 일정·투두 등록 · ?질문(Claude CLI → Gemini/OpenAI 키 폴백) / ??질문(GPT) · 맥 제어 · shift/swap · 최근 스크린샷/파일 N개 복사 · 셸 명령
+   단축 명령(대소문자 무관): cal 일정 · todo 미리알림 · sche 근무표 7일 · set 맥 상태 · help 목록 (결과는 앰비언트 토큰 팔레트·타이포)
    파일 이름 검색(Spotlight mdfind + 폴더 폴백) · 특정 파일 클립보드 복사 · Finder에서 위치 열기
-   로그 : /tmp/r770-term-log.jsonl · 데이터·동작은 tile-term.jsx 그대로 유지
+   로그 : /tmp/r770-term-log.jsonl · 앰비언트 개인 정보 블록은 개발 블록 8–10개마다 한 번 · 입력 후 1분 일시정지
    ══════════════════════════════════════════════════════════════════════ */
 
 export const command = `
@@ -154,6 +155,8 @@ function classifyIntent(raw, mode) {
   const t = String(raw || "").trim();
   if (!t) return "empty";
   if (t === "clear") return "shell.clear";
+  const shortAct = parseShortcutAction(t, m);
+  if (shortAct) return `shortcut.${shortAct}`;
   const clipAct = m === "auto" || m === "sh" ? parseClipboardAction(t) : null;
   if (clipAct) return `clipboard.copy(${clipAct.kind})`;
   const fileAct = m === "auto" || m === "sh" ? parseFileSearchAction(t) : null;
@@ -177,6 +180,9 @@ function classifyIntent(raw, mode) {
 const AMBIENT_INTERVAL = 4000;
 const AMBIENT_MAX = 40;
 const STREAM_MAX = 76;
+/* 개인 정보 블록(배터리·와이파이·일정·근무표) 사이에 끼우는 개발 블록 수 — 8–10개마다 한 번만 조용히 보여 준다 */
+const AMB_INFO_GAP_MIN = 8;
+const AMB_INFO_GAP_MAX = 10;
 const AMB_MAX_COLS = 54;            // 한 줄 최대 표시 폭(반각 1칸, 한글 2칸)
 /* 하이브리드 타이핑·캐스케이드 페이싱 */
 const AMB_TYPE_CHAR_MIN = 40;       // 일반 타이핑 글자당 ms
@@ -198,7 +204,7 @@ const AMB_CHUNK_MS_MIN = 18;
 const AMB_CHUNK_MS_MAX = 32;
 const AMB_BLOCK_PAUSE_MIN = 1800;   // 블록이 끝나고 다음 `$ ...` 까지의 숨 고르기
 const AMB_BLOCK_PAUSE_MAX = 3000;
-const AMBIENT_PAUSE_MS = 5 * 60 * 1000;  // 사용자 명령을 보내면 앰비언트를 5분간 조용히 멈춤
+const AMBIENT_PAUSE_MS = 60 * 1000;  // 사용자 명령을 보내면 앰비언트를 1분간 조용히 멈춤
 
 const AMBIENT_CMD = `/usr/bin/python3 - <<'R770PY'
 import os, subprocess, json, time, datetime
@@ -600,7 +606,7 @@ const AMB_PALETTE = {
   dim: "rgba(178,190,212,0.55)",    // connectors · punctuation
 };
 const AMB_CURSOR_COLOR = "rgba(196,158,255,0.95)";
-const AMB_WORD_V = new Set(["vite", "cargo", "tsc", "node", "build", "compile", "bundle", "emit", "resolve", "scan", "parse", "typecheck", "lower", "codegen", "link", "transform", "check", "pmset", "networksetup", "cal", "shift", "sysmon"]);
+const AMB_WORD_V = new Set(["vite", "cargo", "tsc", "node", "build", "compile", "bundle", "emit", "resolve", "scan", "parse", "typecheck", "lower", "codegen", "link", "transform", "check", "pmset", "networksetup", "cal", "shift", "sysmon", "todo", "sche", "set", "help"]);
 const AMB_WORD_C = new Set(["sys", "io", "net", "trace", "verify", "load", "watch", "watching", "flush", "poll", "frame", "worker", "dispatch", "pwr", "wifi", "charging", "discharging", "charged", "connected"]);
 const AMB_WORD_M = new Set(["mem", "gc", "sync", "ok", "done", "hit", "idle", "freed", "verified", "cached", "batt", "OFF"]);
 
@@ -705,6 +711,386 @@ function ambPauseAction(raw) {
   if (t === "pause") return "pause";
   if (t === "resume") return "resume";
   return null;
+}
+
+/* ── 단축 명령: cal · todo · sche · set (+ help) ─────────────────────────────
+   대소문자 무관 · 정확히 한 단어일 때만 → 다른 파서(일정 추가·AI·셸)보다 먼저 처리.
+   결과는 앰비언트 스트림과 같은 토큰 팔레트·타이포(10px mono)로 찍고, 실행 즉시
+   앰비언트를 AMBIENT_PAUSE_MS(1분) 동안 멈춰 결과를 차분히 읽을 수 있게 한다. */
+const SHORTCUT_IDS = { cal: "cal", todo: "todo", sche: "sche", set: "set", help: "help" };
+const SHORTCUT_PREVIEW = {
+  cal: "cal · upcoming calendar (next 8)",
+  todo: "todo · reminders / to do list",
+  sche: "sche · shift schedule · next 7 days",
+  set: "set · mac system status",
+  help: "help · shortcut commands",
+};
+const SHORTCUT_MAX_COLS = 58;
+
+function parseShortcutAction(raw, mode) {
+  const m = mode || "auto";
+  if (m !== "auto" && m !== "sh") return null;
+  const t = String(raw || "").trim().toLowerCase();
+  if (!t) return null;
+  return SHORTCUT_IDS[t] || null;
+}
+
+const SHORTCUT_CAL_CMD = `/usr/bin/python3 - <<'R770PY'
+import json, os, subprocess, datetime
+
+tz = datetime.timezone(datetime.timedelta(hours=9))
+now = datetime.datetime.now(tz)
+wd = ["월", "화", "수", "목", "금", "토", "일"]
+cal_path = "/tmp/r770-tile-cal.json"
+
+def parse_dt(v):
+    s = str(v or "").strip()
+    if not s:
+        return None
+    try:
+        if s.endswith("Z"):
+            return datetime.datetime.fromisoformat(s[:-1]).replace(tzinfo=datetime.timezone.utc).astimezone(tz)
+        if "T" in s:
+            return datetime.datetime.fromisoformat(s[:19]).replace(tzinfo=tz)
+        return datetime.datetime.fromisoformat(s[:10] + "T00:00:00").replace(tzinfo=tz)
+    except Exception:
+        return None
+
+def load_cache():
+    if not os.path.exists(cal_path):
+        return None
+    try:
+        evs = json.load(open(cal_path, encoding="utf-8"))
+    except Exception:
+        return None
+    if isinstance(evs, dict):
+        evs = evs.get("events") or evs.get("items") or []
+    return evs if isinstance(evs, list) else None
+
+JXA = '''
+  var out = [];
+  try {
+    var nowd = new Date();
+    var from = new Date(nowd.getFullYear(), nowd.getMonth() - 1, 1, 0, 0, 0);
+    var to = new Date(nowd.getFullYear(), nowd.getMonth() + 6, 1, 0, 0, 0);
+    var app = Application("Calendar");
+    var cals = app.calendars();
+    for (var i = 0; i < cals.length; i++) {
+      var c = cals[i];
+      var nm = "";
+      try { nm = String(c.name()); } catch (e) { continue; }
+      if (nm.indexOf("가족") < 0 && nm.indexOf("개인") < 0) continue;
+      if (nm.indexOf("근무") >= 0) continue;
+      var evs = [];
+      try { evs = c.events.whose({ startDate: { _greaterThanEquals: from } })(); } catch (e) { continue; }
+      for (var j = 0; j < evs.length && j < 300; j++) {
+        var ev = evs[j];
+        var st = null;
+        try { st = ev.startDate(); } catch (e) { continue; }
+        if (!st || st.getTime() > to.getTime()) continue;
+        var tt = "";
+        try { tt = String(ev.summary()); } catch (e) { continue; }
+        if (!tt) continue;
+        var ad = false;
+        try { ad = (ev.alldayEvent() === true); } catch (e) { ad = false; }
+        out.push({ t: tt, s: st.toISOString(), a: ad });
+      }
+    }
+  } catch (e) {}
+  JSON.stringify(out);
+'''
+
+def live_events():
+    try:
+        r = subprocess.run(["osascript", "-l", "JavaScript", "-e", JXA], capture_output=True, text=True, timeout=8)
+        if r.returncode == 0 and r.stdout.strip():
+            evs = json.loads(r.stdout)
+            if isinstance(evs, list):
+                return evs
+    except Exception:
+        pass
+    return None
+
+evs = load_cache()
+src = "cache"
+if evs is None:
+    evs = live_events()
+    src = "live"
+if evs is None:
+    print("MISS|calendar cache not ready (/tmp/r770-tile-cal.json)")
+    raise SystemExit(0)
+
+up = []
+for e in evs:
+    if not isinstance(e, dict):
+        continue
+    title = " ".join(str(e.get("t") or e.get("title") or e.get("summary") or "").split())
+    if not title:
+        continue
+    if "로건" in title or "릴리" in title:
+        continue
+    cname = str(e.get("cal") or e.get("calendar") or "")
+    if "근무" in cname:
+        continue
+    st = parse_dt(e.get("s") or e.get("start"))
+    if not st:
+        continue
+    ed = parse_dt(e.get("e") or e.get("end")) or st
+    ad = bool(e.get("a") or e.get("all_day"))
+    if ed < now and not (ad and ed.date() >= now.date()):
+        continue
+    up.append((st, ad, title))
+up.sort(key=lambda x: x[0])
+rows = up[:8]
+print("SRC|" + src + "|" + str(len(up)))
+for st, ad, title in rows:
+    tm = "종일" if ad else ("%02d:%02d" % (st.hour, st.minute))
+    print("ROW|%d/%d(%s)|%s|%s" % (st.month, st.day, wd[st.weekday()], tm, title.replace("|", " ")))
+R770PY`;
+
+const SHORTCUT_TODO_CMD = `/usr/bin/python3 - <<'R770PY'
+import json, os, subprocess
+
+rem_path = "/tmp/r770-tile-rem.json"
+
+def load_cache():
+    if not os.path.exists(rem_path):
+        return None
+    try:
+        rems = json.load(open(rem_path, encoding="utf-8"))
+    except Exception:
+        return None
+    if isinstance(rems, dict):
+        rems = rems.get("todos") or rems.get("items") or rems.get("reminders") or []
+    return rems if isinstance(rems, list) else None
+
+JXA = '''
+  var out = [];
+  try {
+    var app = Application("Reminders");
+    var lists = app.lists();
+    for (var i = 0; i < lists.length; i++) {
+      var l = lists[i];
+      var ln = l.name();
+      if (ln !== "To Do" && ln !== "To Do Personal") continue;
+      var items = l.reminders.whose({ completed: false })();
+      for (var j = 0; j < items.length; j++) {
+        var r = items[j];
+        var d = null;
+        try { d = r.dueDate(); } catch (e) {}
+        var dueTs = d ? d.getTime() : 9999999999999;
+        var dueStr = d ? (String(d.getMonth() + 1).padStart(2, "0") + "/" + String(d.getDate()).padStart(2, "0")) : "";
+        out.push({ name: r.name(), list: ln, dueTs: dueTs, dueStr: dueStr });
+      }
+    }
+    out.sort(function(a, b) { return a.dueTs - b.dueTs; });
+  } catch (e) {}
+  JSON.stringify(out.slice(0, 15));
+'''
+
+def live_items():
+    try:
+        r = subprocess.run(["osascript", "-l", "JavaScript", "-e", JXA], capture_output=True, text=True, timeout=8)
+        if r.returncode == 0 and r.stdout.strip():
+            items = json.loads(r.stdout)
+            if isinstance(items, list):
+                return items
+    except Exception:
+        pass
+    return None
+
+items = load_cache()
+src = "cache"
+if items is None:
+    items = live_items()
+    src = "live"
+if items is None:
+    print("MISS|reminders cache not ready (/tmp/r770-tile-rem.json)")
+    raise SystemExit(0)
+
+rows = []
+for r in items:
+    if not isinstance(r, dict):
+        continue
+    name = " ".join(str(r.get("name") or r.get("t") or r.get("title") or "").split())
+    if not name:
+        continue
+    due = str(r.get("dueStr") or r.get("due") or r.get("d") or "").strip()
+    if len(due) >= 10:
+        due = due[5:7] + "/" + due[8:10]
+    rows.append((name, due))
+    if len(rows) >= 8:
+        break
+print("SRC|" + src + "|" + str(len(rows)))
+for name, due in rows:
+    print("ROW|%s|%s" % (name.replace("|", " "), due))
+R770PY`;
+
+const SHORTCUT_SCHE_CMD = `/usr/bin/python3 - <<'R770PY'
+import json, os, subprocess, datetime, time
+
+cache_path = "/tmp/r770-term-shift.json"
+url = "https://textdb.dev/api/data/4d0e3219-99c9-44c5-b3db-1ef72b88de12"
+store = None
+src = "cache"
+if os.path.exists(cache_path) and (time.time() - os.path.getmtime(cache_path)) < 600:
+    try:
+        store = json.load(open(cache_path, encoding="utf-8"))
+    except Exception:
+        store = None
+if store is None:
+    fresh = None
+    try:
+        r = subprocess.run(["curl", "-sS", "-m", "3", url], capture_output=True, text=True, timeout=4)
+        if r.returncode == 0 and r.stdout.strip():
+            d = json.loads(r.stdout).get("shifts", {})
+            fresh = {"logan": d.get("logan", {}), "lilly": d.get("lilly", {})}
+    except Exception:
+        fresh = None
+    if fresh is not None:
+        store = fresh
+        src = "live"
+        try:
+            tmp = cache_path + ".tmp"
+            open(tmp, "w", encoding="utf-8").write(json.dumps(fresh, ensure_ascii=False))
+            os.replace(tmp, cache_path)
+        except Exception:
+            pass
+    else:
+        try:
+            store = json.load(open(cache_path, encoding="utf-8"))
+        except Exception:
+            store = None
+        src = "stale" if store else "none"
+if not isinstance(store, dict):
+    print("MISS|shift cache not ready (/tmp/r770-term-shift.json) — My Shift unreachable")
+    raise SystemExit(0)
+tz = datetime.timezone(datetime.timedelta(hours=9))
+today = datetime.datetime.now(tz).date()
+wd = ["월", "화", "수", "목", "금", "토", "일"]
+print("SRC|" + src + "|7")
+for i in range(1, 8):
+    dd = today + datetime.timedelta(days=i)
+    dk = dd.strftime("%Y-%m-%d")
+    vals = []
+    for who in ("logan", "lilly"):
+        ent = (store.get(who) or {}).get(dk) or {}
+        typ = ent.get("type") or ""
+        if typ == "work":
+            v = str(ent.get("start") or "?") + "-" + str(ent.get("end") or "?")
+        elif typ == "away":
+            v = str(ent.get("label") or "AWAY")
+        else:
+            v = "OFF"
+        vals.append(v.replace("|", " "))
+    print("ROW|%d/%d(%s)|%s|%s" % (dd.month, dd.day, wd[dd.weekday()], vals[0], vals[1]))
+R770PY`;
+
+/* set --status — 앰비언트 스냅샷(배터리·와이파이·메모리·디스크·로드·CPU·부팅시각)을 그대로 트리로 찍는다 */
+function buildSystemStatusLines(snap) {
+  const lines = ["$ set --status"];
+  if (!snap || !snap.sys) return lines.concat(["  `- system snapshot unavailable"]);
+  const s = snap.sys || {};
+  const m = snap.mem || null;
+  const d = snap.disk || null;
+  const gb = (b) => (b / 1073741824).toFixed(1) + "G";
+  const rows = [];
+  if (snap.batt && typeof snap.batt.pct === "number") {
+    const b = snap.batt;
+    const pct = Math.max(0, Math.min(100, Math.round(b.pct)));
+    const w = 10;
+    const f = Math.max(0, Math.min(w, Math.round((w * pct) / 100)));
+    const bar = "#".repeat(f) + "-".repeat(w - f);
+    const rem = ambHrMin(b.remain);
+    rows.push(`batt   ${pct}%  ${String(b.state || "unknown")}${rem ? "  " + rem + " left" : ""}  [${bar}]`);
+  } else {
+    rows.push("batt   n/a");
+  }
+  if (snap.wifi && snap.wifi.state === "connected") {
+    const w = snap.wifi;
+    const raw = String(w.ssid || "").trim();
+    const ssid = (!raw || /redacted/i.test(raw)) ? "(redacted)" : ambClip(raw, 20);
+    const bits = [ssid];
+    if (w.band) bits.push(String(w.band));
+    if (w.ch) bits.push("ch " + w.ch);
+    if (w.rate) bits.push(String(w.rate) + "Mbps");
+    if (w.rssi) bits.push("rssi " + w.rssi + "dBm");
+    rows.push("wifi   " + bits.join("  "));
+  } else {
+    rows.push("wifi   not connected");
+  }
+  if (m) {
+    const pg = m.pagesize || 16384;
+    const used = (m.active + m.wired + m.comp) * pg;
+    const tot = s.memTotal || 0;
+    const freeM = Math.round((m.free * pg) / 1048576);
+    rows.push(`mem    ${gb(used)} / ${gb(tot)}  free ${freeM}M`);
+  }
+  if (d) rows.push(`disk   ${gb(d.free)} free / ${gb(d.total)}`);
+  const upSec = s.boot ? Math.max(0, Math.floor(Date.now() / 1000 - s.boot)) : 0;
+  const upD = Math.floor(upSec / 86400);
+  const upH = Math.floor((upSec % 86400) / 3600);
+  const upM = Math.floor((upSec % 3600) / 60);
+  const upStr = (upD ? upD + "d " : "") + pad(upH) + "h " + pad(upM) + "m";
+  rows.push(`load   ${s.load[0]}  ${s.load[1]}  ${s.load[2]}  cpu ${Math.round(s.cpu || 0)}%  ${s.ncpu || "?"} cores`);
+  rows.push(`up     ${upStr}`);
+  rows.forEach((r, i) => lines.push(ambClip("  " + (i === rows.length - 1 ? "`-" : "|-") + " " + r, SHORTCUT_MAX_COLS)));
+  return lines;
+}
+
+async function runShortcutAction(act) {
+  if (act === "set") {
+    try {
+      const snap = parseAmbientSnapshot(runOut(await run(AMBIENT_CMD)));
+      if (snap) return buildSystemStatusLines(snap);
+    } catch (e) {}
+    return ["$ set --status", "  `- system snapshot unavailable"];
+  }
+  if (act === "help") {
+    return [
+      "$ help --shortcuts",
+      "  |- cal    upcoming calendar (next 8)",
+      "  |- todo   reminders / to do list",
+      "  |- sche   work shift · next 7 days",
+      "  |- set    batt · wifi · mem · disk · load · cpu · uptime",
+      "  |- pause / resume · clear · shift · swap 1218",
+      "  `- ?질문 AI · ??질문 GPT · 그 밖엔 셸 명령",
+    ];
+  }
+  let cmd = "";
+  if (act === "cal") cmd = SHORTCUT_CAL_CMD;
+  else if (act === "todo") cmd = SHORTCUT_TODO_CMD;
+  else if (act === "sche") cmd = SHORTCUT_SCHE_CMD;
+  const head = act === "cal" ? "$ cal --next" : act === "todo" ? "$ todo --list" : "$ shift --next 7";
+  if (!cmd) return [head, "  `- unknown shortcut"];
+  let raw = "";
+  try {
+    raw = runOut(await run(cmd)).trim();
+  } catch (e) {
+    raw = "";
+  }
+  const rows = [];
+  let miss = "";
+  for (const ln of raw.split(/\r?\n/)) {
+    const p = ln.split("|");
+    if (p[0] === "MISS") miss = p[1] || "cache not ready";
+    else if (p[0] === "ROW") rows.push(p.slice(1));
+  }
+  if (miss) return [head, "  `- " + ambClip(miss, SHORTCUT_MAX_COLS - 6)];
+  if (!rows.length) {
+    const empty = act === "cal" ? "no upcoming events" : act === "todo" ? "no open reminders" : "no shift data";
+    return [head, "  `- " + empty];
+  }
+  const lines = [head];
+  rows.forEach((r, i) => {
+    const conn = i === rows.length - 1 ? "`-" : "|-";
+    let body = "";
+    if (act === "cal") body = `${r[0]} ${r[1]}  ${r[2] || ""}`;
+    else if (act === "todo") body = `[ ] ${r[0]}` + (r[1] ? `  ${r[1]}` : "");
+    else body = `${r[0]} logan: ${r[1] || "OFF"}  lilly: ${r[2] || "OFF"}`;
+    lines.push(ambClip(`  ${conn} ${body}`, SHORTCUT_MAX_COLS));
+  });
+  return lines;
 }
 
 function ambRand(arr) {
@@ -935,7 +1321,7 @@ function buildAmbientBlock(snap, st) {
   if (!Array.isArray(st.infoDeck)) st.infoDeck = [];
   if (typeof st.lastBlock !== "number") st.lastBlock = -1;
   if (typeof st.lastInfo !== "string") st.lastInfo = "";
-  if (typeof st.infoGap !== "number") st.infoGap = 0;
+  if (typeof st.infoGap !== "number") st.infoGap = AMB_INFO_GAP_MIN;
   if (typeof st.battAlt !== "number") st.battAlt = 0;
   if (typeof st.wifiAlt !== "number") st.wifiAlt = 0;
   if (typeof st.shiftAlt !== "number") st.shiftAlt = 0;
@@ -971,7 +1357,7 @@ function buildAmbientBlock(snap, st) {
   const infoKeys = Object.keys(infoMap);
   let lines = null;
 
-  // 2–3블록마다 한 번씩 개인 정보 블록(batt → wifi → cal → shift 순환)을 끼워 넣는다
+  // 개발 블록 8–10개마다 한 번씩 개인 정보 블록(batt → wifi → cal → shift 순환)을 끼워 넣는다
   if (infoKeys.length && st.infoGap <= 0) {
     st.infoDeck = st.infoDeck.filter((k) => infoMap[k]);
     if (!st.infoDeck.length) {
@@ -994,7 +1380,7 @@ function buildAmbientBlock(snap, st) {
       if (r && r.length) {
         lines = r;
         st.lastInfo = k;
-        st.infoGap = 1 + Math.floor(Math.random() * 2); // 다음 정보 블록까지 개발 블록 1–2개 (2–3블록마다)
+        st.infoGap = AMB_INFO_GAP_MIN + Math.floor(Math.random() * (AMB_INFO_GAP_MAX - AMB_INFO_GAP_MIN + 1)); // 다음 정보 블록까지 개발 블록 8–10개
       }
     }
   }
@@ -1065,23 +1451,46 @@ import json, os, shutil, subprocess, sys
 from datetime import datetime, timedelta, timezone
 
 q = sys.argv[1]
-cands = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", os.path.expanduser("~/.local/bin/claude"), shutil.which("claude")]
-claude = next((c for c in cands if c and os.path.isfile(c) and os.access(c, os.X_OK)), None)
+home = os.path.expanduser("~")
+wrap_dirs = [
+    home + "/.local/bin",
+    home + "/.claude/local",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    home + "/.npm-global/bin",
+    home + "/.bun/bin",
+]
+base_path = os.environ.get("PATH", "") or "/usr/bin:/bin:/usr/sbin:/sbin"
+ext_path = ":".join(wrap_dirs) + ":" + base_path
+cands = [os.environ.get("R770_CLAUDE_BIN", "").strip()]
+cands += [d + "/claude" for d in wrap_dirs]
+cands += [shutil.which("claude", path=ext_path) or ""]
+claude = None
+for c in cands:
+    if c and os.path.isfile(c) and os.access(c, os.X_OK):
+        claude = c
+        break
 if not claude:
     print("NO_CLAUDE")
     raise SystemExit(0)
 
-# Attach lightweight local context (upcoming calendar + recent downloads)
+# Attach lightweight local context (upcoming calendar)
 ctx = []
 try:
     KST = timezone(timedelta(hours=9))
     now = datetime.now(KST)
-    evs = json.load(open("/tmp/r770-tile-cal.json", encoding="utf-8"))
+    raw = json.load(open("/tmp/r770-tile-cal.json", encoding="utf-8"))
+    evs = raw.get("events") if isinstance(raw, dict) else raw
     up = []
-    for e in evs:
-        t = str(e.get("t") or "")
-        st = str(e.get("s") or "")
-        if not t or not st: continue
+    for e in (evs or []):
+        if not isinstance(e, dict):
+            continue
+        t = str(e.get("t") or e.get("title") or "")
+        st = str(e.get("s") or e.get("start") or "")
+        if not t or not st:
+            continue
+        if "로건" in t or "릴리" in t:
+            continue
         dt = datetime.fromisoformat(st[:-1]).replace(tzinfo=timezone.utc).astimezone(KST) if st.endswith("Z") else datetime.fromisoformat(st[:19]).replace(tzinfo=KST)
         if dt.date() >= now.date():
             up.append((dt, t, bool(e.get("a"))))
@@ -1097,54 +1506,82 @@ prompt = (
     + "\\nUser: " + q
 )
 env = os.environ.copy()
-env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + os.path.expanduser("~/.local/bin") + ":" + env.get("PATH", "")
+env["PATH"] = ext_path
+env.setdefault("HOME", home)
 try:
-    r = subprocess.run([claude, "-p", prompt], capture_output=True, text=True, timeout=45, env=env)
-    if r.returncode == 0 and r.stdout.strip():
-        print("OK:" + r.stdout.strip())
+    r = subprocess.run([claude, "-p", prompt], capture_output=True, text=True, timeout=30, env=env, cwd=home)
+    out = (r.stdout or "").strip()
+    err = (r.stderr or "").strip() or out
+    if r.returncode == 0 and out:
+        print("OK:" + out)
     else:
-        print("ERR:" + (r.stderr.strip() or r.stdout.strip() or "claude cli error")[:200])
+        low = ((r.stderr or "") + " " + out).lower()
+        if any(k in low for k in ["not logged in", "invalid api key", "unauthorized", "authentication", "please log in", "/login", "api key"]):
+            print("NEED_LOGIN:" + (err.replace(chr(10), " ")[:140] or "login required"))
+        else:
+            print("CLAUDE_ERR:" + ((err.replace(chr(10), " ")[:140]) or ("exit %d" % r.returncode)))
+except subprocess.TimeoutExpired:
+    print("CLAUDE_TIMEOUT:no answer in 30s")
 except Exception as ex:
-    print("ERR:" + str(ex)[:200])
+    print("CLAUDE_ERR:" + str(ex)[:140])
 `;
   return Promise.resolve()
     .then(() => run(`/usr/bin/python3 -c '${escSingle(py)}' '${qEsc}' 2>&1`))
     .then((res) => {
       const out = runOut(res).trim();
-      if (out.startsWith("OK:")) return { ok: true, provider: "claude-pro", text: out.slice(3).trim() };
-      if (out === "NO_CLAUDE") return { ok: false, noCli: true };
-      return { ok: false, err: out.replace(/^ERR:/, "").trim() || "claude cli error" };
+      if (out.startsWith("OK:")) return { ok: true, provider: "claude-cli", text: out.slice(3).trim() };
+      if (out === "NO_CLAUDE") return { ok: false, noCli: true, diag: "claude: not installed — probed ~/.local/bin · ~/.claude/local · /opt/homebrew/bin · /usr/local/bin · ~/.npm-global/bin · ~/.bun/bin" };
+      if (out.startsWith("NEED_LOGIN:")) return { ok: false, needLogin: true, diag: "claude: not logged in — run `claude` in Terminal and /login" };
+      if (out.startsWith("CLAUDE_TIMEOUT:")) return { ok: false, diag: "claude: timeout (30s, no answer)" };
+      if (out.startsWith("CLAUDE_ERR:")) return { ok: false, diag: "claude: " + (out.slice(11).trim() || "cli error") };
+      return { ok: false, diag: "claude: " + (out.slice(0, 120) || "cli error") };
     })
-    .catch((e) => ({ ok: false, noCli: true, err: String(e && e.message || e) }));
+    .catch((e) => ({ ok: false, diag: "claude: " + String((e && e.message) || e) }));
 }
 
 function askAiQuery(question, preferProvider) {
-  if (preferProvider !== "openai") {
-    return askClaudeCli(question).then((cr) => {
-      if (cr.ok) return cr;
-      if (!cr.noCli && cr.err) return { ok: false, err: cr.err };
-      return askAiQueryLegacy(question, preferProvider);
+  const prefer = preferProvider === "openai" ? "openai" : "gemini";
+  const viaKeys = (claudeDiag) =>
+    askAiQueryLegacy(question, prefer).then((lr) => {
+      if (lr.ok) return lr;
+      const diag = [];
+      if (claudeDiag) diag.push(claudeDiag);
+      diag.push(...(lr.diag || []));
+      return {
+        ok: false,
+        err: lr.err || "AI backend unavailable",
+        diag,
+        hint: "AI 사용 불가 — Terminal에서 `claude` 로그인(/login) 하거나 ~/.r770-ai-keys.json 에 {\"gemini\":\"키\"} 추가",
+      };
     });
-  }
-  return askAiQueryLegacy(question, preferProvider);
+  if (prefer === "openai") return viaKeys(null);
+  return askClaudeCli(question).then((cr) => {
+    if (cr.ok) return cr;
+    return viaKeys(cr.diag || null);
+  });
 }
 
 function askAiQueryLegacy(question, preferProvider) {
   const qB64 = btoa(unescape(encodeURIComponent(String(question || ""))));
   const pref = preferProvider === "openai" ? "openai" : "gemini";
   const py = `
-import os, re, json, glob, base64, subprocess
+import os, re, json, glob, base64, subprocess, sys
 q = base64.b64decode('${qB64}').decode('utf-8')
 pref = '${pref}'
+CURL = '/usr/bin/curl' if os.path.exists('/usr/bin/curl') else 'curl'
 gem = os.environ.get('GEMINI_API_KEY', '').strip()
 oai = os.environ.get('OPENAI_API_KEY', '').strip()
 kf = os.path.expanduser('~/.r770-ai-keys.json')
-if os.path.exists(kf):
+kf_exists = os.path.exists(kf)
+kf_err = ''
+if kf_exists:
   try:
-    d = json.load(open(kf))
-    gem = gem or str(d.get('gemini') or '').strip()
-    oai = oai or str(d.get('openai') or '').strip()
-  except Exception: pass
+    d = json.load(open(kf, encoding='utf-8'))
+    if isinstance(d, dict):
+      gem = gem or str(d.get('gemini') or d.get('GEMINI_API_KEY') or d.get('gemini_key') or '').strip()
+      oai = oai or str(d.get('openai') or d.get('OPENAI_API_KEY') or d.get('openai_key') or '').strip()
+  except Exception as ex:
+    kf_err = str(ex)[:60]
 if not gem or not oai:
   for p in glob.glob(os.path.expanduser('~/Desktop/r770-backup/*v9*')) + glob.glob(os.path.expanduser('~/Desktop/r770-backup/*/*v9*')):
     try:
@@ -1155,15 +1592,20 @@ if not gem or not oai:
       if not oai:
         m = re.search(r'openai\\s*:\\s*["\\x27]([^"\\x27]+)["\\x27]', txt)
         if m: oai = m.group(1).strip()
-    except Exception: pass
+    except Exception:
+      pass
+print('KEYFILE|' + kf + '|' + ('1' if kf_exists else '0') + '|' + kf_err.replace('|', ' '))
+
 def call_curl(url, headers, payload):
-  cmd = ['curl', '-sS', '-m', '25', '-X', 'POST', url]
+  cmd = [CURL, '-sS', '-m', '25', '-X', 'POST', url]
   for k, v in headers.items():
-    cmd += ['-H', f'{k}: {v}']
+    cmd += ['-H', k + ': ' + v]
   cmd += ['-d', json.dumps(payload)]
-  return json.loads(subprocess.check_output(cmd).decode('utf-8'))
+  out = subprocess.check_output(cmd, stderr=subprocess.STDOUT).decode('utf-8', errors='replace')
+  return json.loads(out)
+
 def run_gem():
-  if not gem: return None, ''
+  if not gem: return None, 'missing'
   try:
     res = call_curl(
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
@@ -1174,12 +1616,17 @@ def run_gem():
       }
     )
     if 'candidates' in res:
-      return ('gemini-2.5-flash+search', res['candidates'][0]['content']['parts'][0]['text'].strip()), ''
-    return None, str((res.get('error') or {}).get('message') or res)[:120]
+      parts = res['candidates'][0]['content']['parts']
+      txt = ''.join(str(x.get('text') or '') for x in parts).strip()
+      if txt:
+        return ('gemini-2.5-flash+search', txt), ''
+      return None, 'empty reply'
+    return None, str((res.get('error') or {}).get('message') or res)[:100]
   except Exception as e:
-    return None, str(e)[:120]
+    return None, str(e)[:100]
+
 def run_oai():
-  if not oai: return None, ''
+  if not oai: return None, 'missing'
   try:
     res = call_curl(
       'https://api.openai.com/v1/chat/completions',
@@ -1187,20 +1634,26 @@ def run_oai():
       {'model': 'gpt-4o-mini', 'messages': [{'role': 'system', 'content': '간결하고 정확하게 한국어로 답해줘(최대 4줄).'}, {'role': 'user', 'content': q}]}
     )
     if 'choices' in res:
-      return ('gpt-4o-mini', res['choices'][0]['message']['content'].strip()), ''
-    return None, str((res.get('error') or {}).get('message') or res)[:120]
+      txt = str(res['choices'][0]['message']['content']).strip()
+      if txt:
+        return ('gpt-4o-mini', txt), ''
+      return None, 'empty reply'
+    return None, str((res.get('error') or {}).get('message') or res)[:100]
   except Exception as e:
-    return None, str(e)[:120]
-order = [run_oai, run_gem] if pref == 'openai' else [run_gem, run_oai]
-err_msg = ''
-for fn in order:
+    return None, str(e)[:100]
+
+order = [('openai', run_oai), ('gemini', run_gem)] if pref == 'openai' else [('gemini', run_gem), ('openai', run_oai)]
+failed = []
+for name, fn in order:
   ok, err = fn()
   if ok:
     print('PROVIDER:' + ok[0])
     print(ok[1])
     raise SystemExit(0)
-  if err: err_msg = err
-print('ERR:' + (err_msg or 'no_key'))
+  failed.append('PROV|' + name + '|' + (err or 'missing').replace('|', ' ').replace(chr(10), ' ').replace(chr(13), ' '))
+for ln in failed:
+  print(ln)
+print('ERR:no working AI backend (claude · gemini · openai)')
 `.trim();
   const cmd = `/usr/bin/python3 -c '${escSingle(py)}' 2>&1`;
   return Promise.resolve()
@@ -1213,15 +1666,23 @@ print('ERR:' + (err_msg or 'no_key'))
         const text = lines.slice(1).join("\n").trim();
         return { ok: true, provider, text };
       }
-      if (out.includes("ERR:no_key")) {
-        return { ok: false, err: "no API key (~/.r770-ai-keys.json or V9 backup)" };
+      const diag = [];
+      let err = "";
+      for (const ln of out.split(/\r?\n/)) {
+        const p = ln.split("|");
+        if (p[0] === "KEYFILE" && p[1]) {
+          diag.push(`key file: ${p[1]} ${p[2] === "1" ? "found" : "missing"}${p[3] ? " (" + p[3] + ")" : ""}`);
+        } else if (p[0] === "PROV" && p[1]) {
+          const st = p.slice(2).join("|").trim() || "error";
+          if (st === "missing") diag.push(`${p[1]}: key missing — env · ~/.r770-ai-keys.json · v9 backup`);
+          else diag.push(`${p[1]}: ${st.slice(0, 120)}`);
+        } else if (ln.indexOf("ERR:") === 0) {
+          err = ln.slice(4).trim();
+        }
       }
-      if (out.startsWith("ERR:")) {
-        return { ok: false, err: out.slice(4, 140) };
-      }
-      return { ok: false, err: out.slice(0, 140) || "ai request failed" };
+      return { ok: false, err: err || "AI backend unavailable", diag };
     })
-    .catch((e) => ({ ok: false, err: String((e && e.message) || e) }));
+    .catch((e) => ({ ok: false, err: String((e && e.message) || e), diag: [] }));
 }
 
 function targetOf(kind, scope) {
@@ -2662,7 +3123,7 @@ const TileTerm = (props) => {
   const stickRef = React.useRef(true); // 사용자가 위로 스크롤하면 자동 스크롤 멈춤
   const smoothRef = React.useRef(false);
   const savedLinesRef = React.useRef([]);
-  const ambRef = React.useRef({ beat: 0, seq: 0, inflight: false, snap: null, deck: [], infoDeck: [], queue: [], lastBlock: -1, lastInfo: "", infoGap: 0, noticed: {}, battAlt: 0, wifiAlt: 0, shiftAlt: 0 });
+  const ambRef = React.useRef({ beat: 0, seq: 0, inflight: false, snap: null, deck: [], infoDeck: [], queue: [], lastBlock: -1, lastInfo: "", infoGap: AMB_INFO_GAP_MIN, noticed: {}, battAlt: 0, wifiAlt: 0, shiftAlt: 0 });
   const ambCtrlRef = React.useRef(null);
   const ambPauseUntilRef = React.useRef(0); // 앰비언트 일시정지 만료 시각(ms)
   const [pauseUntil, setPauseUntil] = React.useState(0);
@@ -2721,7 +3182,7 @@ const TileTerm = (props) => {
     return () => cancelAnimationFrame(raf);
   }, [sessionLines, savedLines.length, busy]);
 
-  // 앰비언트 5분 일시정지 — 사용자 명령·질의를 보내면 결과가 화면에 머물도록 조용히 멈춘다
+  // 앰비언트 1분 일시정지 — 사용자 명령·질의를 보내면 결과가 화면에 머물도록 조용히 멈춘다
   const pauseAmbient = (ms) => {
     const until = Date.now() + (typeof ms === "number" ? ms : AMBIENT_PAUSE_MS);
     ambPauseUntilRef.current = until;
@@ -2736,7 +3197,7 @@ const TileTerm = (props) => {
     if (ambCtrlRef.current) ambCtrlRef.current.resume();
   };
 
-  // 일시정지 중에는 0.5초마다 남은 시간을 갱신하고, 5분이 지나면 자동으로 조용히 재개한다
+  // 일시정지 중에는 0.5초마다 남은 시간을 갱신하고, 1분이 지나면 자동으로 조용히 재개한다
   React.useEffect(() => {
     if (!pauseUntil) return;
     setPauseNow(Date.now());
@@ -2768,7 +3229,7 @@ const TileTerm = (props) => {
     st.queue = [];
     st.lastBlock = -1;
     st.lastInfo = "";
-    st.infoGap = 0;
+    st.infoGap = AMB_INFO_GAP_MIN;
     st.noticed = {};
     st.battAlt = 0;
     st.wifiAlt = 0;
@@ -3352,13 +3813,44 @@ print(out)
       return;
     }
 
-    // 사용자 명령·질의 입력: 앰비언트 스트림을 5분간 조용히 멈춰 결과가 화면에 머물게 한다 (resume 제외)
+    // 사용자 명령·질의 입력: 앰비언트 스트림을 1분간 조용히 멈춰 결과가 화면에 머물게 한다 (resume 제외)
     pauseAmbient();
     if (pauseAct === "pause") {
       setCmdText("");
       setHistList((prev) => [...prev, raw].slice(-50));
       setHistIdx(-1);
-      pushLine({ tag: "amb", tagColor: DIM, text: "Ⅱ ambient paused · 5:00", textColor: META });
+      pushLine({ tag: "amb", tagColor: DIM, text: `Ⅱ ambient paused · ${ambFmtClock(AMBIENT_PAUSE_MS)}`, textColor: META });
+      return;
+    }
+
+    // 단축 명령: cal · todo · sche · set (+ help) — 대소문자 무관, 다른 파서보다 먼저 처리
+    // (여기까지 오면 이미 pauseAmbient()가 걸려 있어 결과를 1분간 차분히 읽을 수 있다)
+    const shortAct = (mode === "auto" || mode === "sh") ? parseShortcutAction(raw, mode) : null;
+    if (shortAct) {
+      setCmdText("");
+      setHistList((prev) => [...prev, raw].slice(-50));
+      setHistIdx(-1);
+      setBusy(true);
+      const t0s = Date.now();
+      runStartRef.current = t0s;
+      setTick(t0s);
+      let outLines = [];
+      try {
+        outLines = await runShortcutAction(shortAct);
+      } catch (e) {
+        outLines = ["$ " + raw, "  `- " + String((e && e.message) || e)];
+      }
+      for (let i = 0; i < outLines.length; i++) {
+        pushLine({
+          tag: "vvd",
+          vivid: true,
+          tone: i === 0 ? "cmd" : "sys",
+          text: outLines[i],
+          reuse: i === 0 ? raw : undefined,
+        });
+        await sleep(i === 0 ? 30 : 16);
+      }
+      setBusy(false);
       return;
     }
 
@@ -3498,7 +3990,7 @@ print(out)
       return;
     }
 
-    const isAsk = mode === "ask" || (mode === "auto" && /^[?？]/.test(raw));
+    const isAsk = mode === "ask" || mode === "ai" || (mode === "auto" && /^[?？]/.test(raw));
     if (isAsk) {
       const isGpt = /^[?？]{2}/.test(raw);
       const q = raw.replace(/^[?？]+\s*/, "").trim();
@@ -3518,6 +4010,11 @@ print(out)
         pushLine({ tag: "[3/3]", tagColor: GREEN, text: `✓ ai.done (${ms}ms)`, textColor: GREEN });
       } else {
         pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${res.err} (${ms}ms)`, textColor: ERR });
+        for (const d of res.diag || []) {
+          pushLine({ tag: "[diag]", tagColor: DIM, text: d, textColor: META });
+          await sleep(20);
+        }
+        if (res.hint) pushLine({ tag: "[hint]", tagColor: WARN, text: res.hint, textColor: WARN });
       }
       setBusy(false);
       return;
@@ -3706,10 +4203,12 @@ print(out)
   const livePreview = React.useMemo(() => {
     const raw = cmdText.trim();
     if (!raw || raw === "clear") return null;
-    if (mode === "ask" || (mode === "auto" && /^[?？]/.test(raw))) {
+    if (mode === "ask" || mode === "ai" || (mode === "auto" && /^[?？]/.test(raw))) {
       const isGpt = /^[?？]{2}/.test(raw);
       return { kind: "ai", text: `${isGpt ? "gpt-4o-mini" : "gemini 2.5 + search"} · ${raw.replace(/^[?？]+\s*/, "")}` };
     }
+    const shortActPrev = (mode === "auto" || mode === "sh") ? parseShortcutAction(raw, mode) : null;
+    if (shortActPrev) return { kind: "cmd", text: SHORTCUT_PREVIEW[shortActPrev] || `shortcut · ${shortActPrev}` };
     const sysAct = (mode === "auto" || mode === "sh") ? parseSystemAction(raw) : null;
     const clipAct = (mode === "auto" || mode === "sh") ? parseClipboardAction(raw) : null;
     if (clipAct) return { kind: "cmd", text: `Clipboard · ${clipAct.kind === "shots" ? "screenshots" : clipAct.kind === "images" ? "images" : "files"} x${clipAct.count}` };
@@ -3795,6 +4294,38 @@ print(out)
       <div key={`amb-${ln.id || idx}`} className="r770lt-amb" style={base}>
         {renderAmbientSpans(ln, typeof ln.visible === "number" ? ln.visible : undefined)}
         {typing ? <span className="r770lt-cur" aria-hidden="true" /> : null}
+      </div>
+    );
+  };
+
+  // 단축 명령 결과(cal·todo·sche·set) — 앰비언트 스트림과 같은 토큰 색·타이포(10px mono · 14.5px)로 찍는다
+  const renderVivid = (ln, idx) => {
+    const segs = Array.isArray(ln.segs) && ln.segs.length ? ln.segs : tokenizeAmbientLine(ln);
+    const reuse = ln.reuse || null;
+    const base = {
+      fontFamily: MONO,
+      fontSize: 10,
+      lineHeight: "14.5px",
+      minHeight: 14.5,
+      letterSpacing: 0,
+      whiteSpace: "pre-wrap",
+      wordBreak: "break-word",
+      padding: "0 2px",
+      fontVariantNumeric: "tabular-nums",
+      color: AMB_PALETTE.dim,
+      cursor: reuse ? "pointer" : "default",
+    };
+    return (
+      <div
+        key={`vvd-${ln.id || idx}`}
+        className="r770lt-amb"
+        title={reuse ? "Click to reuse" : undefined}
+        onClick={reuse ? (e) => { e.stopPropagation(); setCmdText(reuse); focusInput(); } : undefined}
+        style={base}
+      >
+        {segs.map((s, i) => (
+          <span key={i} style={{ color: AMB_PALETTE[s.c] || AMB_PALETTE.dim }}>{s.t}</span>
+        ))}
       </div>
     );
   };
@@ -3930,7 +4461,7 @@ print(out)
         <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 1 }}>
           {!hasRealLines ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              <div style={{ fontSize: 11, lineHeight: "16px", color: DIM, padding: "0 6px 4px" }}>Events · Ask AI · Controls · Shell</div>
+              <div style={{ fontSize: 10, lineHeight: "15px", color: DIM, padding: "0 6px 4px" }}>Events · Ask AI · Controls · Shell · cal / todo / sche / set</div>
               {SUGGEST.map((s) => (
                 <div
                   key={s.id}
@@ -3944,7 +4475,7 @@ print(out)
                   style={{ display: "flex", alignItems: "center", gap: 8, height: 25, padding: "0 6px", borderRadius: 8, cursor: "pointer" }}
                 >
                   <span style={{ flex: "0 0 28px", fontSize: 10, lineHeight: "14px", fontWeight: 700, color: s.color }}>{s.label}</span>
-                  <span style={{ fontSize: 12, lineHeight: "16px", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.text}</span>
+                  <span style={{ fontSize: 11, lineHeight: "15px", color: "rgba(228,234,246,0.86)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.text}</span>
                 </div>
               ))}
               {displayLines.filter((l) => l && l.amb).map((ln, idx) => renderAmbient(ln, idx, 6, 14))}
@@ -3952,12 +4483,13 @@ print(out)
           ) : (
             displayLines.map((ln, idx) => {
               if (ln && ln.amb) return renderAmbient(ln, idx, 2, 14.5);
+              if (ln && ln.vivid) return renderVivid(ln, idx);
               const tag = String(ln.tag || "");
               const txt = String(ln.text || "");
               if (tag === "❯" || tag === "$" || tag === ">") {
                 return (
-                  <div key={`${idx}-u`} style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: idx === 0 ? 0 : 9, padding: "0 2px", fontFamily: MONO, fontSize: 12, lineHeight: "17px", letterSpacing: 0 }}>
-                    <span style={{ flex: "0 0 auto", color: ACCENT, fontWeight: 700 }}>&gt;</span>
+                  <div key={`${idx}-u`} style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: idx === 0 ? 0 : 7, padding: "0 2px", fontFamily: MONO, fontSize: 10, lineHeight: "14.5px", letterSpacing: 0 }}>
+                    <span style={{ flex: "0 0 auto", color: AMB_PALETTE.violet, fontWeight: 600 }}>$</span>
                     <span
                       className="r770lt-cmd"
                       title="Click to reuse"
@@ -3966,7 +4498,7 @@ print(out)
                         setCmdText(txt);
                         focusInput();
                       }}
-                      style={{ flex: "1 1 auto", minWidth: 0, color: STRONG, fontWeight: 500, cursor: "pointer", wordBreak: "break-word", whiteSpace: "pre-wrap" }}
+                      style={{ flex: "1 1 auto", minWidth: 0, color: "rgba(222,216,248,0.92)", fontWeight: 500, cursor: "pointer", wordBreak: "break-word", whiteSpace: "pre-wrap" }}
                     >
                       {txt}
                     </span>
@@ -3994,7 +4526,7 @@ print(out)
                           <path d="M14 3v5h5" />
                         </svg>
                       </span>
-                      <span className="r770lt-resname" style={{ flex: 1, minWidth: 0, fontSize: 11.5, lineHeight: "16px", fontWeight: 500, letterSpacing: 0, color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{txt}</span>
+                      <span className="r770lt-resname" style={{ flex: 1, minWidth: 0, fontSize: 10.5, lineHeight: "15px", fontWeight: 500, letterSpacing: 0, color: "rgba(228,234,246,0.90)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{txt}</span>
                     </span>
                     <span style={{ position: "relative", flex: "0 0 150px", width: 150, height: 18, display: "inline-flex", alignItems: "center", justifyContent: "flex-end" }}>
                       <span className="r770lt-resinfo" style={{ position: "absolute", right: 1, top: "50%", transform: "translateY(-50%)", maxWidth: 150, fontSize: 9.5, lineHeight: "15px", color: META, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -4018,7 +4550,7 @@ print(out)
               }
               if (tag === "│") {
                 return (
-                  <div key={`${idx}-a`} style={{ fontFamily: MONO, fontSize: 12, lineHeight: "17.5px", letterSpacing: 0, color: TITLE, whiteSpace: "pre-wrap", wordBreak: "break-word", padding: "0 2px" }}>
+                  <div key={`${idx}-a`} style={{ fontFamily: MONO, fontSize: 10, lineHeight: "14.5px", letterSpacing: 0, color: "rgba(218,226,240,0.86)", whiteSpace: "pre-wrap", wordBreak: "break-word", padding: "0 2px" }}>
                     {txt}
                   </div>
                 );
@@ -4027,7 +4559,7 @@ print(out)
               const isOk = !isErr && (txt.indexOf("✓") >= 0 || txt.indexOf("✔") >= 0);
               const isWarn = !isErr && !isOk && txt.indexOf("⚠") >= 0;
               return (
-                <div key={`${idx}-s`} style={{ minWidth: 0, fontFamily: MONO, fontSize: 11, lineHeight: "16.5px", letterSpacing: 0, padding: "0 2px", color: isErr ? ERR : isOk ? GREEN : isWarn ? WARN : META, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                <div key={`${idx}-s`} style={{ minWidth: 0, fontFamily: MONO, fontSize: 9.5, lineHeight: "14px", letterSpacing: 0, padding: "0 2px", color: isErr ? "rgba(255,124,114,0.92)" : isOk ? AMB_PALETTE.ok : isWarn ? "rgba(255,196,116,0.92)" : "rgba(176,188,210,0.60)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                   {txt}
                 </div>
               );
