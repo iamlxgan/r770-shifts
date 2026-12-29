@@ -1,15 +1,16 @@
 import { React, run } from "uebersicht";
 
 /* ══════════════════════════════════════════════════════════════════════
-   r770 — LIQUID / HUB   통합 단일 위젯   top: 24px · left: 24px · width: 420px
-   WWDC25 Liquid Glass + macOS 터미널 프롬프트
-   ① 상단 미니 캘린더 바 — 오늘 · 이번 주(일~토) 7칸 스트립 · Today N (클릭 시 월간 달력)
-   ② `>` 한 줄 커맨드 입력 — 입력 중 livePreview · Esc / clear 로 접기
-   ③ 하단 동적 결과 캔버스 — 명령한 것만 펼쳐지는 Structured Panel
+   r770 — LIQUID / HUB   통합 단일 위젯   top: 24px · left: 24px · width: 450px · height: 740px
+   macOS Terminal (zsh) 창 스타일 — 다크 터미널 윈도우 + Claude Code 톤
+   ① 타이틀 바 — 트래픽 라이트 · `mac — hub — zsh`
+   ② 미니 캘린더 스트립 — TUE 12/29 · 이번 주(일~토) 7칸 · Today N (클릭 시 월간 달력)
+   ③ 터미널 바디 — welcome/help 블록 + 명령 결과가 쌓이는 스크롤 캔버스
       calendar(월간 그리드 + 일정/투두) · recent files(Files | Screenshots 2컬럼)
       · find / copy / reveal(Spotlight mdfind) · clipboard copy(최근 스크린샷·파일 N개)
       · ?질문(~/.local/bin/claude → gemini/gpt 폴백) · 일정 추가/삭제/변경
       · shift/swap · 맥 시스템 제어 · shell · clear
+   ④ 하단 프롬프트 — `mac@hub ~ %` + 한 줄 입력(livePreview) + 마이크로 힌트
    기존 liquid-calendar.jsx · liquid-files.jsx · liquid-term.jsx 는 백업으로 보존한다.
    ══════════════════════════════════════════════════════════════════════ */
 
@@ -192,7 +193,17 @@ files = collect(os.path.expanduser("~/Downloads"), lambda n: not is_shot_name(n)
 
 print(json.dumps({"files": files, "shots": shots}, ensure_ascii=True))
 ' 2>/dev/null || echo '{"files":[],"shots":[]}')
-printf '{"events":%s,"todos":%s,"ts":%s}\\n---FILES---\\n%s\\n' "$CAL" "$REM" "$SEC" "$FILES"
+HOST="$(scutil --get LocalHostName 2>/dev/null || hostname -s 2>/dev/null)"
+[ -z "$HOST" ] && HOST="Logansui-MacBookPro"
+USR="$(whoami 2>/dev/null)"
+[ -z "$USR" ] && USR="mac"
+CLAUDE_BIN=""
+for c in "$HOME/.local/bin/claude" "/opt/homebrew/bin/claude" "/usr/local/bin/claude"; do
+  if [ -x "$c" ]; then CLAUDE_BIN="$c"; break; fi
+done
+[ -z "$CLAUDE_BIN" ] && CLAUDE_BIN="$(command -v claude 2>/dev/null)"
+if [ -n "$CLAUDE_BIN" ]; then CLAUDE_OK=true; else CLAUDE_OK=false; fi
+printf '{"events":%s,"todos":%s,"ts":%s,"host":"%s","user":"%s","claude":%s}\\n---FILES---\\n%s\\n' "$CAL" "$REM" "$SEC" "$HOST" "$USR" "$CLAUDE_OK" "$FILES"
 `;
 
 export const refreshFrequency = 30000;
@@ -201,7 +212,9 @@ export const className = `
   position: fixed;
   top: 24px;
   left: 24px;
-  width: 420px;
+  width: 450px;
+  height: 740px;
+  max-height: calc(100vh - 110px);
   box-sizing: border-box;
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
@@ -216,22 +229,34 @@ export const className = `
 
 /* ── 상수 · 유틸 ─────────────────────────────────────────────────────── */
 
-const ACCENT = "#0A84FF";
-const CYAN = "#64D2FF";
-const GREEN = "#30D158";
-const ORANGE = "#FF9F0A";
-const RED = "#FF453A";
+const ACCENT = "#7CB7FF";
+const CYAN = "#67E8F9";
+const GREEN = "#7EE787";
+const ORANGE = "#F8CC6A";
+const RED = "#FF6B61";
 const STRONG = "#FFFFFF";
-const TITLE = "rgba(255,255,255,0.92)";
-const BODY = "rgba(255,255,255,0.88)";
-const META = "rgba(235,235,245,0.62)";
-const GRAY = "rgba(235,235,245,0.55)";
-const DIM = "rgba(235,235,245,0.42)";
-const FAINT = "rgba(235,235,245,0.26)";
+const TITLE = "#E5E7EB";
+const BODY = "#D1D5DB";
+const META = "#9CA3AF";
+const GRAY = "#9CA3AF";
+const DIM = "rgba(156,163,175,0.72)";
+const FAINT = "rgba(156,163,175,0.42)";
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
-const MONO = 'ui-monospace, "SF Mono", "Menlo", "Monaco", monospace';
-const GLASS_BG = "rgba(14, 16, 22, 0.44)";
-const GLASS_FILTER = "blur(18px) saturate(150%)";
+const MONO = '"SF Mono", Menlo, Monaco, "Apple SD Gothic Neo", "Noto Sans Mono CJK KR", monospace';
+const GLASS_BG = "rgba(22, 23, 27, 0.95)";
+const GLASS_FILTER = "blur(20px) saturate(140%)";
+const TERM_BAR = "rgba(34, 36, 44, 0.96)";
+const TERM_FOOT = "rgba(22, 23, 27, 0.96)";
+const TERM_GREEN = "#7EE787";
+const TERM_AMBER = "#F8CC6A";
+const TERM_RED = "#FF6B61";
+const TERM_CYAN = "#67E8F9";
+const TERM_GRAY = "#9CA3AF";
+const TERM_TEXT = "#E5E7EB";
+const TRACE_COLOR = "rgba(125,211,252,0.60)";
+const SPIN_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const PROMPT_PH = "calendar, files, find, ?ask";
+const trafficDot = (bg) => ({ width: 12, height: 12, borderRadius: 999, background: bg, boxShadow: "inset 0 0 0 0.5px rgba(0,0,0,0.28)" });
 const REFRESH_CMD = 'osascript -e \'tell application id "tracesOf.Uebersicht" to refresh\' 2>/dev/null || osascript -e \'tell application "Übersicht" to refresh\' 2>/dev/null';
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -456,30 +481,30 @@ function parseSystemAction(raw) {
   const s = String(raw || "").trim();
   if (!s) return null;
 
-  // 1. 화면 밝기: "밝기 50%", "맥 화면 밝기 50%로 해줘", "밝기 최대/최소"
+  // 1. 화면 밝기: "밝기 50%", "밝기 50", "밝기 올려줘/낮춰줘", "밝기 최대/최소"
   if (/(밝기|brightness)/i.test(s)) {
     const m = s.match(/(\d{1,3})\s*%?/);
     let pct = m ? Math.max(0, Math.min(100, parseInt(m[1], 10))) : null;
     if (pct === null) {
-      if (/(최대|가장\s*밝|100|풀)/i.test(s)) pct = 100;
-      else if (/(최소|가장\s*어둡|어둡|낮)/i.test(s)) pct = 20;
-      else if (/(밝게|올려|높)/i.test(s)) pct = 80;
+      if (/(최대|가장\s*밝|풀)/i.test(s)) pct = 100;
+      else if (/(최소|가장\s*어둡)/i.test(s)) pct = 20;
       else if (/(반|중간)/i.test(s)) pct = 50;
     }
     if (pct !== null) {
       return { kind: "brightness", pct, label: `brightness=${pct}%`, target: "Display" };
     }
+    if (/(올려|올리|높여|높이|밝게|밝아|키워|up)/i.test(s)) {
+      return { kind: "brightness_rel", dir: "up", step: 4, label: "brightness+", target: "Display" };
+    }
+    if (/(낮춰|낮추|줄여|줄여줘|내려|내리|어둡게|어둡|다운|down)/i.test(s)) {
+      return { kind: "brightness_rel", dir: "down", step: 4, label: "brightness−", target: "Display" };
+    }
   }
 
-  // 2. 볼륨 / 음소거: "볼륨 30%", "소리 50", "음소거", "음소거 해제"
-  if (/(음소거|뮤트|mute)/i.test(s)) {
-    const off = /(해제|끄|켜|풀|unmute)/i.test(s) && !/음소거\s*켜/.test(s);
-    return {
-      kind: "mute",
-      muted: !off,
-      label: off ? "audio.unmute" : "audio.mute",
-      target: "CoreAudio",
-    };
+  // 2. 볼륨 / 음소거: "볼륨 30%", "소리 50", "볼륨 50", "소리 키워줘/줄여줘", "음소거", "음소거 해제", "소리 꺼줘/켜줘"
+  if (/(음소거|뮤트|mute)/i.test(s) || /(소리|음량|볼륨)\s*(꺼|꺼줘|끄|끄기|off|켜|켜줘|켜기|on)/i.test(s)) {
+    const off = /(해제|풀|unmute|without)/i.test(s) || /(소리|음량|볼륨)\s*(켜|켜줘|켜기|on)/i.test(s);
+    return { kind: "mute", muted: !off, label: off ? "audio.unmute" : "audio.mute", target: "CoreAudio" };
   }
   if (/(볼륨|소리|음량|volume)/i.test(s)) {
     const m = s.match(/(\d{1,3})/);
@@ -487,11 +512,26 @@ function parseSystemAction(raw) {
       const pct = Math.max(0, Math.min(100, parseInt(m[1], 10)));
       return { kind: "volume", pct, label: `volume=${pct}%`, target: "CoreAudio" };
     }
+    if (/(올려|올리|키워|키우|높여|높이|크게|up)/i.test(s)) {
+      return { kind: "volume_rel", dir: "up", step: 10, label: "volume+10", target: "CoreAudio" };
+    }
+    if (/(줄여|줄여줘|내려|내리|낮춰|낮추|작게|down)/i.test(s)) {
+      return { kind: "volume_rel", dir: "down", step: 10, label: "volume−10", target: "CoreAudio" };
+    }
   }
 
-  // 3. 다크모드 / 라이트모드
-  if (/(다크\s*모드|라이트\s*모드|dark\s*mode|light\s*mode)/i.test(s)) {
-    const dark = /(다크|dark)/i.test(s);
+  // 3. 다크모드 / 라이트모드: "다크모드 켜줘/꺼줘/토글", "라이트모드", "dark mode on/off"
+  if (/(다크\s*모드|라이트\s*모드|다크모드|라이트모드|dark\s*mode|light\s*mode)/i.test(s)) {
+    if (/(토글|전환|반전|toggle|바꿔|바꿔줘|스위치)/i.test(s)) {
+      return { kind: "darkmode_toggle", label: "appearance=toggle", target: "Appearance" };
+    }
+    const wantsOff = /(꺼|꺼줘|끄|끄기|해제|off|disable|false)/i.test(s);
+    const isDarkWord = /(다크|dark)/i.test(s);
+    const isLightWord = /(라이트|light)/i.test(s);
+    let dark = isDarkWord;
+    if (isDarkWord && wantsOff) dark = false;
+    else if (isLightWord && wantsOff) dark = true;
+    else if (isLightWord && !isDarkWord) dark = false;
     return { kind: "darkmode", dark, label: dark ? "appearance=dark" : "appearance=light", target: "Appearance" };
   }
 
@@ -501,13 +541,17 @@ function parseSystemAction(raw) {
   }
 
   // 5. 와이파이 켜기/끄기
-  if (/(와이파이|wifi|wi-fi)/i.test(s) && /(켜|꺼|on|off)/i.test(s)) {
-    const on = /(켜|on)/i.test(s);
-    return { kind: "wifi", on, label: `wifi=${on ? "on" : "off"}`, target: "Network" };
+  if (/(와이파이|wifi|wi-fi)/i.test(s)) {
+    const off = /(꺼|꺼줘|끄|끄기|끊|off|disable)/i.test(s);
+    const on = /(켜|켜줘|켜기|on|enable)/i.test(s);
+    if (on || off) {
+      const isOn = on && !off;
+      return { kind: "wifi", on: isOn, label: `wifi=${isOn ? "on" : "off"}`, target: "Network" };
+    }
   }
 
-  // 6. 앱 실행/종료: "사파리 켜줘", "카톡 열어줘", "캘린더 꺼줘"
-  const mApp = s.match(/^(.+?)\s*(?:앱)?\s*(켜줘|켜|열어줘|열어|실행해줘|실행|틀어줘|틀어|꺼줘|꺼|닫아줘|닫아|종료해줘|종료)$/);
+  // 6. 앱 실행/종료: "사파리 켜줘", "카톡 열어줘", "캘린더 꺼줘", "설정 열어줘"
+  const mApp = s.match(/^(.+?)\s*(?:앱)?\s*(켜줘|켜|열어줘|열어|실행해줘|실행|실행시켜줘|실행시켜|틀어줘|틀어|띄워줘|띄워|꺼줘|꺼|닫아줘|닫아|종료해줘|종료|종료시켜줘)$/);
   if (mApp) {
     const rawName = mApp[1].replace(/^(맥북|맥)\s*/, "").trim();
     const verb = mApp[2];
@@ -565,7 +609,7 @@ function parseSystemAction(raw) {
     if (mSwap[1] && mSwap[2]) {
       dk = `${yNow}-${pad(mSwap[1])}-${pad(mSwap[2])}`;
     } else if (mSwap[3]) {
-      dk = `${yNow}-${mSwap[3].slice(0, 2)}-${mSwap[3].slice(2, 4)}`;
+      dk = `${yNow}-${mSwap[3].slice(0, 2)}-${pad(mSwap[3].slice(2, 4))}`;
     }
     return { kind: "shift_swap", dateKey: dk, label: `swap(${dk || "next"})`, target: "MyShift" };
   }
@@ -1336,10 +1380,25 @@ function execSystemAction(act) {
       `&& echo "ok:brightness=${act.pct}%"; fi`;
   } else if (act.kind === "volume") {
     sh = `osascript -e 'set volume output volume ${act.pct}' && echo "ok:volume=${act.pct}%"`;
+  } else if (act.kind === "volume_rel") {
+    const sign = act.dir === "up" ? "+" : "-";
+    sh =
+      `r=$(osascript -e 'set cur to (output volume of (get volume settings))' ` +
+      `-e 'set nxt to cur ${sign} ${act.step}' ` +
+      `-e 'if nxt > 100 then set nxt to 100' ` +
+      `-e 'if nxt < 0 then set nxt to 0' ` +
+      `-e 'set volume output volume nxt' ` +
+      `-e 'return nxt' 2>&1) && echo "ok:volume=${act.label} → $r%" || echo "$r"`;
   } else if (act.kind === "mute") {
     sh = `osascript -e 'set volume ${act.muted ? "with" : "without"} output muted' && echo "ok:${act.label}"`;
   } else if (act.kind === "darkmode") {
     sh = `osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to ${act.dark ? "true" : "false"}' && echo "ok:${act.label}"`;
+  } else if (act.kind === "darkmode_toggle") {
+    sh = `r=$(osascript -e 'tell application "System Events" to tell appearance preferences' -e 'set dark mode to (not dark mode)' -e 'return dark mode' -e 'end tell' 2>&1) && echo "ok:appearance=$r" || echo "$r"`;
+  } else if (act.kind === "brightness_rel") {
+    const key = act.dir === "up" ? 144 : 145;
+    const n = act.step || 4;
+    sh = `osascript -e 'tell application "System Events" to repeat ${n} times' -e 'key code ${key}' -e 'end repeat' && echo "ok:${act.label}"`;
   } else if (act.kind === "displaysleep") {
     sh = `pmset displaysleepnow && echo "ok:display.sleep"`;
   } else if (act.kind === "wifi") {
@@ -1583,8 +1642,8 @@ function registerEntry(p) {
 const isAgendaQuery = (raw) => {
   const t = String(raw || "").trim();
   if (!t || /^[?？]/.test(t)) return false;
-  if (/(추가|등록|넣어|잡아|만들어|add\b|create\b|book\b)/i.test(t)) return false;
-  return /(다음\s*주|다다음\s*주|이번\s*주|담주|다음|담\s*일정|다가오는|이후|남은|앞으로|지금부터|upcoming|next|오늘|내일|모레|글피|월요일|화요일|수요일|목요일|금요일|토요일|일요일|(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{1,2})[./](\d{1,2})).*(일정|약속|스케줄|뭐|있어|있나|알려|보여|확인|조회|[?？])|(일정|약속|스케줄)\s*([?？]|뭐|알려|보여|확인|조회|있어|있나|전체)?$|할\s*일|할일|투두|^(today|tomorrow|agenda|schedule|events?|todo|reminders?)\b/i.test(t);
+  if (/(추가|등록|넣어|잡아|만들어|add\b|create\b|book\b|사기|챙기)/i.test(t)) return false;
+  return /(다음\s*주|다다음\s*주|이번\s*주|담주|다음|담\s*일정|다가오는|이후|남은|앞으로|지금부터|upcoming|next|오늘|내일|모레|글피|월요일|화요일|수요일|목요일|금요일|토요일|일요일|(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{1,2})[./](\d{1,2})).*(일정|약속|스케줄|뭐|있어|있나|알려|보여|확인|조회)|(일정|약속|스케줄)\s*([?？]|뭐|알려|보여|확인|조회|있어|있나|전체)?$|^((오늘|내일|이번\s*주|다음\s*주|이번주|다음주|담주)\s*)?(할\s*일|할일|투두|todo)\s*(목록|리스트|보여\s*줘|보여줘|확인|조회)?[?？]?$|^(today|tomorrow|agenda|schedule|events?|todo|reminders?)\b/i.test(t);
 };
 
 const isEventMutateQuery = (raw) => {
@@ -1756,10 +1815,16 @@ function parseHubOutput(raw) {
   const filesPart = idx >= 0 ? s.slice(idx + MARK.length) : "";
   let evRaw = [];
   let tdRaw = [];
+  let host = "";
+  let user = "";
+  let claude = true;
   try {
     const j = JSON.parse(String(calPart).trim() || "{}");
     evRaw = Array.isArray(j.events) ? j.events : [];
     tdRaw = Array.isArray(j.todos) ? j.todos : [];
+    if (j.host) host = String(j.host);
+    if (j.user) user = String(j.user);
+    if (j.claude === false) claude = false;
   } catch (e) {}
   let files = [];
   let shots = [];
@@ -1773,6 +1838,9 @@ function parseHubOutput(raw) {
     todos: normalizeTodos(tdRaw),
     files: files.filter((it) => it && it.path),
     shots: shots.filter((it) => it && it.path),
+    host: host || "Logansui-MacBookPro",
+    user: user || "mac",
+    claude,
   };
 }
 
@@ -1944,11 +2012,23 @@ function isFilesViewQuery(raw) {
   return /^(?:최근\s*)?(?:파일|다운로드|스크린\s*샷|스크린샷|스샷|파일\s*목록|파일\s*리스트|files?|downloads?|screenshots?|recent\s*files?|recent\s*screenshots?|recent\s*downloads?)(?:\s*(?:목록|리스트|보여\s*줘|보여줘|열어\s*줘|열어|확인))?[?？]?$/.test(t);
 }
 
+function looksLikeScheduleEntry(raw) {
+  const s = String(raw || "").trim();
+  if (!s || /^[?？]/.test(s)) return false;
+  if (s.includes("/")) return true; // 슬래시 문법: 개인 / 1219 / 0945 / 치과
+  if (/(투두|할\s*일|할일|미리\s*알림|미리알림|리마인더|todo|to-do|reminder)/i.test(s)) return true;
+  if (/(추가|등록|저장|넣어|넣기|잡아|기록|만들어|만들기|챙겨|챙기기|사야|사기|알림해|일정해)/.test(s)) return true;
+  const dateTime = /(오늘|내일|모레|글피|이번\s*주|다음\s*주|담주|다다음\s*주|다음\s*달|이번\s*달|\d{1,4}\s*[./-]\s*\d{1,2}|\d{1,2}\s*월\s*\d{1,2}\s*일|(월|화|수|목|금|토|일)요일|\d{1,2}\s*시(\s*\d{1,2}\s*분|\s*반)?|\d{1,2}\s*:\s*\d{2}|(오전|오후|저녁|밤|아침)\s*\d{1,2}|(^|\s)\d{4}(\s|$))/;
+  const questiony = /([?？]\s*$|어때|어떻|뭐야|뭐지|뭐가|뭐\s|무엇|왜|어디|누구|하는\s*법|방법|추천|날씨|환율|주가|시세|뉴스|설명|요약|번역|인기|가격|최신|알려줘|검색|찾아|정리해|비교|차이)/;
+  if (dateTime.test(s) && !questiony.test(s)) return true;
+  return false;
+}
+
 function routeCommand(raw) {
   const s = String(raw || "").trim();
   if (!s) return null;
-  if (s === "clear") return { type: "clear" };
-  if (/^[?？]/.test(s)) return { type: "ask" };
+  if (/^(clear|cls)$/i.test(s)) return { type: "clear" };
+  if (/^[?？]/.test(s)) return { type: "ask", force: true };
   const clip = parseClipboardAction(s);
   if (clip) return { type: "clipboard", act: clip };
   if (isFilesViewQuery(s)) return { type: "files" };
@@ -1959,7 +2039,38 @@ function routeCommand(raw) {
   const sys = parseSystemAction(s);
   if (sys) return { type: "system", act: sys };
   if (isShellInput(s)) return { type: "shell" };
-  return { type: "add" };
+  if (looksLikeScheduleEntry(s)) return { type: "add" };
+  return { type: "ask", natural: true };
+}
+
+function traceFor(raw, route) {
+  const s = String(raw || "").trim();
+  if (!route) return { intent: "noop", exec: "" };
+  if (route.type === "ask") {
+    if (route.natural) return { intent: "ai.chat", exec: "claude -p" };
+    if (/^[?？]{2}/.test(s)) return { intent: "ai.ask", exec: "gpt-4o-mini" };
+    return { intent: "ai.ask", exec: "claude -p" };
+  }
+  if (route.type === "clipboard") return { intent: `clipboard.copy ${route.act.kind} x${route.act.count}`, exec: "osascript · NSPasteboard" };
+  if (route.type === "files") return { intent: "files.recent", exec: "python3 · ~/Downloads + Desktop" };
+  if (route.type === "file") {
+    const a = route.act || {};
+    if (a.mode === "find") return { intent: "files.find", exec: `mdfind "${a.query}"` };
+    if (a.mode === "copy") return { intent: "files.copy", exec: `mdfind "${a.query}" · pbcopy` };
+    return { intent: "files.reveal", exec: `mdfind "${a.query}" · open -R` };
+  }
+  if (route.type === "calendar_edit") return { intent: "calendar.edit", exec: "osascript · Calendar.app" };
+  if (route.type === "calendar") return { intent: "calendar.view", exec: "local · /tmp/r770-tile-cal.json" };
+  if (route.type === "system") {
+    const a = route.act || {};
+    return { intent: `system.${a.kind || "ctl"}`, exec: `${a.target || "macOS"} · ${a.label || ""}`.trim() };
+  }
+  if (route.type === "shell") return { intent: "shell.exec", exec: "zsh -lc" };
+  if (route.type === "add") {
+    const p = parseNaturalEntry(s);
+    return { intent: p.kind === "reminder" ? "reminders.add" : "calendar.add", exec: `osascript · ${p.target}` };
+  }
+  return { intent: route.type || "cmd", exec: "" };
 }
 
 function previewOf(raw, now) {
@@ -2011,98 +2122,66 @@ function resultMeta(r, data, doneIds, nowMs) {
 
 /* ── Hub : 결과 뷰들 ─────────────────────────────────────────────────── */
 
-function kindOf(name) {
-  const m = /\.([a-z0-9]+)$/i.exec(String(name || ""));
-  const ext = m ? m[1].toLowerCase() : "";
-  if (["png", "jpg", "jpeg", "heic", "gif", "webp", "svg", "tif", "tiff", "bmp", "raw", "avif"].indexOf(ext) >= 0) return "img";
-  if (ext === "pdf") return "pdf";
-  if (["xls", "xlsx", "csv", "numbers", "ppt", "pptx", "key"].indexOf(ext) >= 0) return "sheet";
-  if (["zip", "gz", "tgz", "tar", "7z", "rar", "dmg", "iso", "pkg"].indexOf(ext) >= 0) return "zip";
-  if (["mp4", "mov", "m4v", "avi", "mkv", "webm"].indexOf(ext) >= 0) return "video";
-  if (["js", "mjs", "ts", "tsx", "jsx", "py", "json", "html", "css", "sh", "zsh", "yml", "yaml", "xml", "swift"].indexOf(ext) >= 0) return "code";
-  return "doc";
-}
-
-const FileIcon = ({ name }) => {
-  const kind = kindOf(name);
-  return (
-    <span style={{ flex: "0 0 16px", width: 16, height: 16, display: "inline-flex" }}>
-      <svg width="16" height="16" viewBox="0 0 18 18">
-        <rect x="1" y="1" width="16" height="16" rx="5" fill="rgba(255,255,255,0.14)" />
-        {kind === "img" ? (
-          <g>
-            <circle cx="11.7" cy="6.3" r="1.3" fill="#FFFFFF" opacity="0.95" />
-            <path d="M4.4 12.6 L7.2 9.3 L9.2 11.3 L11 9.5 L13.6 12.6" fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-          </g>
-        ) : null}
-        {kind === "video" ? <path d="M7 5.4 L11.6 8 L7 10.6 Z" fill="#FFFFFF" /> : null}
-        {kind === "zip" ? (
-          <g fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round">
-            <path d="M8 4.2v1.4M8 6.8v1.4M8 9.4v1.4M8 12v1.4" />
-            <path d="M10.4 4.6v1.2M10.4 7.2v1.2M10.4 9.8v1.2" />
-          </g>
-        ) : null}
-        {kind === "sheet" ? (
-          <g fill="none" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round">
-            <path d="M4.6 6h8.8M4.6 9h8.8M4.6 12h8.8M9 4.6v8.8" />
-          </g>
-        ) : null}
-        {kind === "code" ? (
-          <g fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M6.6 6 L4.4 9 L6.6 12" />
-            <path d="M11.4 6 L13.6 9 L11.4 12" />
-          </g>
-        ) : null}
-        {kind === "pdf" ? (
-          <g fill="none" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round">
-            <path d="M5.2 6.4h7.6M5.2 9h7.6M5.2 11.6h4.8" />
-          </g>
-        ) : null}
-        {kind === "doc" ? (
-          <g fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M5.4 4.8h4.4l2.8 2.8v5.6H5.4z" />
-          </g>
-        ) : null}
-      </svg>
-    </span>
-  );
-};
-
 const FOLDER_SVG = (
-  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round">
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round">
     <path d="M1.8 4.7c0-.75.6-1.35 1.35-1.35h3.05l1.45 1.55h5.4c.75 0 1.35.6 1.35 1.35v5.4c0 .75-.6 1.35-1.35 1.35H3.15c-.75 0-1.35-.6-1.35-1.35z" />
   </svg>
 );
 
 const FILE_SVG = (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
     <path d="M14 3v5h5" />
   </svg>
 );
 
 const TextLines = ({ lines }) => (
-  <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+  <div style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
     {(lines || []).map((ln, i) => {
       const tone = ln.tone || "body";
-      const color = tone === "ok" ? GREEN : tone === "err" ? RED : tone === "dim" ? META : tone === "strong" ? STRONG : TITLE;
-      const mono = tone === "mono" || tone === "ok" || tone === "err";
-      const size = tone === "dim" ? 10.5 : tone === "strong" ? 11.5 : mono ? 11.5 : 12.5;
+      let text = String(ln.t || "");
+      let mark = null;
+      let color = "#D1D5DB";
+      let weight = 400;
+      if (tone === "ok") {
+        text = text.replace(/^[✔✓]\s*/, "");
+        mark = { ch: "✔", color: TERM_GREEN };
+        color = TERM_GREEN;
+        weight = 600;
+      } else if (tone === "err") {
+        text = text.replace(/^[✖✗✘]\s*/, "");
+        mark = { ch: "✖", color: TERM_RED };
+        color = TERM_RED;
+        weight = 600;
+      } else if (tone === "warn") {
+        text = text.replace(/^[⚠▲]\s*/, "");
+        mark = { ch: "⚠", color: TERM_AMBER };
+        color = TERM_AMBER;
+        weight = 600;
+      } else if (tone === "dim") {
+        color = TERM_GRAY;
+        text = text.replace(/^[·›]\s*/, "");
+      } else if (tone === "strong") {
+        color = "#FFFFFF";
+        weight = 600;
+      }
       return (
         <div
           key={i}
           style={{
-            fontFamily: mono ? MONO : SANS,
-            fontSize: size,
-            lineHeight: tone === "dim" ? "15px" : "18px",
-            fontWeight: tone === "ok" || tone === "err" || tone === "strong" ? 600 : 400,
+            display: "flex",
+            alignItems: "baseline",
+            gap: mark ? 6 : 0,
+            paddingLeft: tone === "dim" ? 12 : 0,
+            fontSize: 12.5,
+            lineHeight: "19px",
             color,
-            whiteSpace: "pre-wrap",
-            wordBreak: "break-word",
-            letterSpacing: "-0.01em",
+            fontWeight: weight,
+            minWidth: 0,
           }}
         >
-          {ln.t}
+          {mark ? <span style={{ flex: "0 0 auto", color: mark.color, fontWeight: 700 }}>{mark.ch}</span> : null}
+          <span style={{ flex: 1, minWidth: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{text}</span>
         </div>
       );
     })}
@@ -2112,63 +2191,51 @@ const TextLines = ({ lines }) => (
 const FilesView = ({ files, shots, copiedPath, onCopy, onReveal, onOpen }) => {
   const iconBtn = {
     position: "absolute",
-    right: -1,
+    right: 0,
     top: "50%",
     transform: "translateY(-50%)",
-    width: 22,
-    height: 17,
+    width: 20,
+    height: 18,
     padding: 0,
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
     border: "none",
-    borderRadius: 999,
     background: "transparent",
-    color: "rgba(235,235,245,0.62)",
+    color: TERM_GRAY,
     cursor: "pointer",
     outline: "none",
   };
 
   const renderCol = (label, items, emptyText) => (
     <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-      <div style={{ height: 14, lineHeight: "14px", marginBottom: 4, padding: "0 5px", fontSize: 9.5, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: DIM, whiteSpace: "nowrap" }}>
+      <div style={{ height: 18, lineHeight: "18px", padding: "0 2px", fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", color: TERM_GRAY, whiteSpace: "nowrap" }}>
         {label}
+        <span style={{ marginLeft: 6, color: "rgba(156,163,175,0.55)", fontWeight: 500 }}>{items.length}</span>
       </div>
       {items.length === 0 ? (
-        <div style={{ fontSize: 11, lineHeight: "18px", color: DIM, padding: "2px 5px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{emptyText}</div>
+        <div style={{ fontSize: 11.5, lineHeight: "22px", color: "rgba(156,163,175,0.72)", padding: "0 2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{emptyText}</div>
       ) : (
         items.map((it) => (
           <div
             key={it.path}
             className={`r770hb-flrow${copiedPath === it.path ? " is-copied" : ""}`}
             onDoubleClick={() => onOpen(it.path)}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 5,
-              height: 20.5,
-              minHeight: 20.5,
-              padding: "0 5px 0 4px",
-              borderRadius: 7,
-              boxSizing: "border-box",
-              minWidth: 0,
-              overflow: "hidden",
-            }}
+            style={{ display: "flex", alignItems: "center", gap: 6, height: 22, minHeight: 22, padding: "0 2px", boxSizing: "border-box", minWidth: 0, overflow: "hidden" }}
           >
             <span
               className="r770hb-flhit"
               onClick={() => onCopy(it.path)}
-              title={`${it.path}\nClick name to copy · Double-click to open`}
-              style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, height: "100%" }}
+              title={`${it.path}\nClick to copy · Double-click to open`}
+              style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", height: "100%" }}
             >
-              <FileIcon name={it.name} />
-              <span className="r770hb-flname" style={{ flex: 1, minWidth: 0, fontSize: 11, lineHeight: "15px", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", letterSpacing: "-0.01em" }}>
+              <span className="r770hb-flname" style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: "17px", color: TERM_TEXT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {it.name}
               </span>
             </span>
-            <span style={{ position: "relative", flex: "0 0 30px", width: 30, height: 17, display: "inline-flex", alignItems: "center", justifyContent: "flex-end" }}>
-              <span className="r770hb-flago" style={{ position: "absolute", right: 1, top: "50%", transform: "translateY(-50%)", fontSize: 9.5, lineHeight: "15px", color: META, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{it.ago}</span>
-              <span className="r770hb-flcopied" style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", fontSize: 9, lineHeight: "15px", fontWeight: 700, color: GREEN, whiteSpace: "nowrap" }}>Copied</span>
+            <span style={{ position: "relative", flex: "0 0 34px", width: 34, height: 18, display: "inline-flex", alignItems: "center", justifyContent: "flex-end" }}>
+              <span className="r770hb-flago" style={{ position: "absolute", right: 1, top: "50%", transform: "translateY(-50%)", fontSize: 10, lineHeight: "15px", color: TERM_GRAY, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{it.ago}</span>
+              <span className="r770hb-flcopied" style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", fontSize: 10, lineHeight: "15px", fontWeight: 700, color: TERM_GREEN, whiteSpace: "nowrap" }}>✔ copied</span>
               <button onClick={(e) => onReveal(e, it.path)} onDoubleClick={(e) => e.stopPropagation()} className="r770hb-fliconbtn" title="Reveal in Finder" style={iconBtn}>
                 {FOLDER_SVG}
               </button>
@@ -2180,20 +2247,20 @@ const FilesView = ({ files, shots, copiedPath, onCopy, onReveal, onOpen }) => {
   );
 
   return (
-    <div style={{ display: "flex", alignItems: "stretch", gap: 8, overflow: "hidden" }}>
-      {renderCol("Files", files.slice(0, 7), "No recent files")}
-      <div style={{ flex: "0 0 1px", background: "rgba(255,255,255,0.10)", margin: "1px 0" }} />
-      {renderCol("Screenshots", shots.slice(0, 7), "No screenshots")}
+    <div style={{ display: "flex", alignItems: "stretch", gap: 10, overflow: "hidden" }}>
+      {renderCol("FILES", files.slice(0, 8), "no recent files")}
+      <div style={{ flex: "0 0 1px", background: "rgba(255,255,255,0.08)", margin: "2px 0" }} />
+      {renderCol("SCREENSHOTS", shots.slice(0, 8), "no screenshots")}
     </div>
   );
 };
 
 const FindView = ({ result, flash, onRowClick, onRowDoubleClick, onReveal }) => (
-  <div style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
+  <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
     {(result.items || []).map((it, i) => {
       const f = flash[it.path] || "";
       const cls = `r770hb-res${f === "copied" || f === "revealed" ? " is-copied" : ""}${f === "err" ? " is-err" : ""}`;
-      const flashLabel = f === "err" ? "Failed" : f === "revealed" ? "Finder" : "Copied";
+      const flashLabel = f === "err" ? "✖ failed" : f === "revealed" ? "✔ Finder" : "✔ copied";
       return (
         <div
           key={`${it.path}-${i}`}
@@ -2201,23 +2268,23 @@ const FindView = ({ result, flash, onRowClick, onRowDoubleClick, onReveal }) => 
           title={`${it.path}\nClick to copy · Double-click to open · Folder: reveal in Finder`}
           onClick={(e) => onRowClick(e, it)}
           onDoubleClick={(e) => onRowDoubleClick(e, it)}
-          style={{ display: "flex", alignItems: "center", gap: 6, height: 22, minHeight: 22, padding: "0 4px", borderRadius: 7, boxSizing: "border-box", minWidth: 0, overflow: "hidden" }}
+          style={{ display: "flex", alignItems: "center", gap: 6, height: 22, minHeight: 22, padding: "0 2px", boxSizing: "border-box", minWidth: 0, overflow: "hidden" }}
         >
           <span className="r770hb-reshit" style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, height: "100%" }}>
-            <span className="r770hb-resicon" style={{ flex: "0 0 12px", display: "inline-flex", color: CYAN }}>{FILE_SVG}</span>
-            <span className="r770hb-resname" style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: "16px", fontWeight: 500, letterSpacing: "-0.01em", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.name}</span>
+            <span className="r770hb-resicon" style={{ flex: "0 0 12px", display: "inline-flex", color: TERM_CYAN }}>{FILE_SVG}</span>
+            <span className="r770hb-resname" style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: "17px", color: TERM_TEXT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.name}</span>
           </span>
-          <span style={{ position: "relative", flex: "0 0 150px", width: 150, height: 18, display: "inline-flex", alignItems: "center", justifyContent: "flex-end" }}>
-            <span className="r770hb-resinfo" style={{ position: "absolute", right: 1, top: "50%", transform: "translateY(-50%)", maxWidth: 150, fontSize: 9.5, lineHeight: "15px", color: META, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <span style={{ position: "relative", flex: "0 0 170px", width: 170, height: 18, display: "inline-flex", alignItems: "center", justifyContent: "flex-end" }}>
+            <span className="r770hb-resinfo" style={{ position: "absolute", right: 1, top: "50%", transform: "translateY(-50%)", maxWidth: 170, fontSize: 10, lineHeight: "15px", color: TERM_GRAY, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {it.dir}{it.ago ? ` · ${it.ago}` : ""}
             </span>
-            <span className="r770hb-rescopied" style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", fontSize: 9.5, lineHeight: "15px", fontWeight: 700, color: f === "err" ? RED : GREEN, whiteSpace: "nowrap" }}>{flashLabel}</span>
+            <span className="r770hb-rescopied" style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", fontSize: 10, lineHeight: "15px", fontWeight: 700, color: f === "err" ? TERM_RED : TERM_GREEN, whiteSpace: "nowrap" }}>{flashLabel}</span>
             <button
               className="r770hb-resbtn"
               onClick={(e) => onReveal(e, it)}
               onDoubleClick={(e) => e.stopPropagation()}
               title="Reveal in Finder"
-              style={{ width: 22, height: 17, padding: 0, border: "none", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", color: "rgba(235,235,245,0.62)", cursor: "pointer", outline: "none" }}
+              style={{ width: 20, height: 18, padding: 0, border: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", color: TERM_GRAY, cursor: "pointer", outline: "none" }}
             >
               {FOLDER_SVG}
             </button>
@@ -2247,52 +2314,53 @@ const CalendarView = ({ result, events, todos, nowMs, doneIds, onPickDay, onNavM
   const allEvents = calListOf(cal, events, nowMs);
   const todoOpen = todos.filter((t) => !doneIds[t.id]);
   const list = tab === "todo" ? todoOpen : allEvents;
-  const shown = list.slice(0, 8);
+  const shown = list.slice(0, 9);
   const more = list.length - shown.length;
 
-  let caption = "Upcoming";
-  if (tab === "todo") caption = `${todoOpen.length} Reminders`;
+  let caption = "upcoming";
+  if (tab === "todo") caption = `${todoOpen.length} reminders`;
   else if (cal.listMode === "day" && focus) {
     const dd = new Date(Number(focus.slice(0, 4)), Number(focus.slice(5, 7)) - 1, Number(focus.slice(8, 10)));
-    caption = `${WD_EN[dd.getDay()]}, ${MN_EN[dd.getMonth()]} ${dd.getDate()}`;
+    caption = `${WD_EN[dd.getDay()].toUpperCase()} ${MN_EN[dd.getMonth()]} ${dd.getDate()}`;
   } else if (cal.listMode === "range" && cal.rangeStart && cal.rangeEnd) {
     caption = `${mdOf(cal.rangeStart)} – ${mdOf(cal.rangeEnd)}`;
   }
 
-  const rowStyle = { display: "flex", alignItems: "center", gap: 7, height: 19, minHeight: 19, padding: "0 4px", borderRadius: 10, minWidth: 0, cursor: "pointer", boxSizing: "border-box" };
-  const ellipsis = { flex: 1, minWidth: 0, fontSize: 10.5, lineHeight: "14px", letterSpacing: "-0.01em", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
-  const emptyStyle = { fontSize: 11, lineHeight: "18px", color: DIM, padding: "5px 6px" };
+  const rowStyle = { display: "flex", alignItems: "center", gap: 7, height: 21, minHeight: 21, padding: "0 2px", minWidth: 0, cursor: "pointer", boxSizing: "border-box" };
+  const ellipsis = { flex: 1, minWidth: 0, fontSize: 11.5, lineHeight: "15px", color: TERM_TEXT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+  const emptyStyle = { fontSize: 11.5, lineHeight: "21px", color: TERM_GRAY, padding: "0 2px" };
+  const tabStyle = (on) => ({
+    fontSize: 11.5,
+    fontWeight: on ? 700 : 500,
+    color: on ? "#FFFFFF" : TERM_GRAY,
+    cursor: "pointer",
+    paddingBottom: 1,
+    boxShadow: on ? "inset 0 -1px 0 " + TERM_GREEN : "none",
+    transition: "color 120ms ease",
+  });
 
   return (
     <div style={{ display: "flex", alignItems: "stretch", minWidth: 0 }}>
-      {/* 왼쪽: 월간 달력 */}
-      <div style={{ flex: "0 0 178px", width: 178, minWidth: 0, display: "flex", flexDirection: "column" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 22, paddingLeft: 2 }}>
+      {/* 왼쪽: 월간 달력 (텍스트 그리드) */}
+      <div style={{ flex: "0 0 170px", width: 170, minWidth: 0, display: "flex", flexDirection: "column" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 20 }}>
           <div className="r770hb-mtitle" onClick={onPickMonthTitle} title="Today & Refresh" style={{ display: "flex", alignItems: "baseline", gap: 5, cursor: "pointer" }}>
-            <span style={{ fontSize: 14, lineHeight: "18px", fontWeight: 700, letterSpacing: "-0.02em", color: STRONG }}>{MN_EN[month]}</span>
-            <span style={{ fontSize: 10.5, lineHeight: "14px", fontWeight: 500, color: META, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.01em" }}>{year}</span>
+            <span style={{ fontSize: 12.5, lineHeight: "18px", fontWeight: 700, color: "#FFFFFF" }}>{MN_EN[month]}</span>
+            <span style={{ fontSize: 10.5, lineHeight: "14px", color: TERM_GRAY, fontVariantNumeric: "tabular-nums" }}>{year}</span>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 1 }}>
-            <button className="r770hb-nav" onClick={() => onNavMonth(-1)} title="Previous Month">
-              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M7.4 2.4 3.8 6l3.6 3.6" />
-              </svg>
-            </button>
-            <button className="r770hb-nav" onClick={() => onNavMonth(1)} title="Next Month">
-              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4.6 2.4 8.2 6 4.6 9.6" />
-              </svg>
-            </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+            <button className="r770hb-nav" onClick={() => onNavMonth(-1)} title="Previous Month">{"‹"}</button>
+            <button className="r770hb-nav" onClick={() => onNavMonth(1)} title="Next Month">{"›"}</button>
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginTop: 4, height: 15 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginTop: 2, height: 15 }}>
           {WK_HEAD.map((w, idx) => (
-            <div key={`${w}-${idx}`} style={{ textAlign: "center", fontSize: 9.5, lineHeight: "15px", fontWeight: 600, color: META }}>{w}</div>
+            <div key={`${w}-${idx}`} style={{ textAlign: "center", fontSize: 9.5, lineHeight: "15px", fontWeight: 600, color: TERM_GRAY }}>{w}</div>
           ))}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gridTemplateRows: "repeat(6, 1fr)", marginTop: 2 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gridTemplateRows: "repeat(6, 1fr)", marginTop: 1 }}>
           {cells.map((day, idx) => {
             if (!day) return <div key={`e${idx}`} />;
             const key = `${year}-${pad(month + 1)}-${pad(day)}`;
@@ -2300,12 +2368,12 @@ const CalendarView = ({ result, events, todos, nowMs, doneIds, onPickDay, onNavM
             const isSel = key === focus;
             const kd = kinds[key];
             return (
-              <div key={key} className="r770hb-day" onClick={() => onPickDay(key)} onDoubleClick={() => onOpenDay(key)} style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 23 }}>
+              <div key={key} className="r770hb-day" onClick={() => onPickDay(key)} onDoubleClick={() => onOpenDay(key)} style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 22 }}>
                 <span className={`r770hb-cell${isToday ? " is-today" : ""}${isSel ? " is-sel" : ""}`}>
-                  <span style={{ fontSize: 11.5, lineHeight: "14px", fontWeight: isToday || isSel ? 700 : 500, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.01em" }}>{day}</span>
+                  <span style={{ fontSize: 11, lineHeight: "13px", fontWeight: isToday || isSel ? 700 : 500, color: isToday ? TERM_RED : isSel ? "#FFFFFF" : "#D1D5DB", fontVariantNumeric: "tabular-nums" }}>{day}</span>
                   <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 2, height: 3 }}>
-                    {kd && kd.family ? <span style={{ width: 3, height: 3, borderRadius: 999, background: isToday || isSel ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.58)" }} /> : null}
-                    {kd && kd.personal ? <span style={{ width: 3, height: 3, borderRadius: 999, background: isToday || isSel ? "rgba(255,255,255,0.95)" : ACCENT }} /> : null}
+                    {kd && kd.family ? <span style={{ width: 3, height: 3, borderRadius: 999, background: isToday || isSel ? "rgba(255,255,255,0.85)" : TERM_AMBER }} /> : null}
+                    {kd && kd.personal ? <span style={{ width: 3, height: 3, borderRadius: 999, background: isToday || isSel ? "rgba(255,255,255,0.85)" : ACCENT }} /> : null}
                   </span>
                 </span>
               </div>
@@ -2314,51 +2382,49 @@ const CalendarView = ({ result, events, todos, nowMs, doneIds, onPickDay, onNavM
         </div>
       </div>
 
-      <div style={{ flex: "0 0 1px", width: 1, alignSelf: "stretch", margin: "2px 10px", background: "linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.10) 12%, rgba(255,255,255,0.10) 88%, rgba(255,255,255,0.02))" }} />
+      <div style={{ flex: "0 0 1px", width: 1, alignSelf: "stretch", margin: "2px 10px", background: "rgba(255,255,255,0.08)" }} />
 
-      {/* 오른쪽: 일정 / 투두 */}
+      {/* 오른쪽: 이벤트 / 투두 리스트 */}
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-        <div style={{ display: "flex", alignItems: "center", height: 24 }}>
-          <div style={{ flex: 1, display: "flex", padding: 2, borderRadius: 999, background: "rgba(255,255,255,0.06)", boxSizing: "border-box" }}>
-            <div className={`r770hb-seg${tab === "events" ? " is-on" : ""}`} onClick={() => onSetTab("events")}>Events</div>
-            <div className={`r770hb-seg${tab === "todo" ? " is-on" : ""}`} onClick={() => onSetTab("todo")}>
-              To Do
-              {todoOpen.length > 0 ? <span style={{ marginLeft: 4, fontSize: 9.5, opacity: 0.62, fontVariantNumeric: "tabular-nums" }}>{todoOpen.length}</span> : null}
-            </div>
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, height: 20 }}>
+          <span className={`r770hb-seg${tab === "events" ? " is-on" : ""}`} onClick={() => onSetTab("events")} style={tabStyle(tab === "events")}>events</span>
+          <span className={`r770hb-seg${tab === "todo" ? " is-on" : ""}`} onClick={() => onSetTab("todo")} style={tabStyle(tab === "todo")}>
+            todo{todoOpen.length > 0 ? <span style={{ marginLeft: 3, fontSize: 10, color: TERM_GRAY, fontWeight: 500 }}>({todoOpen.length})</span> : null}
+          </span>
         </div>
 
-        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", height: 16, marginTop: 6, padding: "0 2px" }}>
-          <span style={{ fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: META, letterSpacing: "-0.01em" }}>{caption}</span>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", height: 18, marginTop: 4, paddingLeft: 2 }}>
+          <span style={{ fontSize: 10.5, lineHeight: "16px", fontWeight: 600, letterSpacing: "0.04em", color: TERM_GRAY }}>{caption}</span>
           {tab === "events" && focus ? (
-            <span className="r770hb-clear" onClick={() => onPickDay(focus)} style={{ fontSize: 10, lineHeight: "16px", fontWeight: 600, color: ACCENT, cursor: "pointer" }}>All</span>
+            <span className="r770hb-clear" onClick={() => onPickDay(focus)} style={{ fontSize: 10.5, lineHeight: "16px", color: ACCENT, cursor: "pointer" }}>all</span>
           ) : null}
         </div>
 
-        <div style={{ flex: 1, minHeight: 0, marginTop: 3, display: "flex", flexDirection: "column", gap: 1 }}>
+        <div style={{ flex: 1, minHeight: 0, marginTop: 1, display: "flex", flexDirection: "column" }}>
           {shown.length === 0 ? (
-            <div style={emptyStyle}>{tab === "todo" ? "No Reminders" : "No Events"}</div>
+            <div style={emptyStyle}>{tab === "todo" ? "no reminders" : "no events"}</div>
           ) : tab === "todo" ? (
             shown.map((td) => (
               <div key={td.id} className="r770hb-row" onClick={() => onToggleTodo(td.id)} title="Mark as Complete" style={rowStyle}>
-                <span style={{ flex: "0 0 13px", width: 13, height: 13, borderRadius: 999, boxSizing: "border-box", border: `1.5px solid ${td.list === "To Do Personal" ? "rgba(10,132,255,0.9)" : "rgba(235,235,245,0.45)"}` }} />
+                <span style={{ flex: "0 0 auto", color: td.list === "To Do Personal" ? ACCENT : TERM_GRAY, fontSize: 12, lineHeight: "15px" }}>{"☐"}</span>
                 <span style={ellipsis}>{td.name}</span>
                 {td.dueStr ? (
-                  <span style={{ flex: "0 0 auto", fontSize: 10, lineHeight: "15px", fontWeight: 600, color: td.dueTs < nowMs ? ORANGE : META, fontVariantNumeric: "tabular-nums" }}>{td.dueStr}</span>
+                  <span style={{ flex: "0 0 auto", fontSize: 10, lineHeight: "15px", color: td.dueTs < nowMs ? TERM_AMBER : TERM_GRAY, fontVariantNumeric: "tabular-nums" }}>{td.dueStr}</span>
                 ) : null}
               </div>
             ))
           ) : (
             shown.map((ev, i) => (
               <div key={`${ev.key}-${i}`} className="r770hb-row" onClick={() => onOpenDay(ev.key)} title="Open in Calendar" style={rowStyle}>
+                <span style={{ flex: "0 0 auto", color: ev.k === "family" ? TERM_AMBER : ACCENT, fontSize: 10, lineHeight: "15px" }}>{"•"}</span>
                 <span style={ellipsis}>{ev.title}</span>
-                <span style={{ flex: "0 0 auto", fontSize: 9.5, lineHeight: "14px", fontWeight: 500, color: META, fontVariantNumeric: "tabular-nums" }}>
-                  {cal.listMode === "day" ? (ev.a ? "All Day" : hhmm(ev.s)) : cal.listMode === "range" ? (ev.a ? md(ev.s) : `${md(ev.s)} ${hhmm(ev.s)}`) : md(ev.s)}
+                <span style={{ flex: "0 0 auto", fontSize: 10, lineHeight: "15px", color: TERM_GRAY, fontVariantNumeric: "tabular-nums" }}>
+                  {cal.listMode === "day" ? (ev.a ? "all-day" : hhmm(ev.s)) : cal.listMode === "range" ? (ev.a ? md(ev.s) : `${md(ev.s)} ${hhmm(ev.s)}`) : md(ev.s)}
                 </span>
               </div>
             ))
           )}
-          {more > 0 ? <div style={{ fontSize: 10, lineHeight: "15px", color: DIM, padding: "2px 6px 0" }}>{`+${more} more`}</div> : null}
+          {more > 0 ? <div style={{ fontSize: 10.5, lineHeight: "16px", color: TERM_GRAY, paddingLeft: 2 }}>{`+${more} more`}</div> : null}
         </div>
       </div>
     </div>
@@ -2378,6 +2444,9 @@ const LiquidHub = (props) => {
   const [input, setInput] = React.useState("");
   const [focused, setFocused] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [inFlight, setInFlight] = React.useState(null);
+  const [elapsed, setElapsed] = React.useState(0);
+  const [spin, setSpin] = React.useState(0);
   const [results, setResults] = React.useState([]);
   const [activeId, setActiveId] = React.useState(null);
   const [histList, setHistList] = React.useState([]);
@@ -2386,9 +2455,26 @@ const LiquidHub = (props) => {
   const [flash, setFlash] = React.useState({});
   const [doneIds, setDoneIds] = React.useState({});
   const inputRef = React.useRef(null);
+  const bodyRef = React.useRef(null);
   const seq = React.useRef(0);
   const resTimers = React.useRef({});
   const resClickTimer = React.useRef(null);
+
+  React.useEffect(() => {
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [results.length ? results[0].id : 0, inFlight ? inFlight.raw : ""]);
+
+  React.useEffect(() => {
+    if (!busy || !inFlight) return;
+    const t0 = inFlight.startedAt;
+    setElapsed(Date.now() - t0);
+    const iv = setInterval(() => {
+      setElapsed(Date.now() - t0);
+      setSpin((v) => (v + 1) % SPIN_FRAMES.length);
+    }, 95);
+    return () => clearInterval(iv);
+  }, [busy, inFlight]);
 
   React.useEffect(() => {
     if (!copied.p) return;
@@ -2424,7 +2510,7 @@ const LiquidHub = (props) => {
   const pushResult = (entry) => {
     const id = ++seq.current;
     const item = Object.assign({ id, ts: Date.now() }, entry);
-    setResults((prev) => [item, ...prev].slice(0, 3));
+    setResults((prev) => [item, ...prev].slice(0, 8));
     setActiveId(id);
     return id;
   };
@@ -2588,7 +2674,7 @@ const LiquidHub = (props) => {
       updateResult(active.id, (x) => ({ ...x, source: "mini", cal: calDayResult(todayKey) }));
       return;
     }
-    pushResult({ kind: "calendar", raw: `calendar · ${md(now)}`, source: "mini", cal: calDayResult(todayKey) });
+    pushResult({ kind: "calendar", raw: `calendar · ${md(now)}`, source: "mini", cal: calDayResult(todayKey), intent: "calendar.view", exec: "local · /tmp/r770-tile-cal.json" });
   };
 
   const openWeekDay = (key) => {
@@ -2596,11 +2682,11 @@ const LiquidHub = (props) => {
     if (active && active.kind === "calendar" && active.cal && active.cal.tab !== "todo") {
       updateResult(active.id, (x) => ({ ...x, source: "mini", cal: calDayResult(key) }));
     } else {
-      pushResult({ kind: "calendar", raw: `calendar · ${mdOf(key)}`, source: "mini", cal: calDayResult(key) });
+      pushResult({ kind: "calendar", raw: `calendar · ${mdOf(key)}`, source: "mini", cal: calDayResult(key), intent: "calendar.view", exec: "local · /tmp/r770-tile-cal.json" });
     }
   };
 
-  const openFilesView = () => pushResult({ kind: "files", raw: "recent files" });
+  const openFilesView = () => pushResult({ kind: "files", raw: "recent files", intent: "files.recent", exec: "python3 · ~/Downloads + Desktop" });
 
   /* ── 커맨드 실행 ── */
   const runInput = async (override) => {
@@ -2618,6 +2704,10 @@ const LiquidHub = (props) => {
     setHistIdx(-1);
     setBusy(true);
     const t0 = Date.now();
+    const tr = traceFor(raw, route);
+    const emit = (entry) => pushResult(Object.assign({ intent: tr.intent, exec: tr.exec }, entry));
+    setInFlight({ raw, intent: tr.intent, exec: tr.exec, startedAt: t0 });
+    setElapsed(0);
 
     try {
       if (route.type === "ask") {
@@ -2628,9 +2718,9 @@ const LiquidHub = (props) => {
           const ms = Date.now() - t0;
           if (res.ok) {
             const lines = String(res.text || "").split(/\r?\n/).filter((x) => x.trim()).map((t) => ({ t, tone: "body" }));
-            pushResult({ kind: "text", raw, meta: `${res.provider} · ${ms}ms`, lines });
+            emit({ kind: "text", raw, meta: `${res.provider === "claude-pro" ? "claude -p" : res.provider} · ${ms}ms`, lines });
           } else {
-            pushResult({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${res.err}`, tone: "err" }] });
+            emit({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${res.err}`, tone: "err" }] });
           }
         }
       } else if (route.type === "clipboard") {
@@ -2643,49 +2733,49 @@ const LiquidHub = (props) => {
           names.slice(0, 8).forEach((n, i) => lines.push({ t: `${i + 1}. ${n}`, tone: "strong" }));
           if (names.length > 8) lines.push({ t: `… and ${names.length - 8} more`, tone: "dim" });
           lines.push({ t: `✓ clipboard · ${res.count} ${act.kind === "shots" ? "screenshots" : "files"} (${res.mode})`, tone: "ok" });
-          pushResult({ kind: "text", raw, meta: `pbcopy · ${res.mode} x${res.count} · ${ms}ms`, lines });
+          emit({ kind: "text", raw, meta: `pbcopy · ${res.mode} x${res.count} · ${ms}ms`, lines });
         } else {
-          pushResult({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${res.err}`, tone: "err" }] });
+          emit({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${res.err}`, tone: "err" }] });
         }
       } else if (route.type === "files") {
-        pushResult({ kind: "files", raw });
+        emit({ kind: "files", raw });
       } else if (route.type === "file") {
         const act = route.act;
         const res = await execFileAction(act);
         const ms = Date.now() - t0;
         const missMsg = res && res.empty ? `no files matched "${act.query}"` : (res && res.err) || "file action failed";
         if (act.mode === "find" && res.ok && res.items && res.items.length) {
-          pushResult({ kind: "find", raw, query: res.query || act.query, items: res.items, total: res.total || res.items.length, source: res.source || "", ms });
+          emit({ kind: "find", raw, query: res.query || act.query, items: res.items, total: res.total || res.items.length, source: res.source || "", ms });
         } else if (act.mode === "copy" && res.ok) {
           const lines = [];
           const names = res.names || [];
           names.slice(0, 8).forEach((n, i) => lines.push({ t: `${i + 1}. ${n}`, tone: "strong" }));
           if (names.length > 8) lines.push({ t: `… and ${names.length - 8} more`, tone: "dim" });
           lines.push({ t: `✓ clipboard · ${res.count} file${res.count === 1 ? "" : "s"} (${res.clip || "file"})`, tone: "ok" });
-          pushResult({ kind: "text", raw, meta: `pbcopy · ${res.clip || "file"} x${res.count} · ${ms}ms`, lines });
+          emit({ kind: "text", raw, meta: `pbcopy · ${res.clip || "file"} x${res.count} · ${ms}ms`, lines });
         } else if (act.mode === "reveal" && res.ok && res.match) {
           const mt = res.match;
-          pushResult({
+          emit({
             kind: "text",
             raw,
             meta: `open -R · ${ms}ms`,
             lines: [{ t: mt.name, tone: "strong" }, { t: mt.dir, tone: "dim" }, { t: "✓ revealed in Finder", tone: "ok" }],
           });
         } else {
-          pushResult({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${missMsg}`, tone: "err" }] });
+          emit({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${missMsg}`, tone: "err" }] });
         }
       } else if (route.type === "calendar_edit") {
         const res = await runEventMutate(raw);
         const ms = Date.now() - t0;
         if (res.ok) {
-          pushResult({ kind: "text", raw, meta: `Calendar.app · ${ms}ms`, lines: [{ t: `✓ ${res.text}`, tone: "ok" }] });
+          emit({ kind: "text", raw, meta: `Calendar.app · ${ms}ms`, lines: [{ t: `✓ ${res.text}`, tone: "ok" }] });
           setTimeout(doRefresh, 700);
         } else {
-          pushResult({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${res.err}`, tone: "err" }] });
+          emit({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${res.err}`, tone: "err" }] });
         }
       } else if (route.type === "calendar") {
         const cal = resolveCalendarQuery(raw, new Date());
-        pushResult({ kind: "calendar", raw, cal });
+        emit({ kind: "calendar", raw, cal });
       } else if (route.type === "system") {
         const act = route.act;
         if (act.kind === "shift_list" || act.kind === "shift_swap") {
@@ -2697,15 +2787,15 @@ const LiquidHub = (props) => {
               .filter((x) => x.trim())
               .map((t) => ({ t, tone: act.kind === "shift_swap" ? "mono" : "body" }));
             if (act.kind === "shift_swap") lines.push({ t: "✓ copied to clipboard", tone: "ok" });
-            pushResult({ kind: "text", raw, meta: `MyShift · ${ms}ms`, lines });
+            emit({ kind: "text", raw, meta: `MyShift · ${ms}ms`, lines });
           } else {
-            pushResult({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${res.err}`, tone: "err" }] });
+            emit({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${res.err}`, tone: "err" }] });
           }
         } else {
           const res = await execSystemAction(act);
           const ms = Date.now() - t0;
-          if (res.ok) pushResult({ kind: "text", raw, meta: `${act.target} · ${ms}ms`, lines: [{ t: `✓ ${act.label}`, tone: "ok" }] });
-          else pushResult({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${res.err}`, tone: "err" }] });
+          if (res.ok) emit({ kind: "text", raw, meta: `${act.target} · ${ms}ms`, lines: [{ t: `✓ ${act.label}`, tone: "ok" }] });
+          else emit({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${res.err}`, tone: "err" }] });
         }
       } else if (route.type === "shell") {
         const shCmd = raw.replace(/^[$!]\s*/, "");
@@ -2717,10 +2807,10 @@ const LiquidHub = (props) => {
           const outStr = runOut(out).replace(/\s+$/, "");
           const lines = outStr ? outStr.split(/\r?\n/).map((t) => ({ t, tone: "mono" })) : [];
           lines.push({ t: `✓ exit 0 · ${ms}ms`, tone: "ok" });
-          pushResult({ kind: "text", raw, meta: `zsh · ${ms}ms`, lines });
+          emit({ kind: "text", raw, meta: `zsh · ${ms}ms`, lines });
         } catch (e) {
           const ms = Date.now() - t0;
-          pushResult({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${String((e && e.message) || "exec failed")}`, tone: "err" }] });
+          emit({ kind: "text", raw, meta: `error · ${ms}ms`, lines: [{ t: `✗ ${String((e && e.message) || "exec failed")}`, tone: "err" }] });
         }
       } else {
         const parsed = parseNaturalEntry(raw);
@@ -2733,15 +2823,17 @@ const LiquidHub = (props) => {
         ];
         if (res.ok) {
           lines.push({ t: `✓ committed → ${res.target || parsed.target}`, tone: "ok" });
-          pushResult({ kind: "text", raw, meta: `Calendar.app · ${ms}ms`, lines });
+          emit({ kind: "text", raw, meta: `Calendar.app · ${ms}ms`, lines });
           setTimeout(doRefresh, 900);
         } else {
           lines.push({ t: `✗ ${res.err}`, tone: "err" });
-          pushResult({ kind: "text", raw, meta: `error · ${ms}ms`, lines });
+          emit({ kind: "text", raw, meta: `error · ${ms}ms`, lines });
         }
       }
     } finally {
       setBusy(false);
+      setInFlight(null);
+      setElapsed(0);
     }
   };
 
@@ -2775,61 +2867,87 @@ const LiquidHub = (props) => {
   const livePreview = React.useMemo(() => previewOf(input, now), [input]);
   const hasText = !!input.trim();
   const calActive = !!(activeResult && activeResult.kind === "calendar");
+  const orderedResults = results.slice().reverse();
+  const userAtHost = `${data.user || "mac"}@${data.host || "Logansui-MacBookPro"}`;
+  const loginStr = `${WD_EN[now.getDay()]} ${MN_EN[now.getMonth()]} ${now.getDate()} ${hhmm(now)}`;
+
+  const bootRow = (mark, markColor, label, detail) => (
+    <div style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0, whiteSpace: "nowrap" }}>
+      <span style={{ flex: "0 0 12px", color: markColor, fontWeight: 700 }}>{mark}</span>
+      <span style={{ flex: "0 0 148px", color: TERM_TEXT, fontWeight: 600 }}>{label}</span>
+      <span style={{ flex: 1, minWidth: 0, color: TERM_GRAY, overflow: "hidden", textOverflow: "ellipsis" }}>{detail}</span>
+    </div>
+  );
+
+  const promptEcho = (cmd) => (
+    <>
+      <span style={{ color: TERM_TEXT, fontWeight: 600 }}>{userAtHost}</span>
+      <span style={{ color: TERM_GRAY, margin: "0 7px" }}>{"~ %"}</span>
+      <span style={{ color: "#F9FAFB" }}>{cmd}</span>
+    </>
+  );
+
+  const traceLine = (intent, exec, meta) => (
+    <div style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0, fontSize: 11.5, lineHeight: "17px" }}>
+      <span style={{ flex: 1, minWidth: 0, color: TRACE_COLOR, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {"› intent: "}
+        <span style={{ color: "rgba(125,211,252,0.88)" }}>{intent}</span>
+        {exec ? <span style={{ color: "rgba(156,163,175,0.66)" }}>{"  ·  exec: " + exec}</span> : null}
+      </span>
+      {meta ? <span style={{ flex: "0 0 auto", color: "rgba(156,163,175,0.72)", whiteSpace: "nowrap", fontSize: 10.5 }}>{meta}</span> : null}
+    </div>
+  );
 
   return (
     <div
       style={{
         position: "relative",
         width: "100%",
+        height: "100%",
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
-        borderRadius: 22,
+        borderRadius: 12,
         background: GLASS_BG,
-        border: "1px solid rgba(255,255,255,0.14)",
-        boxShadow: "0 12px 32px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.26)",
+        border: "1px solid rgba(255,255,255,0.10)",
+        boxShadow: "0 22px 56px rgba(0,0,0,0.55), 0 4px 14px rgba(0,0,0,0.35)",
         WebkitBackdropFilter: GLASS_FILTER,
         backdropFilter: GLASS_FILTER,
-        padding: "12px 14px 12px",
         overflow: "hidden",
-        fontFamily: SANS,
+        fontFamily: MONO,
+        color: TERM_TEXT,
+        letterSpacing: 0,
         textShadow: "none",
       }}
     >
       <style>{`
-        @keyframes r770hb-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(310%); } }
-        @keyframes r770hb-rot { to { transform: rotate(360deg); } }
-        .r770hb-panel::-webkit-scrollbar { width: 0; height: 0; }
-        .r770hb-inp::placeholder { color: rgba(235,235,245,0.36); }
+        @keyframes r770hb-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+        .r770hb-body::-webkit-scrollbar { width: 6px; height: 0; }
+        .r770hb-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 999px; }
+        .r770hb-body::-webkit-scrollbar-track { background: transparent; }
+        .r770hb-inp::placeholder { color: rgba(156,163,175,0.55); }
         .r770hb-inp:focus { outline: none; }
-        .r770hb-hint { cursor: pointer; transition: color 120ms ease; }
-        .r770hb-hint:hover { color: #FFFFFF !important; }
-        .r770hb-spin { animation: r770hb-rot 0.9s linear infinite; }
-        .r770hb-wd { transition: background 120ms ease; }
-        .r770hb-wd:hover { background: rgba(255,255,255,0.12) !important; }
-        .r770hb-today { transition: background 120ms ease; }
-        .r770hb-today:hover { background: rgba(255,255,255,0.12) !important; }
-        .r770hb-date:hover span:first-child { color: rgba(255,255,255,0.8) !important; }
-        .r770hb-old { transition: background 120ms ease; border-radius: 6px; }
-        .r770hb-old:hover { background: rgba(255,255,255,0.08); }
-        .r770hb-old:hover .r770hb-oldraw { color: #FFFFFF !important; }
-        .r770hb-nav { cursor: pointer; width: 22px; height: 22px; padding: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 999px; background: transparent; color: rgba(235,235,245,0.72); outline: none; transition: background 120ms ease, color 120ms ease; }
-        .r770hb-nav:hover { background: rgba(255,255,255,0.16); color: #FFFFFF; }
-        .r770hb-mtitle:hover span:first-child { color: #FFFFFF !important; }
+        .r770hb-wh { cursor: pointer; }
+        .r770hb-wh:hover .r770hb-whk { color: #FFFFFF !important; text-decoration: underline; }
+        .r770hb-date:hover span:first-child { color: #FFFFFF !important; }
+        .r770hb-today:hover { color: #FFFFFF !important; }
+        .r770hb-wd:hover { color: #FFFFFF !important; }
+        .r770hb-nav { cursor: pointer; width: 18px; height: 18px; padding: 0; display: flex; align-items: center; justify-content: center; border: none; background: transparent; color: #9CA3AF; font-family: inherit; font-size: 14px; line-height: 1; outline: none; transition: color 120ms ease; }
+        .r770hb-nav:hover { color: #FFFFFF; }
+        .r770hb-mtitle:hover span:first-child { color: #7EE787 !important; }
         .r770hb-day { cursor: pointer; }
-        .r770hb-cell { width: 25px; height: 23px; box-sizing: border-box; border-radius: 999px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: rgba(255,255,255,0.94); transition: background 120ms ease; }
-        .r770hb-day:hover .r770hb-cell:not(.is-today):not(.is-sel) { background: rgba(255,255,255,0.16); }
-        .r770hb-cell.is-today { background: #FF453A; color: #FFFFFF; box-shadow: 0 2px 8px rgba(255,69,58,0.45); }
-        .r770hb-cell.is-sel:not(.is-today) { background: #0A84FF; color: #FFFFFF; box-shadow: 0 2px 8px rgba(10,132,255,0.45); }
-        .r770hb-cell.is-sel.is-today { box-shadow: 0 0 0 2px rgba(255,255,255,0.9), 0 2px 8px rgba(255,69,58,0.45); }
-        .r770hb-seg { flex: 1; height: 19px; display: flex; align-items: center; justify-content: center; border-radius: 999px; font-size: 11px; font-weight: 500; letter-spacing: -0.01em; color: rgba(235,235,245,0.62); cursor: pointer; user-select: none; transition: background 140ms ease, color 140ms ease; white-space: nowrap; }
-        .r770hb-seg:hover { color: #FFFFFF; }
-        .r770hb-seg.is-on { background: rgba(255,255,255,0.26); color: #FFFFFF; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.45); }
+        .r770hb-cell { width: 23px; height: 22px; box-sizing: border-box; border-radius: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: #D1D5DB; transition: background 120ms ease; }
+        .r770hb-day:hover .r770hb-cell:not(.is-today):not(.is-sel) { background: rgba(255,255,255,0.08); }
+        .r770hb-cell.is-today { box-shadow: inset 0 -1px 0 rgba(255,107,97,0.85); }
+        .r770hb-cell.is-sel { background: rgba(124,183,255,0.14); box-shadow: inset 0 0 0 1px rgba(124,183,255,0.45); }
+        .r770hb-cell.is-sel.is-today { background: rgba(255,107,97,0.14); box-shadow: inset 0 0 0 1px rgba(255,107,97,0.55); }
+        .r770hb-seg { cursor: pointer; user-select: none; white-space: nowrap; transition: color 120ms ease; }
+        .r770hb-seg:hover { color: #FFFFFF !important; }
         .r770hb-row { cursor: pointer; transition: background 120ms ease; }
-        .r770hb-row:hover { background: rgba(255,255,255,0.14); }
+        .r770hb-row:hover { background: rgba(255,255,255,0.05); }
         .r770hb-clear:hover { color: #FFFFFF !important; }
         .r770hb-flrow { cursor: default; transition: background 120ms ease; }
-        .r770hb-flrow:hover { background: rgba(255,255,255,0.09); }
+        .r770hb-flrow:hover { background: rgba(255,255,255,0.05); }
         .r770hb-flhit { cursor: pointer; }
         .r770hb-flrow:hover .r770hb-flname { color: #FFFFFF !important; }
         .r770hb-flrow .r770hb-flago { opacity: 1; transition: opacity 120ms ease; }
@@ -2837,14 +2955,13 @@ const LiquidHub = (props) => {
         .r770hb-flrow .r770hb-fliconbtn { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
         .r770hb-flrow:hover .r770hb-flago { opacity: 0; }
         .r770hb-flrow:hover .r770hb-fliconbtn { opacity: 1; pointer-events: auto; }
-        .r770hb-flrow.is-copied { background: rgba(48,209,88,0.16) !important; }
         .r770hb-flrow.is-copied .r770hb-flago { opacity: 0 !important; }
         .r770hb-flrow.is-copied .r770hb-fliconbtn { opacity: 0 !important; pointer-events: none !important; }
         .r770hb-flrow.is-copied .r770hb-flcopied { opacity: 1 !important; }
-        .r770hb-flrow.is-copied .r770hb-flname { color: #30D158 !important; }
-        .r770hb-fliconbtn:hover { color: #FFFFFF !important; background: rgba(255,255,255,0.16) !important; }
+        .r770hb-flrow.is-copied .r770hb-flname { color: #7EE787 !important; }
+        .r770hb-fliconbtn:hover { color: #FFFFFF !important; }
         .r770hb-res { transition: background 120ms ease; }
-        .r770hb-res:hover { background: rgba(255,255,255,0.09); }
+        .r770hb-res:hover { background: rgba(255,255,255,0.05); }
         .r770hb-reshit { cursor: pointer; }
         .r770hb-res:hover .r770hb-resname { color: #FFFFFF !important; }
         .r770hb-res .r770hb-resinfo { opacity: 1; transition: opacity 120ms ease; }
@@ -2852,47 +2969,34 @@ const LiquidHub = (props) => {
         .r770hb-res .r770hb-resbtn { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
         .r770hb-res:hover .r770hb-resinfo { opacity: 0; }
         .r770hb-res:hover .r770hb-resbtn { opacity: 1; pointer-events: auto; }
-        .r770hb-res.is-copied { background: rgba(48,209,88,0.16) !important; }
         .r770hb-res.is-copied .r770hb-resinfo { opacity: 0 !important; }
         .r770hb-res.is-copied .r770hb-resbtn { opacity: 0 !important; pointer-events: none !important; }
         .r770hb-res.is-copied .r770hb-rescopied { opacity: 1 !important; }
-        .r770hb-res.is-copied .r770hb-resname { color: #30D158 !important; }
-        .r770hb-res.is-copied .r770hb-resicon { color: #30D158 !important; }
-        .r770hb-res.is-err { background: rgba(255,69,58,0.18) !important; }
+        .r770hb-res.is-copied .r770hb-resname { color: #7EE787 !important; }
+        .r770hb-res.is-copied .r770hb-resicon { color: #7EE787 !important; }
         .r770hb-res.is-err .r770hb-resinfo { opacity: 0 !important; }
         .r770hb-res.is-err .r770hb-resbtn { opacity: 0 !important; pointer-events: none !important; }
         .r770hb-res.is-err .r770hb-rescopied { opacity: 1 !important; }
-        .r770hb-res.is-err .r770hb-resname { color: #FF453A !important; }
-        .r770hb-resbtn:hover { color: #FFFFFF !important; background: rgba(255,255,255,0.16) !important; }
+        .r770hb-res.is-err .r770hb-resname { color: #FF6B61 !important; }
+        .r770hb-resbtn:hover { color: #FFFFFF !important; }
       `}</style>
 
-      {/* liquid sheen */}
-      <div
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          borderRadius: 22,
-          pointerEvents: "none",
-          background: "radial-gradient(120% 80% at 10% -15%, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 50%)",
-        }}
-      />
-
-      {/* 처리 중 인디케이터 */}
-      {busy ? (
-        <div style={{ position: "absolute", top: 1, left: 30, right: 30, height: 2.5, borderRadius: 999, overflow: "hidden", background: "rgba(255,255,255,0.08)", zIndex: 4 }}>
-          <div style={{ position: "absolute", top: 0, left: 0, width: "36%", height: "100%", borderRadius: 999, background: "linear-gradient(90deg, rgba(10,132,255,0), #0A84FF, rgba(10,132,255,0))", animation: "r770hb-slide 1.1s linear infinite" }} />
+      {/* ① macOS Terminal 타이틀 바 */}
+      <div style={{ position: "relative", zIndex: 3, flex: "0 0 30px", height: 30, display: "flex", alignItems: "center", padding: "0 12px", background: TERM_BAR, borderBottom: "1px solid rgba(255,255,255,0.06)", boxSizing: "border-box" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+          <span style={trafficDot("#FF5F57")} />
+          <span style={trafficDot("#FEBC2E")} />
+          <span style={trafficDot("#28C840")} />
         </div>
-      ) : null}
+        <div style={{ position: "absolute", left: 0, right: 0, textAlign: "center", pointerEvents: "none", fontFamily: MONO, fontSize: 11.5, lineHeight: "30px", fontWeight: 500, color: "rgba(235,238,245,0.72)" }}>{"mac — -zsh"}</div>
+      </div>
 
-      {/* ① 상단 미니 캘린더 바 */}
-      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 8, height: 34 }}>
-        <div className="r770hb-date" onClick={openTodayCalendar} title="Today's calendar" style={{ flex: "0 0 auto", display: "flex", alignItems: "baseline", gap: 5, cursor: "pointer" }}>
-          <span style={{ fontSize: 12.5, lineHeight: "18px", fontWeight: 700, letterSpacing: "0.04em", color: STRONG }}>{WD_EN[now.getDay()].toUpperCase()}</span>
-          <span style={{ fontSize: 11.5, lineHeight: "18px", fontWeight: 500, color: META, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.01em" }}>· {md(now)}</span>
-        </div>
+      {/* ② 미니 캘린더 — 텍스트 한 줄 */}
+      <div style={{ position: "relative", zIndex: 1, flex: "0 0 auto", display: "flex", alignItems: "center", gap: 10, padding: "7px 14px", borderBottom: "1px solid rgba(255,255,255,0.06)", fontFamily: MONO, fontSize: 11.5, lineHeight: "20px", whiteSpace: "nowrap" }}>
+        <span className="r770hb-date" onClick={openTodayCalendar} title="Today's calendar" style={{ flex: "0 0 auto", cursor: "pointer", display: "inline-flex", alignItems: "baseline", gap: 5 }}>
+          <span style={{ fontWeight: 700, color: TERM_TEXT, letterSpacing: "0.04em" }}>{WD_EN[now.getDay()].toUpperCase()}</span>
+          <span style={{ color: TERM_GRAY, fontVariantNumeric: "tabular-nums" }}>{md(now)}</span>
+        </span>
 
         <div style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 1 }}>
           {weekDays.map((d) => {
@@ -2900,157 +3004,74 @@ const LiquidHub = (props) => {
             const isToday = key === todayKey;
             const kd = eventKinds[key];
             const hasEv = !!(kd && (kd.family || kd.personal));
+            const evColor = kd && kd.personal && !kd.family ? ACCENT : TERM_AMBER;
             return (
-              <div
+              <span
                 key={key}
                 className="r770hb-wd"
                 onClick={() => openWeekDay(key)}
                 title={`${WD_EN[d.getDay()]} ${md(d)}`}
                 style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
+                  display: "inline-flex",
+                  alignItems: "baseline",
                   justifyContent: "center",
-                  height: 32,
-                  borderRadius: 9,
+                  gap: 3,
+                  height: 20,
+                  lineHeight: "20px",
                   cursor: "pointer",
-                  background: isToday ? "rgba(255,255,255,0.92)" : "transparent",
+                  color: isToday ? "#FFFFFF" : TERM_TEXT,
+                  fontWeight: isToday ? 700 : 400,
+                  boxShadow: isToday ? "inset 0 -1px 0 " + TERM_GREEN : "none",
                 }}
               >
-                <span style={{ fontSize: 7.5, lineHeight: "9px", fontWeight: 700, letterSpacing: "0.06em", color: isToday ? "rgba(10,12,16,0.62)" : FAINT }}>{DOW_INITIAL[d.getDay()]}</span>
-                <span style={{ fontSize: 10.5, lineHeight: "13px", fontWeight: isToday ? 700 : 500, color: isToday ? "#0E1016" : TITLE, fontVariantNumeric: "tabular-nums" }}>{d.getDate()}</span>
-                <span style={{ width: 3, height: 3, borderRadius: 999, marginTop: 1, background: hasEv ? (isToday ? "rgba(10,12,16,0.75)" : "rgba(255,255,255,0.66)") : "transparent" }} />
-              </div>
+                <span style={{ fontSize: 8.5, fontWeight: 600, color: isToday ? TERM_GREEN : "rgba(156,163,175,0.72)" }}>{DOW_INITIAL[d.getDay()]}</span>
+                <span style={{ fontSize: 11.5, fontWeight: isToday ? 700 : 500, fontVariantNumeric: "tabular-nums", color: isToday ? "#FFFFFF" : TERM_TEXT }}>{d.getDate()}</span>
+                {hasEv ? <span style={{ width: 3, height: 3, borderRadius: 999, background: isToday ? TERM_GREEN : evColor, alignSelf: "center" }} /> : null}
+              </span>
             );
           })}
         </div>
 
-        <div
-          className="r770hb-today"
-          onClick={openTodayCalendar}
-          title="Today's events — click to open calendar"
-          style={{
-            flex: "0 0 auto",
-            display: "flex",
-            alignItems: "baseline",
-            gap: 4,
-            cursor: "pointer",
-            padding: "4px 8px",
-            borderRadius: 999,
-            background: calActive ? "rgba(255,255,255,0.16)" : "transparent",
-          }}
-        >
-          <span style={{ fontSize: 10.5, lineHeight: "16px", fontWeight: 600, color: META }}>Today</span>
-          <span style={{ fontSize: 12.5, lineHeight: "16px", fontWeight: 700, color: todayCount > 0 ? STRONG : DIM, fontVariantNumeric: "tabular-nums" }}>{todayCount}</span>
+        <span className="r770hb-today" onClick={openTodayCalendar} title="Today's events — click to open calendar" style={{ flex: "0 0 auto", cursor: "pointer", display: "inline-flex", alignItems: "baseline", gap: 4, color: calActive ? "#FFFFFF" : TERM_GRAY, boxShadow: calActive ? "inset 0 -1px 0 " + TERM_GREEN : "none" }}>
+          <span>Today</span>
+          <span style={{ fontWeight: 700, color: todayCount > 0 ? TERM_TEXT : "rgba(156,163,175,0.62)", fontVariantNumeric: "tabular-nums" }}>{todayCount}</span>
+        </span>
+      </div>
+
+      {/* ③ 터미널 바디 — 스크롤백 */}
+      <div ref={bodyRef} className="r770hb-body" style={{ position: "relative", zIndex: 1, flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", padding: "12px 14px 12px", display: "flex", flexDirection: "column", gap: 12, fontFamily: MONO, fontSize: 12.5, lineHeight: "19px" }}>
+        {/* 부팅 · 초기 상태 */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0, flex: "0 0 auto" }}>
+          <div style={{ color: TERM_GRAY, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{`Last login: ${loginStr} on console`}</div>
+          <div style={{ marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{promptEcho("hub --status")}</div>
+          {bootRow("✔", TERM_GREEN, "Calendar ready", `${events.length} events · ${todos.length} reminders`)}
+          {bootRow("✔", TERM_GREEN, "Spotlight ready", "mdfind · local index")}
+          {bootRow("✔", TERM_GREEN, "System control ready", "appearance · volume · apps")}
+          {data.claude
+            ? bootRow("✔", TERM_GREEN, "Claude CLI ready", "claude -p")
+            : bootRow("⚠", TERM_AMBER, "Claude CLI", "not found — gemini fallback")}
+          <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: 6, rowGap: 0, color: TERM_GRAY, lineHeight: "19px" }}>
+            <span style={{ color: "rgba(156,163,175,0.72)" }}>{"# try:"}</span>
+            <span className="r770hb-wh" onClick={openTodayCalendar}><span className="r770hb-whk">calendar</span></span>
+            <span style={{ color: "rgba(156,163,175,0.45)" }}>{"·"}</span>
+            <span className="r770hb-wh" onClick={openFilesView}><span className="r770hb-whk">recent files</span></span>
+            <span style={{ color: "rgba(156,163,175,0.45)" }}>{"·"}</span>
+            <span className="r770hb-wh" onClick={() => { setInput("find "); focusInput(); }}><span className="r770hb-whk">find 계약서</span></span>
+            <span style={{ color: "rgba(156,163,175,0.45)" }}>{"·"}</span>
+            <span className="r770hb-wh" onClick={() => { setInput("다크모드 켜줘"); focusInput(); }}><span className="r770hb-whk">다크모드 켜줘</span></span>
+            <span style={{ color: "rgba(156,163,175,0.45)" }}>{"·"}</span>
+            <span className="r770hb-wh" onClick={() => { setInput("점심 뭐 먹지"); focusInput(); }}><span className="r770hb-whk">점심 뭐 먹지</span></span>
+          </div>
         </div>
-      </div>
 
-      <div style={{ position: "relative", zIndex: 1, height: 1, background: "rgba(255,255,255,0.10)", marginTop: 4 }} />
-
-      {/* ② 커맨드 입력 바 */}
-      <div
-        onClick={focusInput}
-        style={{
-          position: "relative",
-          zIndex: 1,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          height: 30,
-          marginTop: 6,
-          padding: "0 2px",
-          borderBottom: focused ? "1px solid rgba(255,255,255,0.42)" : "1px solid rgba(255,255,255,0.14)",
-          transition: "border-color 140ms ease",
-          cursor: "text",
-        }}
-      >
-        <span style={{ flex: "0 0 auto", fontFamily: MONO, fontSize: 13.5, lineHeight: "18px", fontWeight: 700, color: GREEN }}>{">"}</span>
-        <input
-          ref={inputRef}
-          className="r770hb-inp"
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={onKeyDown}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          spellCheck={false}
-          autoComplete="off"
-          placeholder={'Type a command, "recent files", "find …", or ?question'}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            background: "transparent",
-            border: "none",
-            outline: "none",
-            padding: 0,
-            margin: 0,
-            color: STRONG,
-            fontFamily: MONO,
-            fontSize: 12,
-            lineHeight: "18px",
-            letterSpacing: "-0.01em",
-            caretColor: ACCENT,
-            textShadow: "none",
-            userSelect: "text",
-            WebkitUserSelect: "text",
-          }}
-        />
-        {busy ? (
-          <svg className="r770hb-spin" style={{ flex: "0 0 13px" }} width="13" height="13" viewBox="0 0 12 12">
-            <circle cx="6" cy="6" r="4.2" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="1.6" />
-            <path d="M6 1.8a4.2 4.2 0 0 1 4.2 4.2" fill="none" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
-        ) : hasText ? (
-          <span style={{ flex: "0 0 auto", fontFamily: MONO, fontSize: 8.5, fontWeight: 700, letterSpacing: "0.04em", color: DIM }}>ENTER</span>
-        ) : null}
-      </div>
-
-      {/* livePreview — 입력창 바로 아래 은은한 한 줄 */}
-      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", height: 16, marginTop: 4, paddingLeft: 2, fontFamily: MONO, fontSize: 10, lineHeight: "16px", whiteSpace: "nowrap", overflow: "hidden" }}>
-        {busy ? (
-          <span style={{ color: META }}>Working…</span>
-        ) : livePreview ? (
-          <span style={{ color: livePreview.color, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis" }}>{livePreview.text}</span>
-        ) : null}
-      </div>
-
-      {/* ③ 하단 동적 결과 캔버스 */}
-      {results.length === 0 ? (
-        <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 6, height: 20, marginTop: 8, paddingLeft: 2, fontFamily: MONO, fontSize: 10, lineHeight: "16px", color: DIM }}>
-          <span className="r770hb-hint" onClick={openTodayCalendar}>calendar</span>
-          <span style={{ color: FAINT }}>·</span>
-          <span className="r770hb-hint" onClick={openFilesView}>files</span>
-          <span style={{ color: FAINT }}>·</span>
-          <span className="r770hb-hint" onClick={() => { setInput("find "); focusInput(); }}>find</span>
-          <span style={{ color: FAINT }}>·</span>
-          <span className="r770hb-hint" onClick={() => { setInput("?"); focusInput(); }}>?ask</span>
-        </div>
-      ) : (
-        <div className="r770hb-panel" style={{ position: "relative", zIndex: 1, marginTop: 8, maxHeight: 560, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, paddingRight: 2, cursor: "default" }}>
-          {results.map((r) => {
-            const isActive = activeResult && r.id === activeResult.id;
-            const meta = resultMeta(r, data, doneIds, nowMs);
-            if (!isActive) {
-              return (
-                <div key={r.id} className="r770hb-old" onClick={() => setActiveId(r.id)} title="Show result" style={{ display: "flex", alignItems: "baseline", gap: 8, height: 20, minHeight: 20, padding: "0 2px", cursor: "pointer", minWidth: 0, flex: "0 0 auto" }}>
-                  <span className="r770hb-oldraw" style={{ flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 10.5, lineHeight: "16px", color: META, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    <span style={{ color: GREEN }}>{"> "}</span>
-                    {r.raw}
-                  </span>
-                  <span style={{ flex: "0 0 auto", fontFamily: MONO, fontSize: 9.5, lineHeight: "16px", color: DIM, whiteSpace: "nowrap" }}>{meta}</span>
-                </div>
-              );
-            }
-            return (
-              <div key={r.id} style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: "0 0 auto" }}>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0 }}>
-                  <span style={{ flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 11.5, lineHeight: "16px", fontWeight: 500, color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    <span style={{ color: GREEN }}>{"> "}</span>
-                    {r.raw}
-                  </span>
-                  <span style={{ flex: "0 0 auto", fontFamily: MONO, fontSize: 9.5, lineHeight: "16px", color: META, whiteSpace: "nowrap" }}>{meta}</span>
-                </div>
+        {/* 실행된 명령 블록 (시간순, 스크롤백) */}
+        {orderedResults.map((r) => {
+          const meta = resultMeta(r, data, doneIds, nowMs);
+          return (
+            <div key={r.id} style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0, flex: "0 0 auto" }}>
+              <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{promptEcho(r.raw)}</div>
+              {r.intent || r.exec ? traceLine(r.intent || "", r.exec || "", meta) : null}
+              <div style={{ paddingLeft: 2, minWidth: 0, marginTop: 1 }}>
                 {r.kind === "calendar" ? (
                   <CalendarView result={r} events={events} todos={todos} nowMs={nowMs} doneIds={doneIds} {...calHandlers(r)} />
                 ) : r.kind === "files" ? (
@@ -3061,10 +3082,80 @@ const LiquidHub = (props) => {
                   <TextLines lines={r.lines || []} />
                 )}
               </div>
-            );
-          })}
+            </div>
+          );
+        })}
+
+        {/* 실행 중인 명령 */}
+        {inFlight ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0, flex: "0 0 auto" }}>
+            <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{promptEcho(inFlight.raw)}</div>
+            {traceLine(inFlight.intent, inFlight.exec, `${elapsed}ms`)}
+            <div style={{ display: "flex", alignItems: "baseline", gap: 6, color: TERM_GRAY, fontSize: 11.5, lineHeight: "17px" }}>
+              <span style={{ color: TERM_CYAN }}>{SPIN_FRAMES[spin % SPIN_FRAMES.length]}</span>
+              <span>{"working…"}</span>
+              <span style={{ color: "rgba(156,163,175,0.55)" }}>{`(${elapsed}ms)`}</span>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* ④ 하단 라이브 프롬프트 */}
+      <div style={{ position: "relative", zIndex: 2, flex: "0 0 auto", borderTop: "1px solid rgba(255,255,255,0.07)", background: TERM_FOOT, padding: "8px 14px 9px", boxSizing: "border-box" }}>
+        <div
+          onClick={focusInput}
+          style={{ display: "flex", alignItems: "center", height: 24, cursor: "text", whiteSpace: "nowrap", minWidth: 0, fontFamily: MONO, fontSize: 12.5, lineHeight: "24px" }}
+        >
+          <span style={{ flex: "0 0 auto", color: TERM_TEXT, fontWeight: 600 }}>{userAtHost}</span>
+          <span style={{ flex: "0 0 auto", color: TERM_GRAY, margin: "0 7px" }}>{"~ %"}</span>
+          <input
+            ref={inputRef}
+            className="r770hb-inp"
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={onKeyDown}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder={focused ? PROMPT_PH : ""}
+            style={{
+              flex: hasText || focused ? "1 1 auto" : "0 0 0px",
+              width: hasText || focused ? "auto" : 0,
+              minWidth: 0,
+              background: "transparent",
+              border: "none",
+              outline: "none",
+              padding: 0,
+              margin: 0,
+              color: "#F9FAFB",
+              fontFamily: MONO,
+              fontSize: 12.5,
+              lineHeight: "24px",
+              letterSpacing: 0,
+              caretColor: "#E5E7EB",
+              textShadow: "none",
+              userSelect: "text",
+              WebkitUserSelect: "text",
+            }}
+          />
+          {!hasText && !focused ? (
+            <>
+              <span style={{ flex: "0 0 auto", width: 7, height: 15, background: "rgba(229,231,235,0.85)", animation: "r770hb-blink 1.06s steps(1) infinite" }} />
+              <span style={{ flex: "0 1 auto", minWidth: 0, marginLeft: 4, color: "rgba(156,163,175,0.55)", overflow: "hidden", textOverflow: "ellipsis" }}>{PROMPT_PH}</span>
+            </>
+          ) : null}
+          {busy ? (
+            <span style={{ flex: "0 0 auto", marginLeft: 6, color: TERM_CYAN, fontSize: 12 }}>{SPIN_FRAMES[spin % SPIN_FRAMES.length]}</span>
+          ) : hasText ? (
+            <span style={{ flex: "0 0 auto", marginLeft: 6, color: "rgba(156,163,175,0.70)", fontSize: 11 }}>{"⏎"}</span>
+          ) : null}
         </div>
-      )}
+        <div style={{ display: "flex", alignItems: "center", height: 16, marginTop: 1, fontFamily: MONO, fontSize: 10.5, lineHeight: "16px", whiteSpace: "nowrap", overflow: "hidden" }}>
+          {livePreview && !busy ? <span style={{ color: livePreview.color, overflow: "hidden", textOverflow: "ellipsis" }}>{livePreview.text}</span> : null}
+        </div>
+      </div>
     </div>
   );
 };
