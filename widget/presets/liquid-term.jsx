@@ -48,6 +48,8 @@ const DIM = "rgba(235,235,245,0.40)";
 const WARN = "#FF9F0A";
 const ERR = "#FF453A";
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif';
+const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, "Apple SD Gothic Neo", monospace';
+const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const GLASS_BG = "rgba(14, 16, 22, 0.44)";
 const GLASS_FILTER = "blur(18px) saturate(140%)";
 
@@ -1424,12 +1426,24 @@ const TileTerm = (props) => {
   const [resFlash, setResFlash] = React.useState({});
   const resTimers = React.useRef({});
   const resClickTimer = React.useRef(null);
+  const [spin, setSpin] = React.useState(0);
+  const [tick, setTick] = React.useState(0);
+  const runStartRef = React.useRef(0);
 
   React.useEffect(() => {
     if (!syncFlash) return;
     const t = setTimeout(() => setSyncFlash(false), 320);
     return () => clearTimeout(t);
   }, [syncFlash]);
+
+  React.useEffect(() => {
+    if (!busy) return;
+    const iv = setInterval(() => {
+      setSpin((v) => (v + 1) % SPIN.length);
+      setTick(Date.now());
+    }, 90);
+    return () => clearInterval(iv);
+  }, [busy]);
 
   React.useEffect(() => {
     return () => {
@@ -1450,10 +1464,13 @@ const TileTerm = (props) => {
   }, [term.logs, term.cmds]);
 
   React.useEffect(() => {
-    if (bodyRef.current) {
-      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
-    }
-  }, [sessionLines, savedLines.length]);
+    const el = bodyRef.current;
+    if (!el) return;
+    const toBottom = () => { el.scrollTop = el.scrollHeight; };
+    toBottom();
+    const raf = requestAnimationFrame(toBottom);
+    return () => cancelAnimationFrame(raf);
+  }, [sessionLines, savedLines.length, busy]);
 
   const appendLogFile = (ln) => {
     try {
@@ -1854,6 +1871,8 @@ print(out)
     setHistIdx(-1);
     setBusy(true);
     const t0 = Date.now();
+    runStartRef.current = t0;
+    setTick(t0);
 
     // 클립보드 복사: "최근 스크린샷 5개 복사해줘" · "스크린샷 복사" · "최근 파일 3개 복사"
     const clipAct = (mode === "auto" || mode === "sh") ? parseClipboardAction(raw) : null;
@@ -2243,7 +2262,7 @@ print(out)
         .r770lt-panel::-webkit-scrollbar { width: 0; height: 0; }
         .r770lt-sug { transition: background 120ms ease; }
         .r770lt-sug:hover { background: rgba(255,255,255,0.12); }
-        .r770lt-bubble:hover { filter: brightness(1.08); }
+        .r770lt-cmd:hover { color: #A6D4FF !important; }
         .r770lt-inp::placeholder { color: rgba(235,235,245,0.42); }
         .r770lt-inp:focus { outline: none; }
         .r770lt-send:hover { filter: brightness(1.12); }
@@ -2327,7 +2346,7 @@ print(out)
           maskImage: "linear-gradient(to bottom, transparent 0px, black 12px)",
         }}
       >
-        <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+        <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 1 }}>
           {displayLines.length === 0 ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
               <div style={{ fontSize: 11, lineHeight: "16px", color: DIM, padding: "0 6px 4px" }}>Events · Ask AI · Controls · Shell</div>
@@ -2354,19 +2373,20 @@ print(out)
               const txt = String(ln.text || "");
               if (tag === "❯" || tag === "$" || tag === ">") {
                 return (
-                  <div key={`${idx}-u`} style={{ display: "flex", justifyContent: "flex-end", marginTop: idx === 0 ? 0 : 3 }}>
-                    <div
-                      className="r770lt-bubble"
+                  <div key={`${idx}-u`} style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: idx === 0 ? 0 : 9, padding: "0 2px", fontFamily: MONO, fontSize: 12, lineHeight: "17px", letterSpacing: 0 }}>
+                    <span style={{ flex: "0 0 auto", color: ACCENT, fontWeight: 700 }}>&gt;</span>
+                    <span
+                      className="r770lt-cmd"
                       title="Click to reuse"
                       onClick={(e) => {
                         e.stopPropagation();
                         setCmdText(txt);
                         focusInput();
                       }}
-                      style={{ maxWidth: "86%", padding: "4px 10px", borderRadius: 12, borderBottomRightRadius: 4, background: "rgba(255,255,255,0.14)", border: "1px solid rgba(255,255,255,0.22)", color: "rgba(255,255,255,0.92)", fontSize: 11.5, lineHeight: "15.5px", fontWeight: 500, letterSpacing: "-0.01em", wordBreak: "break-word", cursor: "pointer", textShadow: "none", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.26)" }}
+                      style={{ flex: "1 1 auto", minWidth: 0, color: STRONG, fontWeight: 500, cursor: "pointer", wordBreak: "break-word", whiteSpace: "pre-wrap" }}
                     >
                       {txt}
-                    </div>
+                    </span>
                   </div>
                 );
               }
@@ -2382,7 +2402,7 @@ print(out)
                     title={`${rpath}\nClick to copy · Double-click to open · Folder: reveal in Finder`}
                     onClick={(e) => handleResClick(e, ln)}
                     onDoubleClick={(e) => handleResDoubleClick(e, ln)}
-                    style={{ display: "flex", alignItems: "center", gap: 6, height: 22, minHeight: 22, padding: "0 4px", borderRadius: 7, boxSizing: "border-box", minWidth: 0, overflow: "hidden" }}
+                    style={{ display: "flex", alignItems: "center", gap: 6, height: 21, minHeight: 21, padding: "0 2px", borderRadius: 4, boxSizing: "border-box", minWidth: 0, overflow: "hidden", fontFamily: MONO }}
                   >
                     <span className="r770lt-reshit" style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, height: "100%" }}>
                       <span className="r770lt-resicon" style={{ flex: "0 0 12px", display: "inline-flex", color: CYAN }}>
@@ -2391,7 +2411,7 @@ print(out)
                           <path d="M14 3v5h5" />
                         </svg>
                       </span>
-                      <span className="r770lt-resname" style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: "16px", fontWeight: 500, letterSpacing: "-0.01em", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{txt}</span>
+                      <span className="r770lt-resname" style={{ flex: 1, minWidth: 0, fontSize: 11.5, lineHeight: "16px", fontWeight: 500, letterSpacing: 0, color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{txt}</span>
                     </span>
                     <span style={{ position: "relative", flex: "0 0 150px", width: 150, height: 18, display: "inline-flex", alignItems: "center", justifyContent: "flex-end" }}>
                       <span className="r770lt-resinfo" style={{ position: "absolute", right: 1, top: "50%", transform: "translateY(-50%)", maxWidth: 150, fontSize: 9.5, lineHeight: "15px", color: META, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -2415,17 +2435,17 @@ print(out)
               }
               if (tag === "│") {
                 return (
-                  <div key={`${idx}-a`} style={{ fontSize: 12.5, lineHeight: "18px", letterSpacing: "-0.01em", color: TITLE, whiteSpace: "pre-wrap", wordBreak: "break-word", padding: "0 2px" }}>
+                  <div key={`${idx}-a`} style={{ fontFamily: MONO, fontSize: 12, lineHeight: "17.5px", letterSpacing: 0, color: TITLE, whiteSpace: "pre-wrap", wordBreak: "break-word", padding: "0 2px" }}>
                     {txt}
                   </div>
                 );
               }
-              const isErr = tag === "[err]" || txt.indexOf("✗") >= 0;
-              const isOk = !isErr && txt.indexOf("✓") >= 0;
+              const isErr = tag === "[err]" || txt.indexOf("✗") >= 0 || txt.indexOf("✖") >= 0;
+              const isOk = !isErr && (txt.indexOf("✓") >= 0 || txt.indexOf("✔") >= 0);
+              const isWarn = !isErr && !isOk && txt.indexOf("⚠") >= 0;
               return (
-                <div key={`${idx}-s`} style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0, fontSize: 10.5, lineHeight: "15px", padding: "0 2px" }}>
-                  <span style={{ flex: "0 0 auto", fontSize: 9.5, fontWeight: 700, letterSpacing: "0.02em", color: isErr ? ERR : isOk ? GREEN : DIM, fontVariantNumeric: "tabular-nums" }}>{tag}</span>
-                  <span style={{ flex: 1, minWidth: 0, color: isErr ? ERR : isOk ? GREEN : META, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{txt}</span>
+                <div key={`${idx}-s`} style={{ minWidth: 0, fontFamily: MONO, fontSize: 11, lineHeight: "16.5px", letterSpacing: 0, padding: "0 2px", color: isErr ? ERR : isOk ? GREEN : isWarn ? WARN : META, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                  {txt}
                 </div>
               );
             })
@@ -2436,7 +2456,11 @@ print(out)
       {/* 실시간 파싱 미리보기 (높이 고정 — 입력 중 화면이 흔들리지 않게) */}
       <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 6, height: 18, marginTop: 6, paddingLeft: 6, fontSize: 10.5, lineHeight: "18px", whiteSpace: "nowrap", overflow: "hidden", color: META }}>
         {busy ? (
-          <span style={{ color: META }}>Working…</span>
+          <span style={{ display: "inline-flex", alignItems: "baseline", gap: 5, color: META, fontFamily: MONO, fontSize: 10.5, letterSpacing: 0 }}>
+            <span style={{ color: CYAN }}>{SPIN[spin % SPIN.length]}</span>
+            <span>processing…</span>
+            <span style={{ color: DIM, fontVariantNumeric: "tabular-nums" }}>({Math.max(0, (tick || Date.now()) - runStartRef.current)}ms)</span>
+          </span>
         ) : livePreview ? (
           <>
             <span style={{ flex: "0 0 5px", width: 5, height: 5, borderRadius: 999, background: livePreview.kind === "cal" ? ACCENT : livePreview.kind === "ai" ? GREEN : WARN }} />
@@ -2483,6 +2507,7 @@ print(out)
           className="r770lt-send"
           onClick={(e) => {
             e.stopPropagation();
+            focusInput();
             runInput();
           }}
           title="Run (Enter)"
