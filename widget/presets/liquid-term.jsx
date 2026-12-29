@@ -62,6 +62,258 @@ const runOut = (res) => {
   return "";
 };
 
+/* ── 날짜 도우미 ─────────────────────────────────────────────────────────── */
+const WEEK_KO = ["일", "월", "화", "수", "목", "금", "토"];
+const safeYmd = (y, m, d) => {
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return dt;
+};
+const ymdOf = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+const todayStartOf = (now) => new Date(now.getFullYear(), now.getMonth(), now.getDate());
+const normYear = (y) => {
+  const n = parseInt(String(y), 10);
+  if (!isFinite(n)) return NaN;
+  return n < 100 ? 2000 + n : n;
+};
+// 연도 생략: 올해 날짜로 보고, 오늘 00:00보다 과거면 내년으로 — 12월에 "1월 28일" → 내년 1월 28일
+const resolveMD = (mo, da, now) => {
+  const t0 = todayStartOf(now);
+  let dt = safeYmd(now.getFullYear(), mo, da);
+  if (!dt) return null;
+  if (dt.getTime() < t0.getTime()) {
+    const nx = safeYmd(now.getFullYear() + 1, mo, da);
+    if (nx) dt = nx;
+  }
+  return dt;
+};
+const addDays = (dt, n) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + n);
+const weekdayKo = (ymd) => {
+  const p = String(ymd || "").split("-").map(Number);
+  const dt = safeYmd(p[0], p[1], p[2]);
+  return dt ? WEEK_KO[dt.getDay()] : "";
+};
+// 확인 문구·미리보기용: "2027/1/28(목) 종일" · "2027/1/4(월)~1/5(화) 종일" (오늘 연도와 다르면 연도 표시)
+const fmtWhenLabel = (p, now) => {
+  const baseYear = (now || new Date()).getFullYear();
+  if (!p || !p.date) return p && p.kind === "calendar" ? "종일" : "";
+  const isRange = !!(p.endDate && p.endDate !== p.date);
+  const sY = Number(String(p.date).slice(0, 4));
+  const showS = sY !== baseYear;
+  const tm = p.time || (p.kind === "calendar" ? "종일" : "");
+  const lab = (ymd, withYear) => {
+    const mo = Number(String(ymd).slice(5, 7));
+    const da = Number(String(ymd).slice(8, 10));
+    return `${withYear ? String(ymd).slice(0, 4) + "/" : ""}${mo}/${da}(${weekdayKo(ymd)})`;
+  };
+  if (!isRange) return `${lab(p.date, showS)}${tm ? " " + tm : ""}`;
+  const eY = Number(String(p.endDate).slice(0, 4));
+  const showE = eY !== baseYear && eY !== sY;
+  return `${lab(p.date, showS)}~${lab(p.endDate, showE)}${tm ? " " + tm : ""}`;
+};
+
+/* ── 라우팅 가드 ─────────────────────────────────────────────────────────── */
+// 일정 추가는 진짜 날짜·시간 단서가 있을 때만, 파일/이미지 의도가 있으면 금지 (파일 명령은 그 전에 처리)
+const FILE_INTENT_RE = /(파일|이미지|사진|스크린\s*샷|스샷|캡처|캡쳐|다운로드|폴더|문서|pdf|png|jpe?g|heic|webp|gif)/i;
+const CAL_WORD_RE = /(일정|캘린더|달력|약속|예약|회의|스케줄)/;
+const DATE_CUE_RE = /(\d{1,2}\s*월\s*\d{1,2}\s*일?|\d{1,2}\s*월|\d{1,2}\s*일|\d{1,2}[./]\d{1,2}|내일|모레|글피|(?:월|화|수|목|금|토|일)요일|다음\s*주|다다음\s*주|이번\s*주|담주|\d{1,2}\s*시(?!간)(?:\s*\d{1,2}\s*분|\s*반)?|\d{1,2}:\d{2}|\b\d{4}\b|today|tomorrow|next\s*week)/i;
+const ADD_CUE_RE = /(추가|등록|넣어|잡아|만들어|저장|기록|add|create|book)/i;
+const TODO_CUE_RE = /(투두|할\s*일|미리\s*알림|todo|리마인더|(?:사기|챙기기)\s*$)/i;
+
+function isCalendarAddQuery(raw) {
+  const t = String(raw || "").trim();
+  if (!t || /^[?？]/.test(t)) return false;
+  if (/^[$!/.~]/.test(t)) return false;
+  const hasFileIntent = FILE_INTENT_RE.test(t);
+  const hasCalWord = CAL_WORD_RE.test(t);
+  if (hasFileIntent && !hasCalWord) return false;
+  if (/\s\/\s/.test(t) || /\/\s*$/.test(t)) return true; // "개인 / 1219 / 0945 / 제목 /"
+  if (DATE_CUE_RE.test(t)) return true;
+  if (TODO_CUE_RE.test(t)) return true;
+  if (ADD_CUE_RE.test(t) && hasCalWord) return true;
+  return false;
+}
+
+const isAgendaQuery = (raw) => {
+  const t = String(raw || "").trim();
+  if (!t || /^[?？]/.test(t)) return false;
+  if (/(추가|등록|넣어|잡아|만들어|add\b|create\b|book\b)/i.test(t)) return false;
+  return /(다음\s*주|다다음\s*주|이번\s*주|담주|다음|담\s*일정|다가오는|이후|남은|앞으로|지금부터|upcoming|next|오늘|내일|모레|글피|월요일|화요일|수요일|목요일|금요일|토요일|일요일|(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{1,2})[./](\d{1,2})).*(일정|약속|스케줄|뭐|있어|있나|알려|보여|확인|조회|[?？])|(일정|약속|스케줄)\s*([?？]|뭐|알려|보여|확인|조회|있어|있나|전체)?$|할\s*일|할일|투두|^(today|tomorrow|agenda|schedule|events?|todo|reminders?)\b/i.test(t);
+};
+
+const isEventMutateQuery = (raw) => {
+  const t = String(raw || "").trim();
+  if (!t || /^[?？]/.test(t)) return false;
+  return /(삭제|지워|취소|없애|제거|\bdel\b|\bdelete\b|\bremove\b|\bcancel\b)/i.test(t) ||
+         /(시간\s*변경|옮겨|미뤄|당겨|변경해|수정해|뒤로|앞으로|(\d{1,2}:\d{2}|\d{1,2}시)(?:으로|로)\s*(변경|수정|옮겨|바꿔))/.test(t);
+};
+
+// 실행 라우팅 순서를 한 곳에서 판정 — runInput·미리보기·단위 테스트가 같은 순서를 쓴다
+function classifyIntent(raw, mode) {
+  const m = mode || "auto";
+  const t = String(raw || "").trim();
+  if (!t) return "empty";
+  if (t === "clear") return "shell.clear";
+  const clipAct = m === "auto" || m === "sh" ? parseClipboardAction(t) : null;
+  if (clipAct) return `clipboard.copy(${clipAct.kind})`;
+  const fileAct = m === "auto" || m === "sh" ? parseFileSearchAction(t) : null;
+  if (fileAct) {
+    if (fileAct.mode === "open_latest") return `file.open_latest(${fileAct.latestKind})`;
+    return `file.${fileAct.mode}`;
+  }
+  if (isEventMutateQuery(t)) return "calendar.edit";
+  if (isAgendaQuery(t)) return "calendar.query";
+  if (m === "ask" || (m === "auto" && /^[?？]/.test(t))) return "ai.ask";
+  const sysAct = m === "auto" || m === "sh" ? parseSystemAction(t) : null;
+  if (sysAct) return `system.${sysAct.kind}`;
+  if (m === "sh" || (m === "auto" && isShellInput(t))) return "shell.exec";
+  if (isCalendarAddQuery(t)) return "calendar.add";
+  return "unmatched";
+}
+
+/* ── live ambient telemetry — 4초마다 터미널 스트림에 조용히 한 줄씩 ───────── */
+const AMBIENT_INTERVAL = 3600;
+const AMBIENT_MAX = 25;
+const STREAM_MAX = 60;
+const AMBIENT_CMD = `/usr/bin/python3 - <<'R770PY'
+import subprocess
+def _out(args):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return ""
+try:
+    ncpu = max(1, int((_out(["sysctl", "-n", "hw.ncpu"]).strip() or "8")))
+except Exception:
+    ncpu = 8
+try:
+    mem_total = int((_out(["sysctl", "-n", "hw.memsize"]).strip() or "0"))
+except Exception:
+    mem_total = 0
+pagesize, active, wired, comp = 16384, 0, 0, 0
+for ln in _out(["vm_stat"]).splitlines():
+    if "page size of" in ln:
+        try:
+            pagesize = int(ln.split("page size of")[1].split("bytes")[0].strip())
+        except Exception:
+            pass
+    elif ln.startswith("Pages active:"):
+        try:
+            active = int(ln.split(":")[1].strip().rstrip("."))
+        except Exception:
+            pass
+    elif ln.startswith("Pages wired down:"):
+        try:
+            wired = int(ln.split(":")[1].strip().rstrip("."))
+        except Exception:
+            pass
+    elif ln.startswith("Pages occupied by compressor:"):
+        try:
+            comp = int(ln.split(":")[1].strip().rstrip("."))
+        except Exception:
+            pass
+load = _out(["sysctl", "-n", "vm.loadavg"]).strip().strip("{}").split()
+if len(load) < 3:
+    load = (load + ["0", "0", "0"])[:3]
+boot = 0
+try:
+    boot = int(_out(["sysctl", "-n", "kern.boottime"]).split("sec =")[1].split(",")[0].strip())
+except Exception:
+    boot = 0
+tot = 0.0
+for ln in _out(["ps", "-A", "-o", "%cpu"]).splitlines()[1:]:
+    try:
+        tot += float(ln.strip())
+    except Exception:
+        pass
+cpu = int(round(max(0.0, min(100.0, tot / ncpu))))
+print("SYS|%d|%s|%s|%s|%d|%d" % (cpu, load[0], load[1], load[2], boot, mem_total))
+print("MEM|%d|%d|%d|%d" % (pagesize, active, wired, comp))
+for ln in _out(["ps", "-arcx", "-o", "%cpu,rss,comm"]).splitlines()[1:5]:
+    parts = ln.strip().split(None, 2)
+    if len(parts) < 3:
+        continue
+    try:
+        pc = float(parts[0])
+        rss = int(parts[1])
+    except Exception:
+        continue
+    print("P|%.1f|%d|%s" % (pc, rss, parts[2].strip()))
+R770PY`;
+
+function parseAmbientSnapshot(out) {
+  const snap = { sys: null, mem: null, procs: [] };
+  for (const ln of String(out || "").split(/\r?\n/)) {
+    const p = ln.split("|");
+    if (p[0] === "SYS" && p.length >= 7) {
+      snap.sys = {
+        cpu: parseFloat(p[1]) || 0,
+        load: [p[2] || "0", p[3] || "0", p[4] || "0"],
+        boot: parseInt(p[5], 10) || 0,
+        memTotal: parseInt(p[6], 10) || 0,
+      };
+    } else if (p[0] === "MEM" && p.length >= 5) {
+      snap.mem = {
+        pagesize: parseInt(p[1], 10) || 0,
+        active: parseInt(p[2], 10) || 0,
+        wired: parseInt(p[3], 10) || 0,
+        comp: parseInt(p[4], 10) || 0,
+      };
+    } else if (p[0] === "P" && p.length >= 4) {
+      snap.procs.push({ cpu: parseFloat(p[1]) || 0, rss: parseInt(p[2], 10) || 0, name: p.slice(3).join("|").trim() });
+    }
+  }
+  return snap.sys ? snap : null;
+}
+
+function buildAmbientLine(snap, beat, at) {
+  const now = at || new Date();
+  const ts = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  const seq = ((beat % 5) + 5) % 5;
+  const gb = (bytes) => (bytes / 1073741824).toFixed(1) + "G";
+  if (seq === 1 && snap.sys) {
+    const s = snap.sys;
+    let up = "";
+    if (s.boot) {
+      const sec = Math.max(0, Math.floor(now.getTime() / 1000) - s.boot);
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const mi = Math.floor((sec % 3600) / 60);
+      up = d > 0 ? `${d}d ${h}h` : `${h}h ${mi}m`;
+    }
+    return { kind: "sys", text: `${ts}  sys   cpu ${String(Math.round(s.cpu)).padStart(2)}%  load ${s.load[0]} ${s.load[1]} ${s.load[2]}${up ? "  up " + up : ""}` };
+  }
+  if (seq === 3 && snap.mem && snap.sys) {
+    const m = snap.mem;
+    const pg = m.pagesize || 16384;
+    const used = (m.active + m.wired + m.comp) * pg;
+    return {
+      kind: "mem",
+      text: `${ts}  mem   ${gb(used)} / ${gb(snap.sys.memTotal)}  active ${gb(m.active * pg)}  wired ${gb(m.wired * pg)}  comp ${gb(m.comp * pg)}`,
+    };
+  }
+  const idx = seq === 0 ? 0 : seq === 2 ? 1 : 2;
+  const pr = snap.procs[idx] || snap.procs[0];
+  if (!pr) return null;
+  const nm = pr.name.length > 20 ? pr.name.slice(0, 19) + "…" : pr.name.padEnd(20, " ");
+  return { kind: "proc", text: `${ts}  proc  ${nm} ${pr.cpu.toFixed(1).padStart(5)}%  ${gb(pr.rss * 1024)}` };
+}
+
+function capStreamLines(arr) {
+  const out = [];
+  let amb = 0;
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const it = arr[i];
+    if (it && it.amb) {
+      if (amb >= AMBIENT_MAX) continue;
+      amb++;
+    }
+    out.push(it);
+    if (out.length >= STREAM_MAX) break;
+  }
+  return out.reverse();
+}
+
 function isShellInput(raw) {
   const s = String(raw || "").trim();
   if (!s) return true;
@@ -386,6 +638,7 @@ function parseClipboardAction(raw) {
 
   let kind = "";
   if (/(스크린\s*샷|스샷|스크린샷|screenshots?|screen\s*shots?|capture)/i.test(s)) kind = "shots";
+  else if (/(이미지|사진|그림|\bimages?\b|\bphotos?\b)/i.test(s)) kind = "images";
   else if (/(다운로드|downloads?|최근\s*파일|파일|문서|자료|\bfiles?\b)/i.test(s)) kind = "files";
   if (!kind) return null;
 
@@ -422,7 +675,7 @@ function parseClipboardAction(raw) {
   return {
     kind,
     count,
-    label: kind === "shots" ? `screenshots x${count}` : `files x${count}`,
+    label: kind === "shots" ? `screenshots x${count}` : kind === "images" ? `images x${count}` : `files x${count}`,
   };
 }
 
@@ -487,6 +740,13 @@ if kind == "shots":
     for it in collect(d, is_shot_name):
       pool[it["path"]] = it
   items = sorted(pool.values(), key=lambda x: x["mtime"], reverse=True)
+elif kind == "images":
+  label = "images"
+  pool = {}
+  for d in (os.path.expanduser("~/Downloads"), os.path.expanduser("~/Desktop")):
+    for it in collect(d, lambda n: (n.lower().rsplit(".", 1)[-1] in IMG) if "." in n else False):
+      pool[it["path"]] = it
+  items = sorted(pool.values(), key=lambda x: x["mtime"], reverse=True)
 else:
   label = "files"
   items = collect(os.path.expanduser("~/Downloads"), lambda n: not is_shot_name(n))
@@ -501,7 +761,7 @@ names = [it["name"] for it in picked]
 mode = "files"
 ok = False
 
-if len(paths) == 1 and kind == "shots":
+if len(paths) == 1 and kind in ("shots", "images"):
   try:
     r = subprocess.run(["osascript", "-e", "on run argv", "-e", "set p to (item 1 of argv) as text", "-e", "set the clipboard to (read (POSIX file p) as «class PNGf»)", "-e", "end run", paths[0]], capture_output=True, text=True)
     if r.returncode == 0:
@@ -580,6 +840,23 @@ function parseFileSearchAction(raw) {
   if (firstTok === "find" && (/^find\s+[-./~$]/.test(orig) || /\s-[a-zA-Z]/.test(orig))) return null;
 
   const s = orig.replace(/[\s?？!~]+$/g, "").replace(/\.$/, "").trim();
+
+  // 최근 저장한 이미지/사진/스크린샷/파일 열기·복사:
+  // "최근 이미지 저장한 파일 켜줘" · "방금 저장한 사진 열어줘" · "최근 스크린샷 열어줘" · "마지막 다운로드 열어줘"
+  // → 일정 추가·앱 실행(sysAct)보다 먼저 처리한다.
+  const isLatestWord = /(최근|최신|방금|마지막|가장\s*최근|latest|recent|last)/i.test(s);
+  const isOpenVerb = /(켜\s*줘|켜|열어\s*줘|열어\s*봐|열어|열기|보여\s*줘|보여줘|보여|실행해\s*줘|실행해|오픈|open|launch)\s*$/i.test(s);
+  const isCopyVerb = /(복사|복붙|클립보드|copy)\s*(?:해\s*줘|해|줘)?\s*$/i.test(s);
+  if (isLatestWord && (isOpenVerb || isCopyVerb)) {
+    let latestKind = "";
+    if (/(스크린\s*샷|스샷|캡처|캡쳐|screen\s*shots?|screenshots?|capture)/i.test(s)) latestKind = "shot";
+    else if (/(이미지|사진|그림|\bimages?\b|\bphotos?\b)/i.test(s)) latestKind = "image";
+    else if (/(파일|문서|다운로드|자료|\bfiles?\b|\bdocuments?\b|downloads?)/i.test(s)) latestKind = "file";
+    if (latestKind) {
+      return { mode: "open_latest", query: "", count: 1, latestKind, action: isCopyVerb && !isOpenVerb ? "copy" : "open" };
+    }
+  }
+
   let mode = "";
   let body = "";
   let m;
@@ -675,6 +952,92 @@ want = max(1, min(20, want))
 LIMIT = 8
 IMG = ("png", "jpg", "jpeg", "heic", "tiff", "tif", "gif", "webp", "bmp")
 SHOT_PREFIX = ("스크린샷", "screenshot", "screen shot", "screen_shot", "화면 기록")
+
+if mode == "open_latest":
+    import glob
+    kind = sys.argv[4] if len(sys.argv) > 4 else "file"
+    action = sys.argv[5] if len(sys.argv) > 5 else "open"
+    EXT_IMG = ("png", "jpg", "jpeg", "heic", "webp", "gif", "tiff", "tif", "bmp")
+    SHOT_PRE = ("스크린샷", "screenshot", "screen shot", "screen_shot", "화면 기록")
+    dirs = []
+    try:
+        r = subprocess.run(["defaults", "read", "com.apple.screencapture", "location"], capture_output=True, text=True, timeout=3)
+        loc = (r.stdout or "").strip().strip(chr(34)).strip()
+        if loc:
+            loc = os.path.expanduser(loc)
+            if os.path.isdir(loc):
+                dirs.append(loc)
+    except Exception:
+        pass
+    for d in ("~/Downloads", "~/Desktop"):
+        dd = os.path.expanduser(d)
+        if os.path.isdir(dd) and os.path.realpath(dd) not in [os.path.realpath(x) for x in dirs]:
+            dirs.append(dd)
+    pool = {}
+    for d in dirs:
+        try:
+            entries = glob.glob(os.path.join(d, "*"))
+        except Exception:
+            continue
+        for p in entries:
+            name = os.path.basename(p)
+            if not name or name.startswith(".") or name.endswith((".crdownload", ".download", ".part", ".tmp")):
+                continue
+            try:
+                if not os.path.isfile(p):
+                    continue
+                low = name.casefold()
+                ext = low.rsplit(".", 1)[-1] if "." in low else ""
+                if kind == "image" and ext not in EXT_IMG:
+                    continue
+                if kind == "shot" and not (ext in EXT_IMG and low.startswith(SHOT_PRE)):
+                    continue
+                st = os.stat(p)
+            except Exception:
+                continue
+            pool[os.path.realpath(p)] = {"name": name, "path": p, "mtime": st.st_mtime, "img": ext in EXT_IMG}
+    items = sorted(pool.values(), key=lambda x: x["mtime"], reverse=True)
+    if not items:
+        print("EMPTY:no recent " + kind + " found")
+        raise SystemExit(0)
+    it = items[0]
+    if action == "copy":
+        okc = False
+        clip = "file"
+        if it["img"]:
+            try:
+                r = subprocess.run(["osascript", "-e", "on run argv", "-e", "set p to (item 1 of argv) as text", "-e", "set the clipboard to (read (POSIX file p) as «class PNGf»)", "-e", "end run", it["path"]], capture_output=True, text=True, timeout=8)
+                if r.returncode == 0:
+                    okc = True
+                    clip = "png"
+            except Exception:
+                pass
+        if not okc:
+            try:
+                r = subprocess.run(["osascript", "-e", "on run argv", "-e", "set p to (item 1 of argv) as text", "-e", "set the clipboard to (POSIX file p)", "-e", "end run", it["path"]], capture_output=True, text=True, timeout=8)
+                if r.returncode == 0:
+                    okc = True
+                    clip = "file"
+            except Exception:
+                pass
+        if not okc:
+            print("ERR:clipboard write failed")
+            raise SystemExit(0)
+        print("OK:" + json.dumps({"mode": "open_latest", "kind": kind, "action": "copy", "clip": clip, "match": {"name": it["name"], "path": it["path"], "img": it["img"]}, "found": len(items)}, ensure_ascii=True))
+        raise SystemExit(0)
+    try:
+        r = subprocess.run(["open", it["path"]], capture_output=True, text=True, timeout=6)
+        if r.returncode != 0:
+            print("ERR:" + (((r.stderr or "").strip() or "open failed")[:120]))
+            raise SystemExit(0)
+    except SystemExit:
+        raise
+    except Exception as ex:
+        print("ERR:" + str(ex)[:120])
+        raise SystemExit(0)
+    print("OK:" + json.dumps({"mode": "open_latest", "kind": kind, "action": "open", "match": {"name": it["name"], "path": it["path"], "img": it["img"]}, "found": len(items)}, ensure_ascii=True))
+    raise SystemExit(0)
+
 BS = chr(92)
 DQ = chr(34)
 
@@ -938,7 +1301,7 @@ function run(argv) {
 
 print("ERR:unknown mode")
 `;
-  const cmd = `/usr/bin/python3 -c '${escSingle(py)}' '${escSingle(act.mode)}' '${escSingle(act.query)}' '${act.count || 1}' 2>&1`;
+  const cmd = `/usr/bin/python3 -c '${escSingle(py)}' '${escSingle(act.mode)}' '${escSingle(act.query || "")}' '${act.count || 1}' '${escSingle(act.latestKind || "")}' '${escSingle(act.action || "open")}' 2>&1`;
   return Promise.resolve()
     .then(() => run(cmd))
     .then((res) => {
@@ -956,7 +1319,7 @@ print("ERR:unknown mode")
       }
       for (const ln of lines) {
         if (ln.indexOf("EMPTY:") === 0) {
-          return { ok: false, empty: true, err: `no files matched "${act.query}"` };
+          return { ok: false, empty: true, err: ln.slice(6).trim() || `no files matched "${act.query}"` };
         }
       }
       const errLn = lines.find((x) => x.indexOf("ERR:") === 0);
@@ -1172,10 +1535,12 @@ function execSystemAction(act) {
 function parseNaturalEntry(raw) {
   let s = String(raw || "").trim();
   const now = new Date();
-  const yNow = now.getFullYear();
+  const t0 = todayStartOf(now);
 
-  // 1. 슬래시 문법 우선: "개인 / 1219 / 0945 /큰이모댁 방문/"
-  if (s.includes("/")) {
+  // 1. 슬래시 문법: "개인 / 1219 / 0945 /큰이모댁 방문/"
+  //    "1/4-5 제주도" 같은 슬래시 날짜 범위를 슬래시 문법으로 오인하지 않도록 공백 슬래시(또는 끝 슬래시)일 때만 쓴다.
+  const slashSyntax = /\s\/\s/.test(s) || /\/\s*$/.test(s);
+  if (slashSyntax) {
     const slashParts = s.split("/").map((x) => x.trim()).filter(Boolean);
     if (slashParts.length >= 2) {
       let scope = "personal";
@@ -1191,9 +1556,8 @@ function parseNaturalEntry(raw) {
           const a = parseInt(p.slice(0, 2), 10);
           const b = parseInt(p.slice(2, 4), 10);
           if (!date && a >= 1 && a <= 12 && b >= 1 && b <= 31) {
-            const yr = a < now.getMonth() + 1 - 2 ? yNow + 1 : yNow;
-            date = `${yr}-${pad(a)}-${pad(b)}`;
-            continue;
+            const dt = resolveMD(a, b, now);
+            if (dt) { date = ymdOf(dt); continue; }
           }
           if (!time && a <= 23 && b <= 59) {
             time = `${pad(a)}:${pad(b)}`;
@@ -1202,8 +1566,8 @@ function parseNaturalEntry(raw) {
         }
         const mSep = /^(\d{1,2})[./-](\d{1,2})$/.exec(p);
         if (!date && mSep) {
-          date = `${yNow}-${pad(mSep[1])}-${pad(mSep[2])}`;
-          continue;
+          const dt = resolveMD(parseInt(mSep[1], 10), parseInt(mSep[2], 10), now);
+          if (dt) { date = ymdOf(dt); continue; }
         }
         const tSep = /^(\d{1,2}):(\d{2})$/.exec(p);
         if (!time && tSep) {
@@ -1212,15 +1576,9 @@ function parseNaturalEntry(raw) {
         }
         titleParts.push(p);
       }
-      if (titleParts.length) {
-        return {
-          kind,
-          scope,
-          date,
-          time,
-          title: titleParts.join(" "),
-          target: targetOf(kind, scope),
-        };
+      if (titleParts.length && (date || time || kind === "reminder")) {
+        const title = titleParts.join(" ").replace(/(^|\s)\/(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
+        return { kind, scope, date, endDate: "", time, title, target: targetOf(kind, scope) };
       }
     }
   }
@@ -1242,29 +1600,146 @@ function parseNaturalEntry(raw) {
   }
 
   let date = "";
-  const mFull = s.match(/(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
-  const mMD = s.match(/(\d{1,2})[./](\d{1,2})/);
-  const mKor = s.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
-  if (mFull) {
-    date = `${mFull[1]}-${pad(mFull[2])}-${pad(mFull[3])}`;
-    s = s.replace(mFull[0], " ");
-  } else if (mMD) {
-    date = `${yNow}-${pad(mMD[1])}-${pad(mMD[2])}`;
-    s = s.replace(mMD[0], " ");
-  } else if (mKor) {
-    date = `${yNow}-${pad(mKor[1])}-${pad(mKor[2])}`;
-    s = s.replace(mKor[0], " ");
-  } else if (/오늘/.test(s)) {
-    date = `${yNow}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    s = s.replace(/오늘/, " ");
-  } else if (/내일/.test(s)) {
-    const d = new Date(now.getTime() + 86400000);
-    date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    s = s.replace(/내일/, " ");
-  } else if (/모레/.test(s)) {
-    const d = new Date(now.getTime() + 172800000);
-    date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    s = s.replace(/모레/, " ");
+  let endDate = "";
+  let rangeApplied = false;
+
+  const applyRange = (sd, ed) => {
+    if (!sd || !ed) return false;
+    let a = sd;
+    let b = ed;
+    if (b.getTime() < a.getTime()) {
+      const nx = safeYmd(b.getFullYear() + 1, b.getMonth() + 1, b.getDate());
+      if (nx) b = nx;
+    }
+    date = ymdOf(a);
+    endDate = ymdOf(b);
+    rangeApplied = true;
+    return true;
+  };
+
+  const endFrom = (sdt, sm, ed, em, ey0) => {
+    if (em !== null) {
+      const ey = ey0 !== null ? ey0 : sdt.getFullYear();
+      let edt = safeYmd(ey, em, ed);
+      if (edt && edt.getTime() < sdt.getTime() && ey0 === null) edt = safeYmd(ey + 1, em, ed);
+      return edt;
+    }
+    // 끝에 월이 없으면 같은 달 → 안 되면 다음 달 (예: "1월 30일-2일" → 2월 2일)
+    const y0 = ey0 !== null ? ey0 : sdt.getFullYear();
+    let edt = safeYmd(y0, sm, ed);
+    if (!edt || edt.getTime() < sdt.getTime()) {
+      const nm = sm === 12 ? 1 : sm + 1;
+      const ny = sm === 12 ? y0 + 1 : y0;
+      const alt = safeYmd(ny, nm, ed);
+      if (alt) edt = alt;
+    }
+    return edt;
+  };
+
+  // 3a. 기간 — 한국어: "1월 4일-5일" · "1월 4일~1월 5일" · "1월 4일부터 5일까지" · "1월 30일-2월 2일" · "2027년 1월 4일-5일"
+  if (!rangeApplied) {
+    const KOR_RANGE = /(?:(\d{4}|\d{2})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일?\s*(?:부터|에서|~|～|-|–|—)\s*(?:(\d{4}|\d{2})\s*년\s*)?(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일?(?:\s*까지)?/;
+    const mR = s.match(KOR_RANGE);
+    if (mR) {
+      const sy = mR[1] ? normYear(mR[1]) : NaN;
+      const sm = parseInt(mR[2], 10);
+      const sd = parseInt(mR[3], 10);
+      const ey0 = mR[4] ? normYear(mR[4]) : null;
+      const em = mR[5] ? parseInt(mR[5], 10) : null;
+      const ed = parseInt(mR[6], 10);
+      const sdt = isFinite(sy) ? safeYmd(sy, sm, sd) : resolveMD(sm, sd, now);
+      const edt = sdt ? endFrom(sdt, sm, ed, em, ey0) : null;
+      if (applyRange(sdt, edt)) s = s.replace(mR[0], " ");
+    }
+  }
+
+  // 3b. 기간 — 숫자: "1/4-5" · "1/4~5" · "1/4-1/5" · "1/4~1/6" · "2027/1/4-1/5"
+  if (!rangeApplied) {
+    const NUM_RANGE = /(^|[^\d./])(?:(\d{4})[./-])?(\d{1,2})[./](\d{1,2})\s*(?:부터|에서|~|～|-|–|—)\s*(?:(\d{4})[./-](\d{1,2})[./](\d{1,2})|(\d{1,2})[./](\d{1,2})|(\d{1,2}))(?![\d./])/;
+    const mR = s.match(NUM_RANGE);
+    if (mR) {
+      const pre = mR[1] || "";
+      const sy = mR[2] ? normYear(mR[2]) : NaN;
+      const sm = parseInt(mR[3], 10);
+      const sd = parseInt(mR[4], 10);
+      const ey0 = mR[5] ? normYear(mR[5]) : null;
+      let em = null;
+      let ed = NaN;
+      if (mR[6]) {
+        em = parseInt(mR[6], 10);
+        ed = parseInt(mR[7], 10);
+      } else if (mR[8]) {
+        em = parseInt(mR[8], 10);
+        ed = parseInt(mR[9], 10);
+      } else {
+        ed = parseInt(mR[10], 10);
+      }
+      const sdt = isFinite(sy) ? safeYmd(sy, sm, sd) : resolveMD(sm, sd, now);
+      const edt = sdt ? endFrom(sdt, sm, ed, em, ey0) : null;
+      if (applyRange(sdt, edt)) s = s.replace(mR[0], pre + " ");
+    }
+  }
+
+  // 3c. 기간 — ISO 전체 날짜: "2027-01-04~2027-01-06"
+  if (!rangeApplied) {
+    const ISO_RANGE = /(\d{4})[-.](\d{1,2})[-.](\d{1,2})\s*(?:부터|~|～|–|—)\s*(\d{4})[-.](\d{1,2})[-.](\d{1,2})/;
+    const mR = s.match(ISO_RANGE);
+    if (mR) {
+      const sdt = safeYmd(normYear(mR[1]), parseInt(mR[2], 10), parseInt(mR[3], 10));
+      const edt = safeYmd(normYear(mR[4]), parseInt(mR[5], 10), parseInt(mR[6], 10));
+      if (applyRange(sdt, edt)) s = s.replace(mR[0], " ");
+    }
+  }
+
+  // 3d. 기간 — 상대: "오늘-내일" · "내일~모레" · "오늘부터 내일까지"
+  const REL_OFF = { 오늘: 0, 내일: 1, 모레: 2, 글피: 3 };
+  if (!rangeApplied) {
+    const REL_RANGE = /(오늘|내일|모레|글피)\s*(?:부터|에서|~|～|-|–|—)\s*(오늘|내일|모레|글피)(?:\s*까지)?/;
+    const mR = s.match(REL_RANGE);
+    if (mR) {
+      const sdt = addDays(t0, REL_OFF[mR[1]]);
+      const edt = addDays(t0, REL_OFF[mR[2]]);
+      if (applyRange(sdt, edt)) s = s.replace(mR[0], " ");
+    }
+  }
+
+  // 4. 단일 날짜
+  if (!rangeApplied) {
+    // 4a. 연도 포함: 2027-01-28 · 2027.1.28 · 2027/1/28
+    if (!date) {
+      const mFull = s.match(/(^|[^\d])(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?![\d])/);
+      if (mFull) {
+        const dt = safeYmd(parseInt(mFull[2], 10), parseInt(mFull[3], 10), parseInt(mFull[4], 10));
+        if (dt) { date = ymdOf(dt); s = s.replace(mFull[0], mFull[1] + " "); }
+      }
+    }
+    // 4b. 한국어: 2027년 1월 28일 · 27년 1월 28일 · 1월 28일 (연도 없으면 오늘보다 과거일 때 내년)
+    if (!date) {
+      const mKor = s.match(/(?:(\d{4}|\d{2})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일?/);
+      if (mKor) {
+        const yy = mKor[1] ? normYear(mKor[1]) : NaN;
+        const mo = parseInt(mKor[2], 10);
+        const da = parseInt(mKor[3], 10);
+        const dt = isFinite(yy) ? safeYmd(yy, mo, da) : resolveMD(mo, da, now);
+        if (dt) { date = ymdOf(dt); s = s.replace(mKor[0], " "); }
+      }
+    }
+    // 4c. 숫자: 1/28 · 1.28
+    if (!date) {
+      const mMD = s.match(/(^|[^\d./])(\d{1,2})[./](\d{1,2})(?![\d./])/);
+      if (mMD) {
+        const dt = resolveMD(parseInt(mMD[2], 10), parseInt(mMD[3], 10), now);
+        if (dt) { date = ymdOf(dt); s = s.replace(mMD[0], mMD[1] + " "); }
+      }
+    }
+    // 4d. 상대: 오늘 · 내일 · 모레 · 글피
+    if (!date) {
+      const mRel = s.match(/오늘|내일|모레|글피/);
+      if (mRel) {
+        date = ymdOf(addDays(t0, REL_OFF[mRel[0]]));
+        s = s.replace(mRel[0], " ");
+      }
+    }
   }
 
   let time = "";
@@ -1288,14 +1763,13 @@ function parseNaturalEntry(raw) {
     s = s.replace(mSi[0], " ");
   }
 
-  // 4자리 숫자(예: 1219, 1100)도 자연어에서 날짜·시간으로 분리
+  // 4자리 숫자(예: 1219, 0945)도 자연어에서 날짜·시간으로 분리
   s = s.replace(/(^|\s)(\d{4})(?=\s|$)/g, (full, pre, num) => {
     const a = parseInt(num.slice(0, 2), 10);
     const b = parseInt(num.slice(2, 4), 10);
     if (!date && a >= 1 && a <= 12 && b >= 1 && b <= 31) {
-      const yr = a < now.getMonth() + 1 - 2 ? yNow + 1 : yNow;
-      date = `${yr}-${pad(a)}-${pad(b)}`;
-      return pre;
+      const dt = resolveMD(a, b, now);
+      if (dt) { date = ymdOf(dt); return pre; }
     }
     if (!time && a <= 23 && b <= 59) {
       time = `${pad(a)}:${pad(b)}`;
@@ -1305,11 +1779,15 @@ function parseNaturalEntry(raw) {
   });
 
   if (!date && kind === "calendar") {
-    date = `${yNow}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    date = ymdOf(t0);
   }
 
-  const title = s.replace(/\s+/g, " ").trim() || String(raw || "").trim();
-  return { kind, scope, date, time, title, target: targetOf(kind, scope) };
+  const title = s
+    .replace(/(^|\s)\/(?=\s|$)/g, " ")
+    .replace(/(^|\s)(까지|부터)(?=\s|$)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim() || String(raw || "").trim();
+  return { kind, scope, date, endDate, time, title, target: targetOf(kind, scope) };
 }
 
 function registerEntry(p) {
@@ -1320,7 +1798,9 @@ function registerEntry(p) {
     "  set tstr to item 3 of argv",
     "  set mmode to item 4 of argv",
     "  set tgt to item 5 of argv",
+    "  set edstr to item 6 of argv",
     '  set hasDay to (dstr is not "")',
+    '  set hasEnd to (edstr is not "")',
     "  set d0 to current date",
     "  if hasDay then",
     "    set y to (text 1 thru 4 of dstr) as integer",
@@ -1331,12 +1811,39 @@ function registerEntry(p) {
     "    set month of d0 to mo",
     "    set day of d0 to da",
     "  end if",
+    "  copy d0 to endD",
     '  if tstr is not "" then',
     "    set hh to (text 1 thru 2 of tstr) as integer",
     "    set mi to (text 4 thru 5 of tstr) as integer",
     "    set time of d0 to hh * 3600 + mi * 60",
+    "    if hasEnd then",
+    "      set ey to (text 1 thru 4 of edstr) as integer",
+    "      set emo to (text 6 thru 7 of edstr) as integer",
+    "      set eda to (text 9 thru 10 of edstr) as integer",
+    "      set day of endD to 1",
+    "      set year of endD to ey",
+    "      set month of endD to emo",
+    "      set day of endD to eda",
+    "      set time of endD to hh * 3600 + mi * 60",
+    "      if endD <= d0 then set endD to d0 + 3600",
+    "    else",
+    "      set endD to d0 + 3600",
+    "    end if",
     "  else",
-    "    set time of d0 to 32400",
+    "    if hasEnd then",
+    "      set time of d0 to 0",
+    "      set ey to (text 1 thru 4 of edstr) as integer",
+    "      set emo to (text 6 thru 7 of edstr) as integer",
+    "      set eda to (text 9 thru 10 of edstr) as integer",
+    "      set day of endD to 1",
+    "      set year of endD to ey",
+    "      set month of endD to emo",
+    "      set day of endD to eda",
+    "      set time of endD to 86399",
+    "    else",
+    "      set time of d0 to 32400",
+    "      set endD to d0 + 3600",
+    "    end if",
     "  end if",
     '  if mmode is "cal" then',
     '    tell application "Calendar"',
@@ -1345,7 +1852,6 @@ function registerEntry(p) {
     "        if name of c is tgt then set chosen to c",
     "      end repeat",
     "      if chosen is missing value then set chosen to first calendar",
-    "      set endD to d0 + 3600",
     '      set isAll to (tstr is "")',
     "      tell chosen",
     "        make new event with properties {summary:t, start date:d0, end date:endD, allday event:isAll}",
@@ -1369,7 +1875,7 @@ function registerEntry(p) {
     "  end if",
     "end run",
   ].join("\n");
-  const cmd = `cat > /tmp/r770-tile-add.applescript <<'R770SCPT'\n${script}\nR770SCPT\nrm -f /tmp/r770-tile-cal.json\nosascript /tmp/r770-tile-add.applescript '${escSingle(p.title)}' '${escSingle(p.date || "")}' '${escSingle(p.time || "")}' '${p.kind === "calendar" ? "cal" : "rem"}' '${escSingle(p.target || "")}' 2>&1`;
+  const cmd = `cat > /tmp/r770-tile-add.applescript <<'R770SCPT'\n${script}\nR770SCPT\nrm -f /tmp/r770-tile-cal.json\nosascript /tmp/r770-tile-add.applescript '${escSingle(p.title)}' '${escSingle(p.date || "")}' '${escSingle(p.time || "")}' '${p.kind === "calendar" ? "cal" : "rem"}' '${escSingle(p.target || "")}' '${escSingle(p.endDate || "")}' 2>&1`;
   return Promise.resolve()
     .then(() => run(cmd))
     .then((res) => {
@@ -1429,6 +1935,10 @@ const TileTerm = (props) => {
   const [spin, setSpin] = React.useState(0);
   const [tick, setTick] = React.useState(0);
   const runStartRef = React.useRef(0);
+  const stickRef = React.useRef(true); // 사용자가 위로 스크롤하면 자동 스크롤 멈춤
+  const smoothRef = React.useRef(false);
+  const savedLinesRef = React.useRef([]);
+  const ambRef = React.useRef({ beat: 0, seq: 0, inflight: false });
 
   React.useEffect(() => {
     if (!syncFlash) return;
@@ -1462,15 +1972,58 @@ const TileTerm = (props) => {
     if (term.logs && term.logs.length) return term.logs;
     return term.cmds.map((c) => ({ tag: "❯", tagColor: GREEN, text: c, textColor: TITLE }));
   }, [term.logs, term.cmds]);
+  savedLinesRef.current = savedLines;
 
   React.useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
-    const toBottom = () => { el.scrollTop = el.scrollHeight; };
-    toBottom();
+    if (!stickRef.current) return;
+    const smooth = smoothRef.current;
+    smoothRef.current = false;
+    const toBottom = () => {
+      if (smooth && typeof el.scrollTo === "function") {
+        try {
+          el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+          return;
+        } catch (e) {}
+      }
+      el.scrollTop = el.scrollHeight;
+    };
     const raf = requestAnimationFrame(toBottom);
     return () => cancelAnimationFrame(raf);
   }, [sessionLines, savedLines.length, busy]);
+
+  // live ambient telemetry: 3.6초마다 한 줄씩 터미널 스트림에 조용히 append (로그 파일에는 저장 안 함)
+  React.useEffect(() => {
+    let alive = true;
+    const iv = setInterval(() => {
+      const st = ambRef.current;
+      if (!alive || st.inflight) return;
+      st.inflight = true;
+      Promise.resolve()
+        .then(() => run(AMBIENT_CMD))
+        .then((res) => {
+          if (!alive) return;
+          const snap = parseAmbientSnapshot(runOut(res));
+          if (!snap) return;
+          const ln = buildAmbientLine(snap, st.beat);
+          st.beat += 1;
+          if (!ln) return;
+          st.seq += 1;
+          const item = { tag: "amb", amb: true, kind: ln.kind, text: ln.text, id: st.seq };
+          smoothRef.current = true;
+          setSessionLines((prev) => capStreamLines([...(prev !== null ? prev : savedLinesRef.current), item]));
+        })
+        .catch(() => {})
+        .then(() => {
+          st.inflight = false;
+        });
+    }, AMBIENT_INTERVAL);
+    return () => {
+      alive = false;
+      clearInterval(iv);
+    };
+  }, []);
 
   const appendLogFile = (ln) => {
     try {
@@ -1480,9 +2033,11 @@ const TileTerm = (props) => {
   };
 
   const pushLine = (ln) => {
+    stickRef.current = true;
+    smoothRef.current = false;
     setSessionLines((prev) => {
-      const base = prev !== null ? prev : savedLines;
-      return [...base, ln].slice(-40);
+      const base = prev !== null ? prev : savedLinesRef.current;
+      return capStreamLines([...base, ln]);
     });
     appendLogFile(ln);
   };
@@ -1522,18 +2077,12 @@ const TileTerm = (props) => {
   };
 
 
-const isAgendaQuery = (raw) => {
-  const t = String(raw || "").trim();
-  if (!t || /^[?？]/.test(t)) return false;
-  if (/(추가|등록|넣어|잡아|만들어|add\b|create\b|book\b)/i.test(t)) return false;
-  return /(다음\s*주|다다음\s*주|이번\s*주|담주|다음|담\s*일정|다가오는|이후|남은|앞으로|지금부터|upcoming|next|오늘|내일|모레|글피|월요일|화요일|수요일|목요일|금요일|토요일|일요일|(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{1,2})[./](\d{1,2})).*(일정|약속|스케줄|뭐|있어|있나|알려|보여|확인|조회|[?？])|(일정|약속|스케줄)\s*([?？]|뭐|알려|보여|확인|조회|있어|있나|전체)?$|할\s*일|할일|투두|^(today|tomorrow|agenda|schedule|events?|todo|reminders?)\b/i.test(t);
-};
 
 const runAgendaQuery = async (raw) => {
   const q = String(raw || "").replace(/'/g, "'\\''");
   const py = `
 import json, os, re, sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 q = sys.argv[1].lower()
 KST = timezone(timedelta(hours=9))
@@ -1599,19 +2148,42 @@ def fmt(dt, all_day, title):
     tm = "All Day" if all_day else f"{dt.hour:02d}:{dt.minute:02d}"
     return f"{day_tag} {tm} · {title}"
 
-# 1. Resolve specific date if mentioned (MM월 DD일, MM/DD, relative days, weekday)
-target_date = None
-m_md = re.search(r"(\d{1,2})\s*월\s*(\d{1,2})\s*일?", q) or re.search(r"(\d{1,2})[./](\d{1,2})", q)
-if m_md:
-    mo, da = int(m_md.group(1)), int(m_md.group(2))
+# 1. Resolve specific date if mentioned (YYYY년/YYYY.MM.DD/YYYY-MM-DD, MM월 DD일, MM/DD, relative days, weekday)
+#    연도 생략 시 오늘(00:00)보다 과거면 내년으로 넘긴다 (12월에 "1월 28일" → 내년 1월 28일)
+def _mk_date(y, mo, da):
     try:
-        cand = today.replace(month=mo, day=da)
-        if cand < today - timedelta(days=180):
-            cand = cand.replace(year=today.year + 1)
-        target_date = cand
-    except ValueError:
-        pass
+        return date(y, mo, da)
+    except Exception:
+        return None
 
+def _resolve_md(mo, da):
+    cand = _mk_date(today.year, mo, da)
+    if cand is None:
+        return None
+    if cand < today:
+        nx = _mk_date(today.year + 1, mo, da)
+        if nx is not None:
+            cand = nx
+    return cand
+
+target_date = None
+m_full = re.search(r"(?:(\\d{4})[./-](\\d{1,2})[./-](\\d{1,2}))|(?:(\\d{2,4})\\s*년\\s*(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일?)", q)
+if m_full:
+    if m_full.group(1):
+        fy, fmo, fda = int(m_full.group(1)), int(m_full.group(2)), int(m_full.group(3))
+    else:
+        fy = int(m_full.group(4))
+        fy = fy + 2000 if fy < 100 else fy
+        fmo, fda = int(m_full.group(5)), int(m_full.group(6))
+    target_date = _mk_date(fy, fmo, fda)
+if target_date is None:
+    m_md = re.search(r"(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일?", q)
+    if m_md:
+        target_date = _resolve_md(int(m_md.group(1)), int(m_md.group(2)))
+if target_date is None:
+    m_num = re.search(r"(?<![\\d./])(\\d{1,2})[./](\\d{1,2})(?![\\d./])", q)
+    if m_num:
+        target_date = _resolve_md(int(m_num.group(1)), int(m_num.group(2)))
 dow_map = {"월": 0, "화": 1, "수": 2, "목": 3, "금": 4, "토": 5, "일": 6}
 if target_date is None:
     m_wd = re.search(r"(다다음\s*주|다음\s*주|이번\s*주|담주)?\s*(월|화|수|목|금|토|일)요일", q)
@@ -1675,12 +2247,6 @@ else:
 };
 
 
-const isEventMutateQuery = (raw) => {
-  const t = String(raw || "").trim();
-  if (!t || /^[?？]/.test(t)) return false;
-  return /(삭제|지워|취소|없애|제거|\bdel\b|\bdelete\b|\bremove\b|\bcancel\b)/i.test(t) ||
-         /(시간\s*변경|옮겨|미뤄|당겨|변경해|수정해|뒤로|앞으로|(\d{1,2}:\d{2}|\d{1,2}시)(?:으로|로)\s*(변경|수정|옮겨|바꿔))/.test(t);
-};
 
 const runEventMutate = async (raw) => {
   const qEsc = escSingle(raw);
@@ -1879,7 +2445,7 @@ print(out)
     if (clipAct) {
       pushLine({ tag: "❯", tagColor: CYAN, text: raw, textColor: STRONG });
       await sleep(60);
-      pushLine({ tag: "[1/3]", tagColor: DIM, text: `scan.${clipAct.kind === "shots" ? "screenshots" : "files"}() -> recent ${clipAct.count}`, textColor: META });
+      pushLine({ tag: "[1/3]", tagColor: DIM, text: `scan.${clipAct.kind === "shots" ? "screenshots" : clipAct.kind === "images" ? "images" : "files"}() -> recent ${clipAct.count}`, textColor: META });
       const res = await execClipboardAction(clipAct);
       const ms = Date.now() - t0;
       if (res.ok) {
@@ -1905,10 +2471,23 @@ print(out)
     if (fileAct) {
       pushLine({ tag: "❯", tagColor: CYAN, text: raw, textColor: STRONG });
       await sleep(60);
-      pushLine({ tag: "[1/3]", tagColor: DIM, text: `spotlight.find("${fileAct.query}") -> scanning...`, textColor: META });
+      pushLine({ tag: "[1/3]", tagColor: DIM, text: fileAct.mode === "open_latest" ? `file.latest(${fileAct.latestKind}) -> scanning Downloads/Desktop…` : `spotlight.find("${fileAct.query}") -> scanning...`, textColor: META });
       const res = await execFileAction(fileAct);
       const ms = Date.now() - t0;
-      const missMsg = res && res.empty ? `no files matched "${fileAct.query}"` : (res && res.err) || "file action failed";
+      const missMsg = res && res.empty ? (res.err || `no files matched "${fileAct.query}"`) : (res && res.err) || "file action failed";
+      if (fileAct.mode === "open_latest") {
+        if (res.ok && res.match) {
+          const mt = res.match;
+          const verb = fileAct.action === "copy" ? "copy" : "open";
+          pushLine({ tag: "[2/3]", tagColor: DIM, text: `${verb}.latest(${fileAct.latestKind}) -> ${mt.name}`, textColor: WARN });
+          pushLine({ tag: "│", tagColor: GREEN, text: `${mt.name}`, textColor: STRONG });
+          pushLine({ tag: "[3/3]", tagColor: GREEN, text: `✓ ${verb === "copy" ? "copied" : "opened"} ${mt.name} (${ms}ms)`, textColor: GREEN });
+        } else {
+          pushLine({ tag: "[err]", tagColor: ERR, text: `✗ ${missMsg} (${ms}ms)`, textColor: ERR });
+        }
+        setBusy(false);
+        return;
+      }
       if (fileAct.mode === "find") {
         if (res.ok && res.items.length) {
           pushLine({ tag: "[2/3]", tagColor: DIM, text: `mdfind -> ${res.count} match${res.count === 1 ? "" : "es"}${res.source ? " · " + res.source : ""}`, textColor: WARN });
@@ -2090,14 +2669,26 @@ print(out)
       return;
     }
 
-    // AI / 자연어 캘린더·미리알림 등록 파이프라인
+    // AI / 자연어 캘린더·미리알림 등록 파이프라인 — 진짜 날짜·시간 단서가 있을 때만 일정 추가
+    if (!isCalendarAddQuery(raw)) {
+      pushLine({ tag: "❯", tagColor: GREEN, text: raw, textColor: STRONG });
+      await sleep(60);
+      pushLine({
+        tag: "[hint]",
+        tagColor: WARN,
+        text: `⚠ 일정으로 인식할 날짜·시간이 없어 추가하지 않았어요 — "1월 28일 병원" · "?질문" · "최근 이미지 열어줘"`,
+        textColor: WARN,
+      });
+      setBusy(false);
+      return;
+    }
     pushLine({ tag: "❯", tagColor: GREEN, text: raw, textColor: STRONG });
     await sleep(80);
     pushLine({ tag: "[1/5]", tagColor: DIM, text: `lex.tokenize(len=${raw.length}) -> ok`, textColor: META });
     await sleep(90);
 
     const parsed = parseNaturalEntry(raw);
-    const whenStr = [parsed.date, parsed.time].filter(Boolean).join(" ") || "unscheduled";
+    const whenStr = `${parsed.date}${parsed.endDate && parsed.endDate !== parsed.date ? "~" + parsed.endDate : ""}${parsed.time ? " " + parsed.time : parsed.kind === "calendar" ? " all-day" : ""}` || "unscheduled";
     pushLine({
       tag: "[2/5]",
       tagColor: DIM,
@@ -2129,6 +2720,12 @@ print(out)
         tag: "[5/5]",
         tagColor: GREEN,
         text: `✓ commit.ok -> target="${res.target || parsed.target}" (${ms}ms)`,
+        textColor: GREEN,
+      });
+      pushLine({
+        tag: "ok",
+        tagColor: GREEN,
+        text: `✓ ${fmtWhenLabel(parsed)} · ${parsed.title} → ${res.target || parsed.target}`,
         textColor: GREEN,
       });
       try {
@@ -2174,6 +2771,7 @@ print(out)
   };
 
   const displayLines = sessionLines !== null ? sessionLines : savedLines;
+  const hasRealLines = displayLines.some((l) => l && !l.amb);
 
   const livePreview = React.useMemo(() => {
     const raw = cmdText.trim();
@@ -2184,9 +2782,10 @@ print(out)
     }
     const sysAct = (mode === "auto" || mode === "sh") ? parseSystemAction(raw) : null;
     const clipAct = (mode === "auto" || mode === "sh") ? parseClipboardAction(raw) : null;
-    if (clipAct) return { kind: "cmd", text: `Clipboard · ${clipAct.kind === "shots" ? "screenshots" : "files"} x${clipAct.count}` };
+    if (clipAct) return { kind: "cmd", text: `Clipboard · ${clipAct.kind === "shots" ? "screenshots" : clipAct.kind === "images" ? "images" : "files"} x${clipAct.count}` };
     const fileAct = (mode === "auto" || mode === "sh") ? parseFileSearchAction(raw) : null;
     if (fileAct) {
+      if (fileAct.mode === "open_latest") return { kind: "cmd", text: `${fileAct.action === "copy" ? "Copy" : "Open"} latest ${fileAct.latestKind}` };
       if (fileAct.mode === "find") return { kind: "cmd", text: `Search · "${fileAct.query}"` };
       if (fileAct.mode === "copy") return { kind: "cmd", text: `${fileAct.count > 1 ? `Copy x${fileAct.count}` : "Copy file"} · "${fileAct.query}"` };
       return { kind: "cmd", text: `Reveal · "${fileAct.query}"` };
@@ -2196,11 +2795,9 @@ print(out)
     if (sysAct) return { kind: "cmd", text: `System · ${sysAct.target} → ${sysAct.label}` };
     const useShell = mode === "sh" || (mode === "auto" && isShellInput(raw));
     if (useShell) return { kind: "cmd", text: `zsh · ${raw.replace(/^[$!]\s*/, "")}` };
+    if (!isCalendarAddQuery(raw)) return null;
     const p = parseNaturalEntry(raw);
-    const mdStr = p.date ? `${p.date.slice(5, 7)}/${p.date.slice(8, 10)}` : "No date";
-    const tmStr = p.time || (p.kind === "calendar" ? "All Day" : "");
-    const when = [mdStr, tmStr].filter(Boolean).join(" ");
-    return { kind: "cal", target: p.target, when, title: p.title };
+    return { kind: "cal", target: p.target, when: fmtWhenLabel(p), title: p.title };
   }, [cmdText, mode]);
   const MODES = [
     { id: "auto", label: "Auto" },
@@ -2293,6 +2890,8 @@ print(out)
         .r770lt-res.is-err .r770lt-rescopied { opacity: 1 !important; }
         .r770lt-res.is-err .r770lt-resname { color: #FF453A !important; }
         .r770lt-resbtn:hover { color: #FFFFFF !important; background: rgba(255,255,255,0.16) !important; }
+        @keyframes r770lt-amb-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+        .r770lt-amb { animation: r770lt-amb-in 480ms ease-out; will-change: opacity, transform; }
       `}</style>
 
       {/* liquid sheen */}
@@ -2327,6 +2926,10 @@ print(out)
       <div
         ref={bodyRef}
         onClick={focusInput}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
+        }}
         className="r770lt-panel"
         style={{
           position: "relative",
@@ -2347,7 +2950,7 @@ print(out)
         }}
       >
         <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 1 }}>
-          {displayLines.length === 0 ? (
+          {!hasRealLines ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
               <div style={{ fontSize: 11, lineHeight: "16px", color: DIM, padding: "0 6px 4px" }}>Events · Ask AI · Controls · Shell</div>
               {SUGGEST.map((s) => (
@@ -2366,9 +2969,17 @@ print(out)
                   <span style={{ fontSize: 12, lineHeight: "16px", color: TITLE, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.text}</span>
                 </div>
               ))}
+              {displayLines.filter((l) => l && l.amb).map((ln, idx) => (
+                <div key={`amb-${ln.id || idx}`} className="r770lt-amb" style={{ fontFamily: MONO, fontSize: 10, lineHeight: "14px", letterSpacing: 0, color: ln.kind === "proc" ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.30)", whiteSpace: "pre-wrap", wordBreak: "break-word", padding: "0 6px", fontVariantNumeric: "tabular-nums" }}>{String(ln.text || "")}</div>
+              ))}
             </div>
           ) : (
             displayLines.map((ln, idx) => {
+              if (ln && ln.amb) {
+                return (
+                  <div key={`amb-${ln.id || idx}`} className="r770lt-amb" style={{ fontFamily: MONO, fontSize: 10, lineHeight: "14.5px", letterSpacing: 0, color: ln.kind === "proc" ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.30)", whiteSpace: "pre-wrap", wordBreak: "break-word", padding: "0 2px", fontVariantNumeric: "tabular-nums" }}>{String(ln.text || "")}</div>
+                );
+              }
               const tag = String(ln.tag || "");
               const txt = String(ln.text || "");
               if (tag === "❯" || tag === "$" || tag === ">") {
